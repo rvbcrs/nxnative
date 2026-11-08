@@ -73,21 +73,6 @@ public struct GameSettingsIosDeploymentView: View {
                 Button(action: {
                     SoundEffectService.shared.play(.click)
                     let deployURL = deviceService.resolveDeployableURL(for: game)
-                    deviceService.shareViaAirDrop(fileURL: deployURL)
-                }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "airdrop")
-                        Text(L10n.t("common.airdrop"))
-                            .font(.system(size: 10.5, weight: .semibold))
-                    }
-                }
-                .buttonStyle(NXSecondaryButtonStyle())
-                .controlSize(.mini)
-                .help(L10n.t("settings_modal.airdrop_help"))
-
-                Button(action: {
-                    SoundEffectService.shared.play(.click)
-                    let deployURL = deviceService.resolveDeployableURL(for: game)
                     deviceService.revealInFinder(fileURL: deployURL)
                 }) {
                     HStack(spacing: 4) {
@@ -98,6 +83,7 @@ public struct GameSettingsIosDeploymentView: View {
                 }
                 .buttonStyle(NXSecondaryButtonStyle())
                 .controlSize(.mini)
+                .help(L10n.t("settings_modal.open_ipa_folder_help"))
             }
         }
     }

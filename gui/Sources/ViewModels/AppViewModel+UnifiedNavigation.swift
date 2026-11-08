@@ -61,7 +61,7 @@ extension AppViewModel {
         focusedNonSwitchIndex = max(0, min(focusedNonSwitchIndex, max(0, nonSwitchLibraryGames.count - 1)))
         focusedUnportedGameIndex = max(0, min(focusedUnportedGameIndex, max(0, unportedGames.count - 1)))
 
-        if !isBuilding, let sel = selectedGame, isGameAlreadyPorted(sel) {
+        if !isBuilding, let sel = selectedGame, !unportedGames.contains(where: { $0.id == sel.id }) {
             selectedGame = unportedGames.first
         }
 

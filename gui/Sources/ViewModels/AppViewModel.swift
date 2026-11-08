@@ -126,7 +126,7 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
     }
     
     public var unportedGames: [SelectableGame] {
-        detectedGames.filter { !isGameAlreadyPorted($0) }
+        detectedGames
     }
     
     // MARK: - Drag & Drop & ZIP

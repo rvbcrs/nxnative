@@ -159,19 +159,6 @@ extension GameSettingsIosDeploymentView {
                     Button(action: {
                         SoundEffectService.shared.play(.click)
                         let deployURL = deviceService.resolveDeployableURL(for: game)
-                        deviceService.shareViaAirDrop(fileURL: deployURL)
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "airdrop")
-                            Text(L10n.t("settings_modal.airdrop_now"))
-                        }
-                    }
-                    .buttonStyle(NXPrimaryButtonStyle())
-                    .controlSize(.small)
-
-                    Button(action: {
-                        SoundEffectService.shared.play(.click)
-                        let deployURL = deviceService.resolveDeployableURL(for: game)
                         deviceService.revealInFinder(fileURL: deployURL)
                     }) {
                         HStack(spacing: 4) {

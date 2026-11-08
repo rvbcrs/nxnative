@@ -165,18 +165,6 @@ public final class DeviceDeploymentService: ObservableObject {
         cb?(false, "Cancelled by user.")
     }
 
-    public func shareViaAirDrop(fileURL: URL) {
-        DispatchQueue.main.async {
-            if let service = NSSharingService(named: .sendViaAirDrop) {
-                if service.canPerform(withItems: [fileURL]) {
-                    service.perform(withItems: [fileURL])
-                }
-            } else {
-                NSWorkspace.shared.activateFileViewerSelecting([fileURL])
-            }
-        }
-    }
-
     public func installApp(
         appBundleURL: URL,
         on device: ConnectedAppleDevice,
