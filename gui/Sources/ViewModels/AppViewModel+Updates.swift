@@ -4,12 +4,21 @@ import SwiftUI
 
 extension AppViewModel {
     // MARK: - GitLab Updates & Auto-Installer
-    public func checkForUpdates() {
+    public func checkForUpdates(showModalIfAvailable: Bool = false) {
         guard isNxnativeValid, !nxnativePath.isEmpty else { return }
         isCheckingUpdate = true
         updateChecker.checkForUpdates(nxnativePath: nxnativePath) { [weak self] info in
-            self?.isCheckingUpdate = false
-            self?.updateInfo = info
+            guard let self = self else { return }
+            self.isCheckingUpdate = false
+            self.updateInfo = info
+            
+            if let info = info, info.hasUpdate {
+                if showModalIfAvailable && !self.isBuilding {
+                    DispatchQueue.main.async {
+                        self.showUpdateSheet = true
+                    }
+                }
+            }
         }
     }
     
@@ -38,14 +47,6 @@ extension AppViewModel {
             guard let self = self else { return }
             self.isCheckingUpdate = false
             self.updateInfo = info
-            
-            if let info = info, info.hasUpdate {
-                if !self.isBuilding {
-                    self.applyUpdate(autoRelaunch: true)
-                } else {
-                    self.updateErrorBanner = self.tr("build.update_locked_during_build")
-                }
-            }
         }
     }
     
@@ -58,6 +59,8 @@ extension AppViewModel {
         }
         guard isNxnativeValid, !nxnativePath.isEmpty else { return }
         isApplyingUpdate = true
+        updateProgressFraction = 0.08
+        updateStatusText = "Preparing update..."
         updateErrorBanner = nil
         updateSuccessBanner = nil
         updateCompletedReadyToRelaunch = false
@@ -67,12 +70,36 @@ extension AppViewModel {
             nxnativePath: nxnativePath,
             rebuildLauncher: true,
             progressHandler: { [weak self] line in
-                self?.updateInstallLogs.append(line)
+                guard let self = self else { return }
+                self.updateInstallLogs.append(line)
+                
+                let lower = line.lowercased()
+                if lower.contains("preparing") {
+                    self.updateProgressFraction = max(self.updateProgressFraction, 0.15)
+                    self.updateStatusText = "Preparing repository..."
+                } else if lower.contains("downloading") || lower.contains("fetch") {
+                    self.updateProgressFraction = max(self.updateProgressFraction, 0.35)
+                    self.updateStatusText = "Downloading latest version..."
+                } else if lower.contains("merging") || lower.contains("fast-forward") {
+                    self.updateProgressFraction = max(self.updateProgressFraction, 0.55)
+                    self.updateStatusText = "Merging update files..."
+                } else if lower.contains("patches") {
+                    self.updateProgressFraction = max(self.updateProgressFraction, 0.70)
+                    self.updateStatusText = "Applying engine patches..."
+                } else if lower.contains("compiling") || lower.contains("build_gui") || lower.contains("compilando") {
+                    self.updateProgressFraction = max(self.updateProgressFraction, 0.85)
+                    self.updateStatusText = "Compiling NxNative Launcher..."
+                } else if lower.contains("sucesso") || lower.contains("updated & installed") {
+                    self.updateProgressFraction = 1.0
+                    self.updateStatusText = "Update complete!"
+                }
             },
             completion: { [weak self] success, message in
                 guard let self = self else { return }
                 self.isApplyingUpdate = false
                 if success {
+                    self.updateProgressFraction = 1.0
+                    self.updateStatusText = "Update complete!"
                     self.updateSuccessBanner = message
                     self.updateErrorBanner = nil
                     self.updateCompletedReadyToRelaunch = true

@@ -126,7 +126,11 @@ public final class GameCoverService: ObservableObject {
         }
     }
 
-    public func isScreenshotImage(_ img: NSImage) -> Bool {
+    public func isScreenshotImage(_ img: NSImage, titleId: String? = nil) -> Bool {
+        // Switch 2 titles (0400...) use official 16:9 promotional key visual artwork
+        if let tid = titleId?.uppercased(), tid.hasPrefix("0400") {
+            return false
+        }
         let w = img.size.width
         let h = img.size.height
         guard w > 0, h > 0 else { return false }
@@ -137,6 +141,7 @@ public final class GameCoverService: ObservableObject {
     public func coverImage(for game: PortedGame) -> NSImage? {
         let titleId = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
         let key = (titleId ?? game.uniqueKey).uppercased()
+        let isSwitch2 = game.isSwitch2 || (titleId?.hasPrefix("0400") == true)
         var lookupKeys = [key]
         if let tid = titleId { lookupKeys.append(tid) }
 
@@ -158,7 +163,7 @@ public final class GameCoverService: ObservableObject {
             if fileManager.fileExists(atPath: cached.path),
                let rawImg = ImageDownsampler.downsample(url: cached, maxPixelSize: 1024) ?? NSImage(contentsOf: cached),
                rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
-                if isScreenshotImage(rawImg) {
+                if !isSwitch2 && isScreenshotImage(rawImg, titleId: titleId) {
                     try? fileManager.removeItem(at: cached)
                 } else {
                     let img: NSImage
@@ -182,7 +187,7 @@ public final class GameCoverService: ObservableObject {
             if fileManager.fileExists(atPath: bundleCover.path),
                let rawImg = ImageDownsampler.downsample(url: bundleCover, maxPixelSize: 1024) ?? NSImage(contentsOf: bundleCover),
                rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
-                if !isScreenshotImage(rawImg) {
+                if isSwitch2 || !isScreenshotImage(rawImg, titleId: titleId) {
                     let img: NSImage
                     if rawImg.size.height >= rawImg.size.width * 1.15, let rawData = try? Data(contentsOf: bundleCover) {
                         let cleaned = cleanArtworkForCleanPresentation(from: rawImg, originalData: rawData)
@@ -193,6 +198,18 @@ public final class GameCoverService: ObservableObject {
                     }
                     cacheImage(img, forKeys: lookupKeys)
                     return img
+                }
+            }
+        }
+
+        // 3.5 Check Switch 2 local promotional artwork repository (docs/images & gallery.tsv)
+        if isSwitch2 {
+            if let localCover = findLocalSwitch2Cover(forGameName: game.name, titleId: titleId) {
+                if let rawImg = ImageDownsampler.downsample(url: localCover, maxPixelSize: 1024) ?? NSImage(contentsOf: localCover),
+                   rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
+                    cacheImage(rawImg, forKeys: lookupKeys)
+                    injectCoverIfPossible(sourceImageURL: localCover, targetAppURL: game.url)
+                    return rawImg
                 }
             }
         }
@@ -217,6 +234,7 @@ public final class GameCoverService: ObservableObject {
     public func coverImage(titleId: String?, gameName: String) -> NSImage? {
         let resolvedId = (titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: gameName))?.uppercased()
         let key = (resolvedId ?? gameName).uppercased()
+        let isSwitch2 = (resolvedId?.hasPrefix("0400") == true)
         var lookupKeys = [key]
         if let tid = resolvedId { lookupKeys.append(tid) }
 
@@ -229,7 +247,7 @@ public final class GameCoverService: ObservableObject {
             if fileManager.fileExists(atPath: cached.path),
                let rawImg = ImageDownsampler.downsample(url: cached, maxPixelSize: 1024) ?? NSImage(contentsOf: cached),
                rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
-                if isScreenshotImage(rawImg) {
+                if !isSwitch2 && isScreenshotImage(rawImg, titleId: resolvedId) {
                     try? fileManager.removeItem(at: cached)
                 } else {
                     let img: NSImage
@@ -241,6 +259,17 @@ public final class GameCoverService: ObservableObject {
                     }
                     cacheImage(img, forKeys: lookupKeys)
                     return img
+                }
+            }
+        }
+
+        // Switch 2 local promotional artwork check
+        if isSwitch2 {
+            if let localCover = findLocalSwitch2Cover(forGameName: gameName, titleId: resolvedId) {
+                if let rawImg = ImageDownsampler.downsample(url: localCover, maxPixelSize: 1024) ?? NSImage(contentsOf: localCover),
+                   rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
+                    cacheImage(rawImg, forKeys: lookupKeys)
+                    return rawImg
                 }
             }
         }
@@ -309,6 +338,47 @@ public final class GameCoverService: ObservableObject {
                    img.isValid, img.size.width >= 32, img.size.height >= 32,
                    !isScreenshotImage(img) {
                     return bySlug
+                }
+            }
+        }
+
+        return nil
+    }
+
+    public func findLocalSwitch2Cover(forGameName name: String, titleId: String?) -> URL? {
+        let tidUpper = titleId?.uppercased()
+
+        // 1. Direct gallery mapping (gallery.tsv) for Switch 2 titles
+        if let fn = ArtworkStore.shared.galleryFilename(for: tidUpper ?? name) ?? ArtworkStore.shared.galleryFilename(for: name) {
+            for dir in [coversRepoDirectory, coversRepoDirectory.appendingPathComponent("covers")] {
+                let localGallery = dir.appendingPathComponent(fn)
+                if fileManager.fileExists(atPath: localGallery.path) {
+                    return localGallery
+                }
+            }
+        }
+
+        // 2. Direct Title ID match in images or covers
+        if let tid = tidUpper, !tid.isEmpty {
+            for dir in [coversRepoDirectory, coversRepoDirectory.appendingPathComponent("covers")] {
+                for ext in ["png", "jpg", "jpeg"] {
+                    let byId = dir.appendingPathComponent("\(tid).\(ext)")
+                    if fileManager.fileExists(atPath: byId.path) {
+                        return byId
+                    }
+                }
+            }
+        }
+
+        // 3. Slug match
+        let slug = slugify(name)
+        if !slug.isEmpty {
+            for dir in [coversRepoDirectory, coversRepoDirectory.appendingPathComponent("covers")] {
+                for ext in ["png", "jpg", "jpeg"] {
+                    let bySlug = dir.appendingPathComponent("\(slug).\(ext)")
+                    if fileManager.fileExists(atPath: bySlug.path) {
+                        return bySlug
+                    }
                 }
             }
         }
@@ -398,6 +468,13 @@ public final class GameCoverService: ObservableObject {
             }
         }
 
+        // 4. Switch 2 Promotional Artwork
+        if let tid = tidUpper, tid.hasPrefix("0400") {
+            if let switch2URL = findLocalSwitch2Cover(forGameName: gameName, titleId: tid) {
+                candidates.append(switch2URL)
+            }
+        }
+
         guard !candidates.isEmpty else {
             lock.lock()
             inFlightDownloads.remove(searchKey)
@@ -405,7 +482,7 @@ public final class GameCoverService: ObservableObject {
             return
         }
 
-        tryFetchCandidate(candidates: candidates, index: 0) { [weak self] data, img in
+        tryFetchCandidate(candidates: candidates, index: 0, titleId: tidUpper) { [weak self] data, img in
             guard let self = self else { return }
             defer {
                 self.lock.lock()
@@ -527,6 +604,7 @@ public final class GameCoverService: ObservableObject {
     private func tryFetchCandidate(
         candidates: [URL],
         index: Int,
+        titleId: String? = nil,
         completion: @escaping (Data?, NSImage?) -> Void
     ) {
         guard index < candidates.count else {
@@ -541,9 +619,9 @@ public final class GameCoverService: ObservableObject {
                let rawImg = ImageDownsampler.downsample(data: d, maxPixelSize: 1024) ?? NSImage(data: d),
                rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
                 
-                // Real-time Guard: strictly reject in-game screenshots (16:9 ratio) from becoming covers
-                if self.isScreenshotImage(rawImg) {
-                    self.tryFetchCandidate(candidates: candidates, index: index + 1, completion: completion)
+                // Real-time Guard: reject in-game screenshots for non-Switch-2 titles
+                if self.isScreenshotImage(rawImg, titleId: titleId) {
+                    self.tryFetchCandidate(candidates: candidates, index: index + 1, titleId: titleId, completion: completion)
                     return
                 }
 
@@ -556,13 +634,13 @@ public final class GameCoverService: ObservableObject {
 
                 // Real-time Vision Guard: reject candidate if it has Nintendo, Switch, or eShop marks
                 if self.containsForbiddenStoreBranding(in: cleanedImg) {
-                    self.tryFetchCandidate(candidates: candidates, index: index + 1, completion: completion)
+                    self.tryFetchCandidate(candidates: candidates, index: index + 1, titleId: titleId, completion: completion)
                     return
                 }
 
                 completion(cleanedData, cleanedImg)
             } else {
-                self.tryFetchCandidate(candidates: candidates, index: index + 1, completion: completion)
+                self.tryFetchCandidate(candidates: candidates, index: index + 1, titleId: titleId, completion: completion)
             }
         }
         task.resume()

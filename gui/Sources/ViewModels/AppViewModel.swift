@@ -344,6 +344,8 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
     @Published public var isCheckingUpdate: Bool = false
     @Published public var updateInfo: UpdateInfo? = nil
     @Published public var isApplyingUpdate: Bool = false
+    @Published public var updateProgressFraction: Double = 0.0
+    @Published public var updateStatusText: String = ""
     @Published public var updateInstallLogs: [String] = []
     @Published public var updateCompletedReadyToRelaunch: Bool = false
     @Published public var isSyncingUpstream: Bool = false
@@ -758,7 +760,7 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         InputProfileManager.shared.exportActiveMappingToDisk(libraryFolder: self.libraryFolder)
         scanAllGameFolders()
         refreshLibrary()
-        checkForUpdates()
+        checkForUpdates(showModalIfAvailable: true)
         loadCompatibleGames()
         updateDockIcon()
         setupWindowMinimizeIconObserver()

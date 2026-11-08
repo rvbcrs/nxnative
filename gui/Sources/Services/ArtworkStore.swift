@@ -99,11 +99,31 @@ public final class ArtworkStore: ObservableObject {
             }
         }
 
-        // 4. Switch 2 games (isSwitch2 == true) use clean cover art from GameCoverService
+        // 4. Switch 2 games (isSwitch2 == true) use clean cover art from GameCoverService or bundle
         if game.isSwitch2 {
+            let resCover = game.url.appendingPathComponent("Contents/Resources/cover.jpg")
+            if fileManager.fileExists(atPath: resCover.path),
+               let img = ImageDownsampler.downsample(url: resCover, maxPixelSize: 1024) ?? NSImage(contentsOf: resCover),
+               img.isValid {
+                cacheImage(img, forKey: cacheKey)
+                return img
+            }
             if let cover = GameCoverService.shared.coverImage(for: game) {
                 cacheImage(cover, forKey: cacheKey)
                 return cover
+            }
+            if let tid = tid, let fn = galleryFilename(for: tid) ?? galleryFilename(for: game.name) {
+                let u = localRepoDir.appendingPathComponent(fn)
+                if fileManager.fileExists(atPath: u.path),
+                   let img = ImageDownsampler.downsample(url: u, maxPixelSize: 1024) ?? NSImage(contentsOf: u),
+                   img.isValid {
+                    cacheImage(img, forKey: cacheKey)
+                    return img
+                }
+            }
+            if let icon = extractAppBundleIcon(from: game.url) {
+                cacheImage(icon, forKey: cacheKey)
+                return icon
             }
         }
 
@@ -230,7 +250,25 @@ public final class ArtworkStore: ObservableObject {
     }
 
     public func loadWidescreenHero(for game: PortedGame) -> NSImage? {
-        loadWidescreenHero(titleId: game.titleId, gameName: game.name)
+        let tid = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
+        let cacheKey = "hero_\(tid ?? game.uniqueKey.uppercased())" as NSString
+        if let cached = memoryCache.object(forKey: cacheKey) {
+            return cached
+        }
+
+        // Check if game bundle has Contents/Resources/cover.jpg
+        let bundleCover = game.url.appendingPathComponent("Contents/Resources/cover.jpg")
+        if fileManager.fileExists(atPath: bundleCover.path),
+           let img = ImageDownsampler.downsample(url: bundleCover, maxPixelSize: 2560) ?? NSImage(contentsOf: bundleCover),
+           img.isValid {
+            // For Switch 2 or wide covers, use it directly as the hero background
+            if game.isSwitch2 || img.size.width >= img.size.height {
+                cacheImage(img, forKey: cacheKey)
+                return img
+            }
+        }
+
+        return loadWidescreenHero(titleId: game.titleId, gameName: game.name)
     }
 
     public func loadWidescreenHero(titleId: String?, gameName: String) -> NSImage? {
@@ -240,13 +278,30 @@ public final class ArtworkStore: ObservableObject {
             return cached
         }
 
-        // 1. Local disk cache in artwork/ or heroes repository
+        let isSwitch2 = (tid?.hasPrefix("0400") == true)
+
+        // 1. Switch 2 promotional artwork from localRepoDir (docs/images & gallery.tsv)
+        if isSwitch2 {
+            if let tid = tid, let fn = galleryFilename(for: tid) ?? galleryFilename(for: gameName) {
+                for dir in [localRepoDir, localRepoDir.appendingPathComponent("covers")] {
+                    let u = dir.appendingPathComponent(fn)
+                    if fileManager.fileExists(atPath: u.path),
+                       let img = ImageDownsampler.downsample(url: u, maxPixelSize: 2560) ?? NSImage(contentsOf: u),
+                       img.isValid {
+                        cacheImage(img, forKey: cacheKey)
+                        return img
+                    }
+                }
+            }
+        }
+
+        // 2. Local disk cache in artwork/ or heroes repository
         if let tid = tid {
             let diskPath = artworkDir.appendingPathComponent("\(tid).jpg")
             if fileManager.fileExists(atPath: diskPath.path),
                let img = ImageDownsampler.downsample(url: diskPath, maxPixelSize: 1280) ?? NSImage(contentsOf: diskPath),
                img.isValid, img.size.width >= 32, img.size.height >= 32 {
-                if GameCoverService.shared.isScreenshotImage(img) {
+                if !isSwitch2 && GameCoverService.shared.isScreenshotImage(img, titleId: tid) {
                     try? fileManager.removeItem(at: diskPath)
                 } else {
                     cacheImage(img, forKey: cacheKey)
@@ -257,19 +312,19 @@ public final class ArtworkStore: ObservableObject {
             if fileManager.fileExists(atPath: repoHero.path),
                let img = ImageDownsampler.downsample(url: repoHero, maxPixelSize: 1280) ?? NSImage(contentsOf: repoHero),
                img.isValid, img.size.width >= 32, img.size.height >= 32 {
-                if !GameCoverService.shared.isScreenshotImage(img) {
+                if isSwitch2 || !GameCoverService.shared.isScreenshotImage(img, titleId: tid) {
                     cacheImage(img, forKey: cacheKey)
                     return img
                 }
             }
         }
 
-        // 2. Async background fetch from official Nintendo eShop database
-        if let tid = tid {
+        // 3. Async background fetch from official Nintendo eShop database (for Switch 1)
+        if let tid = tid, !isSwitch2 {
             fetchWidescreenHeroAsync(titleId: tid)
         }
 
-        // 3. Immediate fallback: return cover art so screen is never dark/blank
+        // 4. Immediate fallback: return cover art so full-screen background is always vibrant
         if let cover = GameCoverService.shared.coverImage(titleId: tid, gameName: gameName) {
             cacheImage(cover, forKey: cacheKey)
             return cover
