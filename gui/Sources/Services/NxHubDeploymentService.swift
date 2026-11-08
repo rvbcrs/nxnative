@@ -7,7 +7,7 @@ import AppKit
 public final class NxHubDeploymentService: ObservableObject {
     public static let shared = NxHubDeploymentService()
 
-    @Published public var deploymentMode: NxDeploymentTargetMode = .consoleHub
+    @Published public var deploymentMode: NxDeploymentTargetMode = .standalone
     @Published public var isHotDropping: Bool = false
     @Published public var hotDropProgress: Double = 0.0
     @Published public var currentActionMessage: String = ""
@@ -21,12 +21,17 @@ public final class NxHubDeploymentService: ObservableObject {
     }
 
     private init() {
-        self.deploymentMode = .consoleHub
+        let savedRaw = UserDefaults.standard.string(forKey: "NXNative_SavedDeploymentMode")
+        if let raw = savedRaw, let mode = NxDeploymentTargetMode(rawValue: raw) {
+            self.deploymentMode = mode
+        } else {
+            self.deploymentMode = .standalone
+        }
     }
 
     public func setDeploymentMode(_ mode: NxDeploymentTargetMode) {
-        self.deploymentMode = .consoleHub
-        UserDefaults.standard.set(NxDeploymentTargetMode.consoleHub.rawValue, forKey: "NXNative_SavedDeploymentMode")
+        self.deploymentMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: "NXNative_SavedDeploymentMode")
     }
 
     /// Resolves the concrete bundle identifier deployed on the device for this Hub container.

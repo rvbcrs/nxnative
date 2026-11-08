@@ -30,7 +30,7 @@ public struct PortedGameCard: View {
                     
                     Spacer()
                     
-                    if game.platform == .ios, let record = deploymentTracker.deploymentRecord(for: game) {
+                    if let record = deploymentTracker.deploymentRecord(for: game) {
                         IosRenewalBadgeView(record: record)
                     }
                     

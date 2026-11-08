@@ -158,7 +158,21 @@ extension GameSettingsIosDeploymentView {
                 HStack(spacing: 8) {
                     Button(action: {
                         SoundEffectService.shared.play(.click)
-                        deviceService.revealInFinder(fileURL: game.url)
+                        let deployURL = deviceService.resolveDeployableURL(for: game)
+                        deviceService.shareViaAirDrop(fileURL: deployURL)
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "airdrop")
+                            Text(L10n.t("settings_modal.airdrop_now"))
+                        }
+                    }
+                    .buttonStyle(NXPrimaryButtonStyle())
+                    .controlSize(.small)
+
+                    Button(action: {
+                        SoundEffectService.shared.play(.click)
+                        let deployURL = deviceService.resolveDeployableURL(for: game)
+                        deviceService.revealInFinder(fileURL: deployURL)
                     }) {
                         HStack(spacing: 4) {
                             Image(systemName: "folder")
@@ -180,6 +194,112 @@ extension GameSettingsIosDeploymentView {
         .cornerRadius(8)
     }
 
+    // MARK: - Sideload Renewal Status Cards
+    internal func renewalStatusCard(record: IosDeploymentRecord) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center) {
+                HStack(spacing: 6) {
+                    Image(systemName: record.isExpired ? "exclamationmark.triangle.fill" : "clock.arrow.circlepath")
+                        .foregroundColor(record.tier.tintColor)
+                        .font(.system(size: 13, weight: .bold))
+
+                    Text(L10n.t("settings.ios_sideload_status"))
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundColor(NXTheme.textPrimary)
+                }
+
+                Spacer()
+
+                HStack(spacing: 8) {
+                    IosRenewalBadgeView(record: record)
+
+                    Button(action: {
+                        SoundEffectService.shared.play(.click)
+                        deploymentTracker.clearDeployment(for: game)
+                    }) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(NXTheme.textSecondary)
+                            .frame(width: 16, height: 16)
+                    }
+                    .buttonStyle(NXSecondaryButtonStyle())
+                    .controlSize(.mini)
+                    .help(L10n.t("settings.ios_clear_deployment"))
+                }
+            }
+
+            HStack(alignment: .center, spacing: 24) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.t("settings.ios_first_deployed"))
+                        .font(.system(size: 10))
+                        .foregroundColor(NXTheme.textSecondary)
+                    Text(record.formattedFirstDeployed)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundColor(NXTheme.textPrimary)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.t("settings.ios_last_renewed"))
+                        .font(.system(size: 10))
+                        .foregroundColor(NXTheme.textSecondary)
+                    Text(record.formattedLastDeployed)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundColor(NXTheme.textPrimary)
+                }
+
+                if let dev = record.targetDeviceName {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.t("settings.ios_target_device"))
+                            .font(.system(size: 10))
+                            .foregroundColor(NXTheme.textSecondary)
+                        Text(dev)
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundColor(NXTheme.textPrimary)
+                    }
+                }
+
+                Spacer()
+            }
+        }
+        .padding(12)
+        .background(record.tier.tintColor.opacity(0.08))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(record.tier.tintColor.opacity(0.3), lineWidth: 1)
+        )
+        .cornerRadius(10)
+    }
+
+    internal var untrackedSideloadCard: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "iphone.badge.play")
+                .foregroundColor(NXTheme.secondary)
+                .font(.system(size: 13))
+
+            Text(L10n.t("settings.ios_already_installed_prompt"))
+                .font(.system(size: 11))
+                .foregroundColor(NXTheme.textSecondary)
+
+            Spacer()
+
+            Button(action: {
+                SoundEffectService.shared.play(.click)
+                deploymentTracker.markAsDeployedToday(for: game, deviceName: deviceService.selectedDevice?.name)
+            }) {
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark.circle.fill")
+                    Text(L10n.t("settings.ios_mark_deployed_today"))
+                        .font(.system(size: 10.5, weight: .semibold))
+                }
+            }
+            .buttonStyle(NXSecondaryButtonStyle())
+            .controlSize(.mini)
+        }
+        .padding(10)
+        .background(NXTheme.glassSurfaceElevated.opacity(0.6))
+        .cornerRadius(8)
+    }
+
     // MARK: - Action Section
     internal var actionSection: some View {
         HStack(spacing: 12) {
@@ -193,7 +313,8 @@ extension GameSettingsIosDeploymentView {
                 Button(action: {
                     guard let dev = deviceService.selectedDevice else { return }
                     SoundEffectService.shared.play(.click)
-                    deviceService.pushRomfsDirectly(gameURL: game.url, device: dev) { _, _ in }
+                    let deployURL = deviceService.resolveDeployableURL(for: game)
+                    deviceService.pushRomfsDirectly(gameURL: deployURL, device: dev) { _, _ in }
                 }) {
                     HStack(spacing: 5) {
                         Image(systemName: "arrow.up.doc.fill")
@@ -209,10 +330,13 @@ extension GameSettingsIosDeploymentView {
                 Button(action: {
                     guard let dev = deviceService.selectedDevice else { return }
                     SoundEffectService.shared.play(.click)
+                    let bundleId = deviceService.findBundleId(for: game.titleId ?? "", gameName: game.name, on: dev)
+                        ?? game.bundleId
+                        ?? "org.nxnative.\((game.titleId ?? "0100000000000000").lowercased())"
                     SaveSyncService.shared.restoreICloudSaveToDevice(
                         titleId: game.titleId ?? "",
                         gameName: game.name,
-                        bundleId: hubService.resolveHubBundleId(for: game, on: dev),
+                        bundleId: bundleId,
                         device: dev
                     ) { success, _ in
                         SoundEffectService.shared.play(success ? .click : .error)
@@ -230,26 +354,41 @@ extension GameSettingsIosDeploymentView {
                 .disabled(deviceService.selectedDevice == nil || deviceService.isDetecting)
             }
 
-            let installButtonTitle: String = {
-                if let dev = deviceService.selectedDevice {
-                    return dev.model.contains("iPad")
-                        ? L10n.t("nxn_launcher.install_ipad")
-                        : L10n.t("nxn_launcher.install_iphone")
-                }
-                return L10n.t("nxn_launcher.install_device")
-            }()
+            let isDeployed = deploymentTracker.isGameDeployed(game)
+            let deviceTargetName = (deviceService.selectedDevice?.model.contains("iPad") == true) ? "iPad" : "iPhone"
+            let buttonTitle: String = isDeployed
+                ? L10n.t("settings_modal.renew_button", deviceTargetName)
+                : L10n.t("settings_modal.install_button", deviceTargetName)
 
             Button(action: {
                 guard let dev = deviceService.selectedDevice else { return }
                 SoundEffectService.shared.play(.click)
-                hubService.deployToHub(game: game, device: dev, team: deviceService.selectedSigningTeam) { success, _ in
+                let deployURL = deviceService.resolveDeployableURL(for: game)
+
+                // Validate that we have an iOS deployable package (.ipa or iOS .app)
+                if deployURL.pathExtension.lowercased() != "ipa" && !deviceService.isIosAppBundle(deployURL) {
+                    deviceService.failDeployment(
+                        category: .invalidIPA,
+                        title: "Pacote iOS (.ipa) Não Encontrado",
+                        detail: "O jogo '\(game.name)' foi portado apenas para macOS (.app).\n\nPara instalar ou renovar no iPhone ou iPad, realize o porte selecionando a plataforma 'iOS' para gerar o arquivo .ipa."
+                    )
+                    SoundEffectService.shared.play(.error)
+                    return
+                }
+
+                deviceService.installApp(
+                    appBundleURL: deployURL,
+                    on: dev,
+                    team: deviceService.selectedSigningTeam,
+                    game: game
+                ) { success, _ in
                     SoundEffectService.shared.play(success ? .click : .error)
                 }
             }) {
                 HStack(spacing: 6) {
-                    Image(systemName: "arrow.down.to.line.circle.fill")
+                    Image(systemName: isDeployed ? "arrow.triangle.2.circlepath" : "arrow.down.to.line.circle.fill")
                         .font(.system(size: 12, weight: .bold))
-                    Text(installButtonTitle)
+                    Text(buttonTitle)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                 }
                 .padding(.horizontal, 16)

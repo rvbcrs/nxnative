@@ -11,13 +11,20 @@ public enum NxDeploymentTargetMode: String, CaseIterable, Codable, Identifiable 
 
     public var title: String {
         switch self {
-        case .standalone, .consoleHub:
+        case .standalone:
+            return "App Individual (1 por 1)"
+        case .consoleHub:
             return "NxN Launcher"
         }
     }
 
     public var subtitle: String {
-        return "Todos os jogos dentro de um único launcher com ícone dark oficial."
+        switch self {
+        case .standalone:
+            return "Cada jogo é instalado como um aplicativo próprio e independente no iPhone."
+        case .consoleHub:
+            return "Todos os jogos dentro de um único launcher com ícone dark oficial."
+        }
     }
 }
 

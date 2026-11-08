@@ -267,7 +267,7 @@ public final class DeviceDeploymentService: ObservableObject {
             guard self.activeDeployment.isRunning else { return }
 
             // 2. Prepare code signature & automated provisioning
-            if NxHubDeploymentService.shared.deploymentMode == .consoleHub {
+            if isHubBootstrap && NxHubDeploymentService.shared.deploymentMode == .consoleHub {
                 NxHubDeploymentService.shared.injectHubMetadataAndDarkIcon(targetAppURL: targetAppURL)
             }
 
@@ -483,5 +483,70 @@ public final class DeviceDeploymentService: ObservableObject {
         let bundleId = extractBundleIdentifier(from: gameURL) ?? "org.nxnative"
         executeRomfsCopy(romfsURL: targetRomfs, bundleId: bundleId, device: device)
         completion(true, "RomFS transfer initiated.")
+    }
+
+    // MARK: - iOS App Verification & URL Resolution
+
+    /// Determines whether a URL is a valid iOS application package (.ipa or .app with iPhoneOS support).
+    public func isIosAppBundle(_ url: URL) -> Bool {
+        if url.pathExtension.lowercased() == "ipa" { return true }
+        if url.pathExtension.lowercased() != "app" { return false }
+        let rootPlist = url.appendingPathComponent("Info.plist")
+        let contentsPlist = url.appendingPathComponent("Contents/Info.plist")
+        let plistToRead = FileManager.default.fileExists(atPath: rootPlist.path) ? rootPlist : contentsPlist
+
+        guard let data = try? Data(contentsOf: plistToRead),
+              let dict = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
+            return false
+        }
+        if let platforms = dict["CFBundleSupportedPlatforms"] as? [String], platforms.contains("iPhoneOS") {
+            return true
+        }
+        if let platformName = dict["DTPlatformName"] as? String, platformName.lowercased().contains("iphone") {
+            return true
+        }
+        return false
+    }
+
+    /// Resolves the concrete deployable iOS package (.ipa or iOS .app) for a given PortedGame.
+    public func resolveDeployableURL(for game: PortedGame) -> URL {
+        if game.url.pathExtension.lowercased() == "ipa" || isIosAppBundle(game.url) {
+            return game.url
+        }
+
+        let parentDir = game.url.deletingLastPathComponent()
+
+        // 1. Same base name with .ipa
+        let baseName = game.url.deletingPathExtension().lastPathComponent
+        let sameNameIpa = parentDir.appendingPathComponent("\(baseName).ipa")
+        if FileManager.default.fileExists(atPath: sameNameIpa.path) {
+            return sameNameIpa
+        }
+
+        // 2. Game display name with .ipa
+        let displayNameIpa = parentDir.appendingPathComponent("\(game.name).ipa")
+        if FileManager.default.fileExists(atPath: displayNameIpa.path) {
+            return displayNameIpa
+        }
+
+        // 3. Scan directory for any .ipa containing Title ID
+        if let tid = game.titleId?.uppercased(), !tid.isEmpty {
+            if let items = try? FileManager.default.contentsOfDirectory(at: parentDir, includingPropertiesForKeys: nil) {
+                for item in items where item.pathExtension.lowercased() == "ipa" {
+                    if item.lastPathComponent.uppercased().contains(tid) {
+                        return item
+                    }
+                }
+            }
+
+            // 4. Match in AppViewModel libraryGames
+            if let match = AppViewModel.shared?.libraryGames.first(where: {
+                $0.url.pathExtension.lowercased() == "ipa" && $0.titleId?.uppercased() == tid
+            }) {
+                return match.url
+            }
+        }
+
+        return game.url
     }
 }

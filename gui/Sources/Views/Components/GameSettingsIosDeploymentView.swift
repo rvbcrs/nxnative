@@ -4,12 +4,15 @@ import AppKit
 public struct GameSettingsIosDeploymentView: View {
     public let game: PortedGame
     @ObservedObject internal var deviceService = DeviceDeploymentService.shared
-    @ObservedObject internal var hubService = NxHubDeploymentService.shared
     @ObservedObject internal var deploymentTracker = IosDeploymentTracker.shared
 
     @State internal var showDeployLogs: Bool = false
-    @State private var isHubInstalled: Bool? = nil
-    @State private var showBatchModal: Bool = false
+    @State internal var showCustomSigning: Bool = false
+    @State internal var p12Path: String = ""
+    @State internal var p12Password: String = ""
+    @State internal var mobileprovisionPath: String = ""
+    @State internal var importMessage: String? = nil
+    @State internal var isImportingCert: Bool = false
 
     internal var hasExternalRomfs: Bool {
         let parent = game.url.deletingLastPathComponent()
@@ -35,27 +38,25 @@ public struct GameSettingsIosDeploymentView: View {
             }
 
             if !deployment.isRunning {
-                deploymentModeSelector
+                if let record = deploymentTracker.deploymentRecord(for: game) {
+                    renewalStatusCard(record: record)
+                } else {
+                    untrackedSideloadCard
+                }
                 deviceAndSigningSection
                 actionSection
             }
         }
         .padding(14)
         .nxGlassCard(cornerRadius: 14)
-        .sheet(isPresented: $showBatchModal) {
-            if let vm = AppViewModel.shared {
-                NxDeploymentBatchModalView(viewModel: vm)
-            }
-        }
         .onAppear {
             if deviceService.connectedDevices.isEmpty || deviceService.signingTeams.isEmpty {
                 deviceService.refreshDevicesAndTeams()
             }
             deviceService.syncInstalledApps(with: [game])
-            checkHubInstallation()
-        }
-        .onChange(of: deviceService.selectedDevice) { _ in
-            checkHubInstallation()
+            if mobileprovisionPath.isEmpty, let saved = UserDefaults.standard.string(forKey: "NXNative_SavedCustomProvisioningProfilePath") {
+                mobileprovisionPath = saved
+            }
         }
     }
 
@@ -68,90 +69,40 @@ public struct GameSettingsIosDeploymentView: View {
 
             Spacer()
 
-            if AppViewModel.shared != nil {
+            HStack(spacing: 8) {
                 Button(action: {
                     SoundEffectService.shared.play(.click)
-                    showBatchModal = true
+                    let deployURL = deviceService.resolveDeployableURL(for: game)
+                    deviceService.shareViaAirDrop(fileURL: deployURL)
                 }) {
                     HStack(spacing: 4) {
-                        Image(systemName: "square.stack.3d.up.fill")
-                            .font(.system(size: 10))
-                        Text(L10n.t("nxn_launcher.btn_batch"))
+                        Image(systemName: "airdrop")
+                        Text(L10n.t("common.airdrop"))
+                            .font(.system(size: 10.5, weight: .semibold))
+                    }
+                }
+                .buttonStyle(NXSecondaryButtonStyle())
+                .controlSize(.mini)
+                .help(L10n.t("settings_modal.airdrop_help"))
+
+                Button(action: {
+                    SoundEffectService.shared.play(.click)
+                    let deployURL = deviceService.resolveDeployableURL(for: game)
+                    deviceService.revealInFinder(fileURL: deployURL)
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "folder")
+                        Text(L10n.t("settings_modal.show_ipa"))
                             .font(.system(size: 10.5, weight: .semibold))
                     }
                 }
                 .buttonStyle(NXSecondaryButtonStyle())
                 .controlSize(.mini)
             }
-
-            Button(action: {
-                SoundEffectService.shared.play(.click)
-                deviceService.revealInFinder(fileURL: game.url)
-            }) {
-                HStack(spacing: 4) {
-                    Image(systemName: "folder")
-                    Text(L10n.t("settings_modal.show_ipa"))
-                        .font(.system(size: 10.5, weight: .semibold))
-                }
-            }
-            .buttonStyle(NXSecondaryButtonStyle())
-            .controlSize(.mini)
         }
     }
 
-    // MARK: - Mode Selector
-    private var deploymentModeSelector: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "square.stack.3d.up.fill")
-                    .foregroundColor(NXTheme.primary)
-                    .font(.system(size: 12))
-                Text("NxN Launcher")
-                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                    .foregroundColor(NXTheme.textPrimary)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(NXTheme.glassSurfaceElevated.opacity(0.8))
-            .cornerRadius(8)
-
-            if isHubInstalled == true {
-                HStack(spacing: 5) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(Color.green)
-                        .font(.system(size: 11))
-                    Text(L10n.t("nxn_launcher.status_ready"))
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(NXTheme.textSecondary)
-                }
-            } else if isHubInstalled == nil {
-                HStack(spacing: 5) {
-                    Image(systemName: "circle.dotted")
-                        .foregroundColor(NXTheme.textSecondary)
-                        .font(.system(size: 11))
-                    Text(L10n.t("nxn_launcher.status_checking"))
-                        .font(.system(size: 10.5))
-                        .foregroundColor(NXTheme.textSecondary)
-                }
-            }
-
-            Spacer()
-
-            Toggle(isOn: $hubService.useExternalStorage) {
-                HStack(spacing: 4) {
-                    Image(systemName: "externaldrive.fill")
-                        .font(.system(size: 11))
-                        .foregroundColor(NXTheme.secondary)
-                    Text("SSD USB-C")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(NXTheme.textPrimary)
-                }
-            }
-            .toggleStyle(SwitchToggleStyle(tint: NXTheme.secondary))
-        }
-    }
-
-    // MARK: - Device & Signing
+    // MARK: - Device & Signing Section
     private var deviceAndSigningSection: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
@@ -220,6 +171,116 @@ public struct GameSettingsIosDeploymentView: View {
                 }
             }
 
+            // Custom Signing Identity Disclosure
+            DisclosureGroup(isExpanded: $showCustomSigning) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L10n.t("settings.ios_custom_cert_desc"))
+                        .font(.system(size: 10.5))
+                        .foregroundColor(NXTheme.textSecondary)
+
+                    HStack(spacing: 8) {
+                        Button(L10n.t("settings.ios_select_p12")) {
+                            let panel = NSOpenPanel()
+                            panel.canChooseFiles = true
+                            panel.canChooseDirectories = false
+                            panel.allowedContentTypes = []
+                            panel.prompt = "Choose .p12"
+                            if panel.runModal() == .OK, let url = panel.url {
+                                p12Path = url.path
+                            }
+                        }
+                        .buttonStyle(NXSecondaryButtonStyle())
+                        .controlSize(.mini)
+
+                        if !p12Path.isEmpty {
+                            HStack(spacing: 4) {
+                                Text(URL(fileURLWithPath: p12Path).lastPathComponent)
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundColor(NXTheme.textPrimary)
+                                    .lineLimit(1)
+
+                                Button(action: {
+                                    p12Path = ""
+                                    p12Password = ""
+                                    importMessage = nil
+                                }) {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundColor(NXTheme.textSecondary)
+                                        .font(.system(size: 11))
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                        }
+                    }
+
+                    if !p12Path.isEmpty {
+                        HStack(spacing: 8) {
+                            SecureField(L10n.t("settings.ios_p12_password_placeholder"), text: $p12Password)
+                                .textFieldStyle(RoundedBorderTextFieldStyle())
+                                .font(.system(size: 11))
+                                .frame(maxWidth: 180)
+
+                            Button(isImportingCert ? L10n.t("settings.ios_importing") : L10n.t("settings.ios_import_keychain")) {
+                                isImportingCert = true
+                                deviceService.importP12Certificate(fileURL: URL(fileURLWithPath: p12Path), password: p12Password) { success, msg in
+                                    isImportingCert = false
+                                    importMessage = msg
+                                }
+                            }
+                            .buttonStyle(NXSecondaryButtonStyle())
+                            .controlSize(.mini)
+                            .disabled(isImportingCert)
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        Button(L10n.t("settings.ios_select_profile")) {
+                            let panel = NSOpenPanel()
+                            panel.canChooseFiles = true
+                            panel.canChooseDirectories = false
+                            panel.allowedContentTypes = []
+                            panel.prompt = "Choose Profile"
+                            if panel.runModal() == .OK, let url = panel.url {
+                                mobileprovisionPath = url.path
+                                UserDefaults.standard.set(url.path, forKey: "NXNative_SavedCustomProvisioningProfilePath")
+                            }
+                        }
+                        .buttonStyle(NXSecondaryButtonStyle())
+                        .controlSize(.mini)
+
+                        if !mobileprovisionPath.isEmpty {
+                            HStack(spacing: 4) {
+                                Text(URL(fileURLWithPath: mobileprovisionPath).lastPathComponent)
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundColor(NXTheme.textPrimary)
+                                    .lineLimit(1)
+
+                                Button(action: {
+                                    mobileprovisionPath = ""
+                                    UserDefaults.standard.removeObject(forKey: "NXNative_SavedCustomProvisioningProfilePath")
+                                }) {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundColor(NXTheme.textSecondary)
+                                        .font(.system(size: 11))
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                        }
+                    }
+
+                    if let msg = importMessage {
+                        Text(msg)
+                            .font(.system(size: 10))
+                            .foregroundColor(msg.contains("successfully") ? Color.green : Color.orange)
+                    }
+                }
+                .padding(.top, 4)
+            } label: {
+                Label(L10n.t("settings.ios_custom_cert_title"), systemImage: "signature")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(NXTheme.textSecondary)
+            }
+
             HStack(spacing: 6) {
                 if let team = deviceService.selectedSigningTeam {
                     if team.hasCertificateInKeychain {
@@ -257,15 +318,5 @@ public struct GameSettingsIosDeploymentView: View {
         }
         .padding(10)
         .nxGlassCard(cornerRadius: 10, isNested: true)
-    }
-
-    private func checkHubInstallation() {
-        guard let dev = deviceService.selectedDevice else {
-            isHubInstalled = nil
-            return
-        }
-        hubService.isHubAppInstalled(on: dev) { installed in
-            self.isHubInstalled = installed
-        }
     }
 }

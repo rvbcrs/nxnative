@@ -96,7 +96,7 @@ public struct SquareGameCardView: View {
         }
         // iOS Sideload Renewal Countdown Badge (Top Right Corner)
         .overlay(alignment: .topTrailing) {
-            if game.platform == .ios, let record = deploymentTracker.deploymentRecord(for: game) {
+            if let record = deploymentTracker.deploymentRecord(for: game) {
                 IosRenewalBadgeView(record: record)
                     .padding(8)
             }
