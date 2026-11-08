@@ -36,6 +36,9 @@ public enum NXTheme {
     // MARK: - Core Palette
     public static var primary: Color { activeHighlightTheme.primaryColor }
     public static var secondary: Color { activeHighlightTheme.secondaryColor }
+    public static var isNeonBlack: Bool { activeHighlightTheme == .neonBlack }
+    public static var modalIconColor: Color { isNeonBlack ? Color.white : primary }
+    public static var platformIconColor: Color { isNeonBlack ? Color.white : primary }
     public static let tertiary = Color(red: 0xAA / 255.0, green: 0x45 / 255.0, blue: 0x00 / 255.0)
     public static let canvasObsidian = Color(red: 0x14 / 255.0, green: 0x14 / 255.0, blue: 0x18 / 255.0)
     
@@ -104,6 +107,7 @@ public enum NXTheme {
 public extension Color {
     static var nxPrimary: Color { NXTheme.primary }
     static var nxSecondary: Color { NXTheme.secondary }
+    static var nxIcon: Color { NXTheme.modalIconColor }
     static let nxTertiary = NXTheme.tertiary
     static let nxCanvas = NXTheme.canvasObsidian
     static let nxSurface = NXTheme.glassSurface

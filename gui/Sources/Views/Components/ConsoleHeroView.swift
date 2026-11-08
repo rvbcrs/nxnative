@@ -139,6 +139,7 @@ public struct ConsoleHeroView: View {
                     .font(.system(size: 34, weight: .heavy, design: .rounded))
                     .foregroundColor(NXTheme.textPrimary)
                     .lineLimit(2)
+                    .minimumScaleFactor(0.70)
                     .shadow(color: Color.black.opacity(0.8), radius: 10, x: 0, y: 3)
 
                 HStack(spacing: 8) {
@@ -255,6 +256,8 @@ public struct ConsoleHeroView: View {
         Text(title)
             .font(.system(size: 9, weight: .bold, design: .monospaced))
             .foregroundColor(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
             .shadow(color: Color.black.opacity(0.85), radius: 4, x: 0, y: 1.5)
     }
 

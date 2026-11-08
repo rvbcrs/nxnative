@@ -186,20 +186,20 @@ extension AppViewModel {
         }
     }
 
-    public func handleUnifiedNavigateUp(columns: Int, items: [UnifiedLibraryItem]) {
-        guard !items.isEmpty, columns > 0 else { return }
-        let target = max(0, focusedUnifiedIndex - columns)
-        if target != focusedUnifiedIndex {
-            selectUnifiedItem(at: target, items: items)
+    public func handleUnifiedNavigateUp(columns: Int = 1, items: [UnifiedLibraryItem]) {
+        guard !items.isEmpty else { return }
+        if !isFocusOnHeroBar {
+            isFocusOnHeroBar = true
+            heroActionFocusIndex = 0
+            SoundEffectService.shared.play(.focus)
         }
     }
 
-    public func handleUnifiedNavigateDown(columns: Int, items: [UnifiedLibraryItem]) {
-        guard !items.isEmpty, columns > 0 else { return }
-        let totalCount = items.count + 1 // +1 for the Add Game card at end
-        let target = min(totalCount - 1, focusedUnifiedIndex + columns)
-        if target != focusedUnifiedIndex {
-            selectUnifiedItem(at: target, items: items)
+    public func handleUnifiedNavigateDown(columns: Int = 1, items: [UnifiedLibraryItem]) {
+        guard !items.isEmpty else { return }
+        if isFocusOnHeroBar {
+            isFocusOnHeroBar = false
+            SoundEffectService.shared.play(.focus)
         }
     }
 

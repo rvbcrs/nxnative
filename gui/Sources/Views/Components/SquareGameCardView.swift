@@ -183,7 +183,10 @@ public struct SquareGameCardView: View {
             NXGlassContainer(spacing: max(2.0, 4.0 * cardScale)) {
                 HStack(spacing: max(2.0, 4.0 * cardScale)) {
                     let badgeText = game.platform == .macApp ? "MAC" : (game.platform == .nonSwitch ? "NATIVE" : "IOS")
-                    let badgeColor = game.platform == .macApp ? NXTheme.primary : (game.platform == .nonSwitch ? Color(red: 0.20, green: 0.82, blue: 0.60) : NXTheme.secondary)
+                    let badgeColor: Color = {
+                        if NXTheme.isNeonBlack { return Color(white: 0.32) }
+                        return game.platform == .macApp ? NXTheme.primary : (game.platform == .nonSwitch ? Color(red: 0.20, green: 0.82, blue: 0.60) : NXTheme.secondary)
+                    }()
 
                     Text(badgeText)
                         .font(.system(size: max(5.5, 8.0 * cardScale), weight: .black, design: .rounded))

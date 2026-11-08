@@ -80,7 +80,7 @@ public struct PortGameModalView: View {
         HStack {
             HStack(spacing: 8) {
                 Image(systemName: "play.circle.fill")
-                    .foregroundColor(NXTheme.primary)
+                    .foregroundColor(NXTheme.modalIconColor)
                     .font(.system(size: 16, weight: .bold))
                 Text(viewModel.tr("port_modal.title"))
                     .font(.system(size: 15, weight: .bold, design: .rounded))

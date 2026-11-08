@@ -9,6 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return true
     }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        MenuBarManager.shared.createDockMenu()
+    }
 }
 
 @main
@@ -19,7 +23,7 @@ struct NXNativeGUIApp: App {
     var body: some Scene {
         WindowGroup {
             MainView(viewModel: viewModel)
-                .frame(minWidth: 880, idealWidth: 1280, maxWidth: .infinity, minHeight: 620, idealHeight: 800, maxHeight: .infinity)
+                .frame(minWidth: 920, idealWidth: 1280, maxWidth: .infinity, minHeight: 640, idealHeight: 800, maxHeight: .infinity)
                 .preferredColorScheme(.dark)
         }
         .windowStyle(.titleBar)

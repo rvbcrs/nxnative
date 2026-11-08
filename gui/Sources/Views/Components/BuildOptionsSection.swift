@@ -71,7 +71,7 @@ public struct BuildOptionsSection: View {
                     HStack {
                         Image(systemName: icon)
                             .font(.system(size: 22, weight: .semibold))
-                            .foregroundColor(isSelected && !isIosDisabled ? NXTheme.primary : NXTheme.textSecondary)
+                            .foregroundColor(isSelected && !isIosDisabled ? (NXTheme.isNeonBlack ? .white : NXTheme.primary) : NXTheme.textSecondary)
                         
                         Text(viewModel.tr(titleKey))
                             .font(.system(size: 13, weight: .bold, design: .rounded))

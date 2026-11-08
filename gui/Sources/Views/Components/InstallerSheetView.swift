@@ -15,7 +15,7 @@ public struct InstallerSheetView: View {
                 Image(systemName: "wrench.and.screwdriver.fill")
                     .symbolRenderingMode(.hierarchical)
                     .font(.system(size: 24))
-                    .foregroundColor(NXTheme.secondary)
+                    .foregroundColor(NXTheme.modalIconColor)
                 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(viewModel.tr("installer_modal.title"))

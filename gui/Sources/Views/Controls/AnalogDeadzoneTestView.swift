@@ -44,6 +44,8 @@ public struct AnalogDeadzoneTestView: View {
                             Text(L10n.t("controls.deadzone_label", Int(round(deadzone * 100))))
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundColor(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                             Spacer()
                         }
 
@@ -68,6 +70,8 @@ public struct AnalogDeadzoneTestView: View {
                         Text(L10n.t("controls.live_drift_monitor"))
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundColor(NXTheme.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
 
                         let isDrifting = isStickDrifting(x: leftX, y: leftY) || isStickDrifting(x: rightX, y: rightY)
                         Text(isDrifting ? "Drift Detected outside Deadzone" : "Centered & Stable (Within Deadzone)")

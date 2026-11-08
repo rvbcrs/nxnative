@@ -91,18 +91,6 @@ public struct SwitchConsoleLibraryView: View {
                             }
                         }
                     }
-                    .onChange(of: viewModel.focusedUnifiedIndex) { newIdx in
-                        guard viewModel.activeGroupFilter == .all else { return }
-                        let items = viewModel.unifiedItems(for: games)
-                        let targetId: String? = items.indices.contains(newIdx)
-                            ? items[newIdx].stableId
-                            : (newIdx == items.count ? "unified_card_add" : nil)
-                        guard let scrollId = targetId else { return }
-                        withAnimation(.easeInOut(duration: 0.20)) {
-                            let isFirstRow = newIdx < max(1, viewModel.unifiedGridColumnsCount)
-                            verticalProxy.scrollTo(scrollId, anchor: isFirstRow ? .top : .center)
-                        }
-                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

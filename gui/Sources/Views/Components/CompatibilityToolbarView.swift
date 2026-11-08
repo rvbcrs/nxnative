@@ -40,6 +40,8 @@ public struct CompatibilityToolbarView: View {
             Text(viewModel.tr("nav.compatibility"))
                 .font(.system(size: 15, weight: .bold, design: .rounded))
                 .foregroundColor(NXTheme.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
             
             Text("\(viewModel.compatibleGames.count)")
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -53,6 +55,7 @@ public struct CompatibilityToolbarView: View {
                         .strokeBorder(NXTheme.secondary.opacity(0.35), lineWidth: 0.7)
                 )
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
     
     // MARK: - Filters: New, All, RAM
@@ -62,6 +65,7 @@ public struct CompatibilityToolbarView: View {
             allGenerationDropdownMenu
             ramDropdownMenu
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
     
     // MARK: - New Filter

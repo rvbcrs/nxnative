@@ -178,7 +178,7 @@ public struct UnportedGameCardView: View {
                     VStack(spacing: max(3.0, 6.0 * cardScale)) {
                         Image(systemName: "gamecontroller")
                             .font(.system(size: max(18.0, 32.0 * cardScale)))
-                            .foregroundColor(NXTheme.secondary.opacity(0.8))
+                            .foregroundColor(NXTheme.isNeonBlack ? .white : NXTheme.secondary.opacity(0.8))
                         
                         Text(game.name)
                             .font(.system(size: max(8.0, 11.0 * cardScale), weight: .bold, design: .rounded))

@@ -88,7 +88,7 @@ extension AppViewModel {
     }
 
     public var macLibraryGames: [PortedGame] {
-        libraryGames.filter { $0.platform == .macApp && !$0.isSwitch2 }
+        libraryGames.filter { $0.isPlayableLocally }
     }
 
     public var switch1LibraryGames: [PortedGame] {

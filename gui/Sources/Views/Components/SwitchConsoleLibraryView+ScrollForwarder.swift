@@ -104,6 +104,21 @@ extension SwitchConsoleLibraryView {
                 cursor = current.superview
             }
 
+            // If hovering over a horizontal carousel, convert vertical mouse-wheel scroll to horizontal movement
+            if let horizontalSV = scrollViews.first(where: {
+                let docW = $0.documentView?.bounds.width ?? 0
+                return docW > $0.bounds.width
+            }) {
+                var origin = horizontalSV.contentView.bounds.origin
+                let step = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 1.2 : event.scrollingDeltaY * 20.0
+                origin.x -= step
+                let maxX = max(0, (horizontalSV.documentView?.bounds.width ?? 0) - horizontalSV.bounds.width)
+                origin.x = max(0, min(maxX, origin.x))
+                horizontalSV.contentView.scroll(to: origin)
+                horizontalSV.reflectScrolledClipView(horizontalSV.contentView)
+                return nil
+            }
+
             if scrollViews.count >= 2 {
                 scrollViews[1].scrollWheel(with: event)
                 return nil

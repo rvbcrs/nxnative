@@ -145,7 +145,7 @@ extension GameSettingsSheetView {
             HStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(iconColor)
+                    .foregroundColor(NXTheme.isNeonBlack ? .white : iconColor)
                 Text(title)
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundColor(NXTheme.textPrimary)

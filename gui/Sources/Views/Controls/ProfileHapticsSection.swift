@@ -74,7 +74,7 @@ public struct ProfileHapticsSection: View {
                 Divider().opacity(0.15)
 
                 // Master Toggle
-                Toggle(isOn: $profile.enableRumble) {
+                HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(i18n.t("controls.enable_rumble"))
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
@@ -85,8 +85,11 @@ public struct ProfileHapticsSection: View {
                             .lineLimit(2)
                             .minimumScaleFactor(0.80)
                     }
+                    Spacer(minLength: 8)
+                    Toggle("", isOn: $profile.enableRumble)
+                        .labelsHidden()
+                        .toggleStyle(SwitchToggleStyle(tint: NXTheme.primary))
                 }
-                .toggleStyle(SwitchToggleStyle(tint: NXTheme.primary))
                 .padding(4)
                 .background(isMasterFocused ? NXTheme.primary.opacity(0.12) : Color.clear)
                 .cornerRadius(8)
@@ -125,7 +128,7 @@ public struct ProfileHapticsSection: View {
                     )
 
                     // Inertia Compensation (Floor Boost) Toggle
-                    Toggle(isOn: $profile.rumbleFloorBoost) {
+                    HStack(alignment: .center, spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(i18n.t("controls.rumble_floor_boost"))
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
@@ -136,8 +139,11 @@ public struct ProfileHapticsSection: View {
                                 .lineLimit(2)
                                 .minimumScaleFactor(0.80)
                         }
+                        Spacer(minLength: 8)
+                        Toggle("", isOn: $profile.rumbleFloorBoost)
+                            .labelsHidden()
+                            .toggleStyle(SwitchToggleStyle(tint: NXTheme.primary))
                     }
-                    .toggleStyle(SwitchToggleStyle(tint: NXTheme.primary))
                     .padding(4)
                     .background(isFloorBoostFocused ? NXTheme.primary.opacity(0.12) : Color.clear)
                     .cornerRadius(8)

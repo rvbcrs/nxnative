@@ -98,7 +98,7 @@ public struct NxDeploymentBatchModalView: View {
         HStack(spacing: 12) {
             Image(systemName: "square.stack.3d.up.fill")
                 .font(.system(size: 16))
-                .foregroundColor(NXTheme.primary)
+                .foregroundColor(NXTheme.modalIconColor)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.t("nxn_launcher.batch_modal_title"))
@@ -120,7 +120,7 @@ public struct NxDeploymentBatchModalView: View {
             }) {
                 Text(selectedGameIds.count == availableGames.count ? L10n.t("nxn_launcher.deselect_all") : L10n.t("nxn_launcher.select_all"))
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(NXTheme.primary)
+                    .foregroundColor(NXTheme.modalIconColor)
             }
             .buttonStyle(.plain)
 

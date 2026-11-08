@@ -47,7 +47,7 @@ public struct PortPlatformSelectorView: View {
                     HStack {
                         Image(systemName: icon)
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(isSelected ? NXTheme.primary : NXTheme.textSecondary)
+                            .foregroundColor(isSelected ? (NXTheme.isNeonBlack ? .white : NXTheme.primary) : NXTheme.textSecondary)
                         Text(title)
                             .font(.system(size: 12, weight: .bold, design: .rounded))
                             .foregroundColor(NXTheme.textPrimary)
@@ -147,7 +147,7 @@ public struct PortIosDeployChoiceView: View {
                         HStack(spacing: 8) {
                             HStack(spacing: 6) {
                                 Image(systemName: "iphone.gen3")
-                                    .foregroundColor(NXTheme.primary)
+                                    .foregroundColor(NXTheme.modalIconColor)
                                     .font(.system(size: 12))
                                 Text(L10n.t("settings_modal.install_on_label"))
                                     .font(.system(size: 11, weight: .semibold))
@@ -197,7 +197,7 @@ public struct PortIosDeployChoiceView: View {
                         HStack(spacing: 8) {
                             HStack(spacing: 6) {
                                 Image(systemName: "person.badge.shield.checkmark")
-                                    .foregroundColor(NXTheme.primary)
+                                    .foregroundColor(NXTheme.modalIconColor)
                                     .font(.system(size: 12))
                                 Text(L10n.t("settings_modal.signing_team_label"))
                                     .font(.system(size: 11, weight: .semibold))

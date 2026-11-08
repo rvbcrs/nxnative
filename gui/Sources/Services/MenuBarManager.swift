@@ -215,8 +215,14 @@ public final class MenuBarManager: NSObject, ObservableObject, NSMenuDelegate {
             empty.isEnabled = false
             quickPlayMenu.addItem(empty)
         } else {
-            for (idx, game) in macGames.prefix(8).enumerated() {
-                let gameItem = makeMenuItem(game.name, symbol: "gamecontroller", action: #selector(handleQuickPlay(_:)), key: idx < 9 ? "\(idx + 1)" : "")
+            for (idx, game) in macGames.prefix(25).enumerated() {
+                let shortcut = idx < 9 ? "\(idx + 1)" : ""
+                let iconName: String = {
+                    if game.platform == .nonSwitch { return "gamecontroller.fill" }
+                    if game.isSwitch2 { return "2.circle.fill" }
+                    return "gamecontroller"
+                }()
+                let gameItem = makeMenuItem(game.name, symbol: iconName, action: #selector(handleQuickPlay(_:)), key: shortcut)
                 gameItem.representedObject = game
                 quickPlayMenu.addItem(gameItem)
             }
@@ -274,4 +280,27 @@ public final class MenuBarManager: NSObject, ObservableObject, NSMenuDelegate {
 
     @objc private func handleFreeMemory() { MemoryOptimizer.shared.optimizeForBackground(viewModel: viewModel) }
     @objc private func handleQuit() { NSApplication.shared.terminate(nil) }
+
+    public func createDockMenu() -> NSMenu {
+        let dockMenu = NSMenu()
+        let macGames = viewModel?.macLibraryGames ?? []
+        if !macGames.isEmpty {
+            let sectionHeader = NSMenuItem(title: L10n.t("menubar.quick_play"), action: nil, keyEquivalent: "")
+            sectionHeader.isEnabled = false
+            dockMenu.addItem(sectionHeader)
+
+            for game in macGames.prefix(20) {
+                let iconName: String = {
+                    if game.platform == .nonSwitch { return "gamecontroller.fill" }
+                    if game.isSwitch2 { return "2.circle.fill" }
+                    return "gamecontroller"
+                }()
+                let item = makeMenuItem(game.name, symbol: iconName, action: #selector(handleQuickPlay(_:)))
+                item.representedObject = game
+                dockMenu.addItem(item)
+            }
+            dockMenu.addItem(.separator())
+        }
+        return dockMenu
+    }
 }
