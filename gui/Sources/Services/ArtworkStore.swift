@@ -244,30 +244,32 @@ public final class ArtworkStore: ObservableObject {
         if let tid = tid {
             let diskPath = artworkDir.appendingPathComponent("\(tid).jpg")
             if fileManager.fileExists(atPath: diskPath.path),
-               let img = ImageDownsampler.downsample(url: diskPath, maxPixelSize: 1280) ?? NSImage(contentsOf: diskPath) {
-                cacheImage(img, forKey: cacheKey)
-                return img
+               let img = ImageDownsampler.downsample(url: diskPath, maxPixelSize: 1280) ?? NSImage(contentsOf: diskPath),
+               img.isValid, img.size.width >= 32, img.size.height >= 32 {
+                if GameCoverService.shared.isScreenshotImage(img) {
+                    try? fileManager.removeItem(at: diskPath)
+                } else {
+                    cacheImage(img, forKey: cacheKey)
+                    return img
+                }
             }
             let repoHero = localRepoDir.appendingPathComponent("heroes/\(tid).jpg")
             if fileManager.fileExists(atPath: repoHero.path),
-               let img = ImageDownsampler.downsample(url: repoHero, maxPixelSize: 1280) ?? NSImage(contentsOf: repoHero) {
-                cacheImage(img, forKey: cacheKey)
-                return img
+               let img = ImageDownsampler.downsample(url: repoHero, maxPixelSize: 1280) ?? NSImage(contentsOf: repoHero),
+               img.isValid, img.size.width >= 32, img.size.height >= 32 {
+                if !GameCoverService.shared.isScreenshotImage(img) {
+                    cacheImage(img, forKey: cacheKey)
+                    return img
+                }
             }
         }
 
-        // 2. Local docs images repository via gallery map or fuzzy match
-        if let repoImage = findLocalRepoHero(for: gameName, titleId: tid) {
-            cacheImage(repoImage, forKey: cacheKey)
-            return repoImage
-        }
-
-        // 3. Async background fetch from official Nintendo eShop database
+        // 2. Async background fetch from official Nintendo eShop database
         if let tid = tid {
             fetchWidescreenHeroAsync(titleId: tid)
         }
 
-        // 4. Immediate fallback: return cover art so screen is never dark/blank
+        // 3. Immediate fallback: return cover art so screen is never dark/blank
         if let cover = GameCoverService.shared.coverImage(titleId: tid, gameName: gameName) {
             cacheImage(cover, forKey: cacheKey)
             return cover
@@ -406,7 +408,6 @@ public final class ArtworkStore: ObservableObject {
         var result: [String: String] = [:]
         if let b = obj["banner"] as? String { result["banner"] = b }
         if let i = obj["icon"] as? String { result["icon"] = i }
-        if let s = obj["screenshot"] as? String { result["screenshot"] = s }
         if let n = obj["name"] as? String { result["name"] = n }
 
         lock.lock()
@@ -453,7 +454,9 @@ public final class ArtworkStore: ObservableObject {
 
                 guard let http = response as? HTTPURLResponse, http.statusCode == 200,
                       let data = data,
-                      let img = ImageDownsampler.downsample(data: data, maxPixelSize: 1280) ?? NSImage(data: data) else {
+                      let img = ImageDownsampler.downsample(data: data, maxPixelSize: 1280) ?? NSImage(data: data),
+                      img.isValid, img.size.width >= 32, img.size.height >= 32,
+                      !GameCoverService.shared.isScreenshotImage(img) else {
                     return
                 }
 

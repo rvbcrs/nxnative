@@ -48,8 +48,7 @@ internal struct HeroPrimaryPlayButton: View {
                         lineWidth: isActive ? 2.5 : 1.0
                     )
             )
-            .scaleEffect(isActive ? 1.05 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.72), value: isActive)
+            .animation(.easeInOut(duration: 0.18), value: isActive)
         }
         .buttonStyle(NXPressableButtonStyle())
         .disabled(isLaunching)
@@ -113,8 +112,7 @@ internal struct HeroIosDeviceButton: View {
                         lineWidth: isActive ? 2.5 : 1.0
                     )
             )
-            .scaleEffect(isActive ? 1.05 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.72), value: isActive)
+            .animation(.easeInOut(duration: 0.18), value: isActive)
         }
         .buttonStyle(NXPressableButtonStyle())
         .nxNoFocusRing()
@@ -168,8 +166,7 @@ internal struct HeroPortNowButton: View {
                         lineWidth: isActive ? 2.5 : 1.0
                     )
             )
-            .scaleEffect(isActive ? 1.05 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.72), value: isActive)
+            .animation(.easeInOut(duration: 0.18), value: isActive)
         }
         .buttonStyle(NXPressableButtonStyle())
         .disabled(isBuilding)
@@ -212,8 +209,7 @@ internal struct HeroHoverSecondaryButton: View {
                         lineWidth: isActive ? 2 : 1
                     )
             )
-            .scaleEffect(isActive ? 1.05 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.72), value: isActive)
+            .animation(.easeInOut(duration: 0.18), value: isActive)
         }
         .buttonStyle(NXPressableButtonStyle())
         .nxNoFocusRing()
@@ -248,11 +244,10 @@ internal struct HeroHoverIconButton: View {
                     Circle()
                         .strokeBorder(
                             isActive ? Color.white : Color.white.opacity(0.18),
-                            lineWidth: isActive ? 2 : 1
+                            lineWidth: 2
                         )
                 )
-                .scaleEffect(isActive ? 1.05 : 1.0)
-                .animation(.spring(response: 0.25, dampingFraction: 0.72), value: isActive)
+                .animation(.easeInOut(duration: 0.18), value: isActive)
         }
         .buttonStyle(NXPressableButtonStyle())
         .help(helpText)

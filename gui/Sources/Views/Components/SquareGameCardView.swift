@@ -182,30 +182,36 @@ public struct SquareGameCardView: View {
         if !isBusyWithTask {
             NXGlassContainer(spacing: max(2.0, 4.0 * cardScale)) {
                 HStack(spacing: max(2.0, 4.0 * cardScale)) {
-                    let badgeText = game.platform == .macApp ? "MAC" : (game.platform == .nonSwitch ? "NATIVE" : "IOS")
+                    let isApplePlatform = game.platform == .macApp || game.platform == .nonSwitch
                     let badgeColor: Color = {
                         if NXTheme.isNeonBlack { return Color(white: 0.32) }
-                        return game.platform == .macApp ? NXTheme.primary : (game.platform == .nonSwitch ? Color(red: 0.20, green: 0.82, blue: 0.60) : NXTheme.secondary)
+                        return isApplePlatform ? NXTheme.primary : NXTheme.secondary
                     }()
 
-                    Text(badgeText)
-                        .font(.system(size: max(5.5, 8.0 * cardScale), weight: .black, design: .rounded))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, max(3.5, 6.0 * cardScale))
-                        .padding(.vertical, max(1.5, 2.5 * cardScale))
-                        .nxGlassBar(
-                            in: Capsule(),
-                            tint: badgeColor.opacity(0.68),
-                            fallbackFill: badgeColor.opacity(0.85),
-                            fallbackStroke: Color.white.opacity(0.22)
-                        )
+                    Group {
+                        if isApplePlatform {
+                            Image(systemName: "apple.logo")
+                        } else {
+                            Image(systemName: "iphone")
+                        }
+                    }
+                    .font(.system(size: max(6.5, 8.5 * cardScale), weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, max(4.0, 6.0 * cardScale))
+                    .padding(.vertical, max(2.5, 3.5 * cardScale))
+                    .nxGlassBar(
+                        in: Capsule(),
+                        tint: badgeColor.opacity(0.68),
+                        fallbackFill: badgeColor.opacity(0.85),
+                        fallbackStroke: Color.white.opacity(0.22)
+                    )
 
                     if game.platform != .ios, viewModel.iosPort(for: game) != nil {
-                        Text("IOS")
-                            .font(.system(size: max(5.5, 8.0 * cardScale), weight: .black, design: .rounded))
+                        Image(systemName: "iphone")
+                            .font(.system(size: max(6.5, 8.5 * cardScale), weight: .bold))
                             .foregroundColor(.white)
-                            .padding(.horizontal, max(3.5, 6.0 * cardScale))
-                            .padding(.vertical, max(1.5, 2.5 * cardScale))
+                            .padding(.horizontal, max(4.0, 6.0 * cardScale))
+                            .padding(.vertical, max(2.5, 3.5 * cardScale))
                             .nxGlassBar(
                                 in: Capsule(),
                                 tint: NXTheme.secondary.opacity(0.68),

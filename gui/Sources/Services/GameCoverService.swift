@@ -126,6 +126,14 @@ public final class GameCoverService: ObservableObject {
         }
     }
 
+    public func isScreenshotImage(_ img: NSImage) -> Bool {
+        let w = img.size.width
+        let h = img.size.height
+        guard w > 0, h > 0 else { return false }
+        let ratio = w / h
+        return ratio >= 1.45 && ratio <= 1.95
+    }
+
     public func coverImage(for game: PortedGame) -> NSImage? {
         let titleId = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
         let key = (titleId ?? game.uniqueKey).uppercased()
@@ -150,17 +158,20 @@ public final class GameCoverService: ObservableObject {
             if fileManager.fileExists(atPath: cached.path),
                let rawImg = ImageDownsampler.downsample(url: cached, maxPixelSize: 1024) ?? NSImage(contentsOf: cached),
                rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
-                // If it was a raw retail scan with console header, clean it
-                let img: NSImage
-                if rawImg.size.height >= rawImg.size.width * 1.15, let rawData = try? Data(contentsOf: cached) {
-                    let cleaned = cleanArtworkForCleanPresentation(from: rawImg, originalData: rawData)
-                    img = cleaned.1
+                if isScreenshotImage(rawImg) {
+                    try? fileManager.removeItem(at: cached)
                 } else {
-                    img = rawImg
+                    let img: NSImage
+                    if rawImg.size.height >= rawImg.size.width * 1.15, let rawData = try? Data(contentsOf: cached) {
+                        let cleaned = cleanArtworkForCleanPresentation(from: rawImg, originalData: rawData)
+                        img = cleaned.1
+                    } else {
+                        img = rawImg
+                    }
+                    cacheImage(img, forKeys: lookupKeys)
+                    injectCoverIfPossible(sourceImageURL: cached, targetAppURL: game.url)
+                    return img
                 }
-                cacheImage(img, forKeys: lookupKeys)
-                injectCoverIfPossible(sourceImageURL: cached, targetAppURL: game.url)
-                return img
             }
         }
 
@@ -171,44 +182,22 @@ public final class GameCoverService: ObservableObject {
             if fileManager.fileExists(atPath: bundleCover.path),
                let rawImg = ImageDownsampler.downsample(url: bundleCover, maxPixelSize: 1024) ?? NSImage(contentsOf: bundleCover),
                rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
-                // If the bundle has a retail box art scan with Nintendo Switch header banner, strip it cleanly
-                let img: NSImage
-                if rawImg.size.height >= rawImg.size.width * 1.15, let rawData = try? Data(contentsOf: bundleCover) {
-                    let cleaned = cleanArtworkForCleanPresentation(from: rawImg, originalData: rawData)
-                    img = cleaned.1
-                    // Replace the dirty bundle cover with the clean version
-                    try? cleaned.0.write(to: bundleCover, options: .atomic)
-                } else {
-                    img = rawImg
-                }
-                cacheImage(img, forKeys: lookupKeys)
-                return img
-            }
-        }
-
-        // 4. Check local docs/images/ repository (including Switch 2 gallery.tsv mappings)
-        if let localCover = findLocalRepoCover(forGameName: game.name, titleId: titleId) {
-            if let rawImg = ImageDownsampler.downsample(url: localCover, maxPixelSize: 1024) ?? NSImage(contentsOf: localCover) {
-                let img: NSImage
-                if rawImg.size.height >= rawImg.size.width * 1.15, let rawData = try? Data(contentsOf: localCover) {
-                    let cleaned = cleanArtworkForCleanPresentation(from: rawImg, originalData: rawData)
-                    img = cleaned.1
-                } else {
-                    img = rawImg
-                }
-                cacheImage(img, forKeys: lookupKeys)
-                if let tid = titleId, !tid.isEmpty {
-                    let cacheTarget = cacheDirectory.appendingPathComponent("\(tid).jpg")
-                    if !fileManager.fileExists(atPath: cacheTarget.path) {
-                        try? fileManager.copyItem(at: localCover, to: cacheTarget)
+                if !isScreenshotImage(rawImg) {
+                    let img: NSImage
+                    if rawImg.size.height >= rawImg.size.width * 1.15, let rawData = try? Data(contentsOf: bundleCover) {
+                        let cleaned = cleanArtworkForCleanPresentation(from: rawImg, originalData: rawData)
+                        img = cleaned.1
+                        try? cleaned.0.write(to: bundleCover, options: .atomic)
+                    } else {
+                        img = rawImg
                     }
+                    cacheImage(img, forKeys: lookupKeys)
+                    return img
                 }
-                injectCoverIfPossible(sourceImageURL: localCover, targetAppURL: game.url)
-                return img
             }
         }
 
-        // 5. For Non-Switch games, use high-resolution macOS application bundle icon
+        // 4. For Non-Switch games, use high-resolution macOS application bundle icon
         if game.platform == .nonSwitch {
             let icon = NSWorkspace.shared.icon(forFile: game.url.path)
             icon.size = NSSize(width: 1024, height: 1024)
@@ -216,7 +205,7 @@ public final class GameCoverService: ObservableObject {
             return icon
         }
 
-        // 6. Asynchronously fetch from online databases (Prioritizing Nintendo CDN official clean 1024x1024 icons)
+        // 5. Asynchronously fetch from online databases (Prioritizing clean official box arts)
         fetchOfficialCoverAsync(titleId: titleId, gameName: game.name, targetAppURL: game.url, gameKey: key)
         return nil
     }
@@ -240,30 +229,19 @@ public final class GameCoverService: ObservableObject {
             if fileManager.fileExists(atPath: cached.path),
                let rawImg = ImageDownsampler.downsample(url: cached, maxPixelSize: 1024) ?? NSImage(contentsOf: cached),
                rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
-                let img: NSImage
-                if rawImg.size.height >= rawImg.size.width * 1.15, let rawData = try? Data(contentsOf: cached) {
-                    let cleaned = cleanArtworkForCleanPresentation(from: rawImg, originalData: rawData)
-                    img = cleaned.1
+                if isScreenshotImage(rawImg) {
+                    try? fileManager.removeItem(at: cached)
                 } else {
-                    img = rawImg
+                    let img: NSImage
+                    if rawImg.size.height >= rawImg.size.width * 1.15, let rawData = try? Data(contentsOf: cached) {
+                        let cleaned = cleanArtworkForCleanPresentation(from: rawImg, originalData: rawData)
+                        img = cleaned.1
+                    } else {
+                        img = rawImg
+                    }
+                    cacheImage(img, forKeys: lookupKeys)
+                    return img
                 }
-                cacheImage(img, forKeys: lookupKeys)
-                return img
-            }
-        }
-
-        if let localCover = findLocalRepoCover(forGameName: gameName, titleId: resolvedId) {
-            if let rawImg = ImageDownsampler.downsample(url: localCover, maxPixelSize: 1024) ?? NSImage(contentsOf: localCover),
-               rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
-                let img: NSImage
-                if rawImg.size.height >= rawImg.size.width * 1.15, let rawData = try? Data(contentsOf: localCover) {
-                    let cleaned = cleanArtworkForCleanPresentation(from: rawImg, originalData: rawData)
-                    img = cleaned.1
-                } else {
-                    img = rawImg
-                }
-                cacheImage(img, forKeys: lookupKeys)
-                return img
             }
         }
 
@@ -306,41 +284,31 @@ public final class GameCoverService: ObservableObject {
     private func findLocalRepoCover(forGameName name: String, titleId: String?) -> URL? {
         let tidUpper = titleId?.uppercased()
 
-        // 1. Check upstream showcase gallery index (gallery.tsv) mapping (Switch 2 & Switch 1 titles)
-        if let fn = ArtworkStore.shared.galleryFilename(for: tidUpper ?? name) ?? ArtworkStore.shared.galleryFilename(for: name) {
-            let localGallery = coversRepoDirectory.appendingPathComponent(fn)
-            if fileManager.fileExists(atPath: localGallery.path),
-               let img = ImageDownsampler.downsample(url: localGallery, maxPixelSize: 1024) ?? NSImage(contentsOf: localGallery),
-               img.isValid, img.size.width >= 32, img.size.height >= 32 {
-                return localGallery
-            }
-        }
+        // Only check explicit clean covers directory, strictly rejecting in-game screenshots
+        let coversDir = coversRepoDirectory.appendingPathComponent("covers")
+        guard fileManager.fileExists(atPath: coversDir.path) else { return nil }
 
-        // 2. Direct Title ID match in images directory or covers subdirectory
         if let tid = tidUpper, !tid.isEmpty {
-            for dir in [coversRepoDirectory, coversRepoDirectory.appendingPathComponent("covers")] {
-                for ext in ["jpg", "png", "jpeg"] {
-                    let byId = dir.appendingPathComponent("\(tid).\(ext)")
-                    if fileManager.fileExists(atPath: byId.path),
-                       let img = ImageDownsampler.downsample(url: byId, maxPixelSize: 1024) ?? NSImage(contentsOf: byId),
-                       img.isValid, img.size.width >= 32, img.size.height >= 32 {
-                        return byId
-                    }
+            for ext in ["jpg", "png", "jpeg"] {
+                let byId = coversDir.appendingPathComponent("\(tid).\(ext)")
+                if fileManager.fileExists(atPath: byId.path),
+                   let img = ImageDownsampler.downsample(url: byId, maxPixelSize: 1024) ?? NSImage(contentsOf: byId),
+                   img.isValid, img.size.width >= 32, img.size.height >= 32,
+                   !isScreenshotImage(img) {
+                    return byId
                 }
             }
         }
 
-        // 3. Normalized Title Slug match
         let slug = slugify(name)
         if !slug.isEmpty {
-            for dir in [coversRepoDirectory, coversRepoDirectory.appendingPathComponent("covers")] {
-                for ext in ["jpg", "png", "jpeg"] {
-                    let bySlug = dir.appendingPathComponent("\(slug).\(ext)")
-                    if fileManager.fileExists(atPath: bySlug.path),
-                       let img = ImageDownsampler.downsample(url: bySlug, maxPixelSize: 1024) ?? NSImage(contentsOf: bySlug),
-                       img.isValid, img.size.width >= 32, img.size.height >= 32 {
-                        return bySlug
-                    }
+            for ext in ["jpg", "png", "jpeg"] {
+                let bySlug = coversDir.appendingPathComponent("\(slug).\(ext)")
+                if fileManager.fileExists(atPath: bySlug.path),
+                   let img = ImageDownsampler.downsample(url: bySlug, maxPixelSize: 1024) ?? NSImage(contentsOf: bySlug),
+                   img.isValid, img.size.width >= 32, img.size.height >= 32,
+                   !isScreenshotImage(img) {
+                    return bySlug
                 }
             }
         }
@@ -404,34 +372,7 @@ public final class GameCoverService: ObservableObject {
             }
         }
 
-        // 2. High-Quality Clean Game Artwork from repository gallery / showcase
-        if let fn = ArtworkStore.shared.galleryFilename(for: tidUpper ?? searchKey) ?? ArtworkStore.shared.galleryFilename(for: gameName) {
-            let localGallery = self.coversRepoDirectory.appendingPathComponent(fn)
-            if fileManager.fileExists(atPath: localGallery.path) {
-                candidates.append(localGallery)
-            }
-            if let rawGitURL = URL(string: "https://raw.githubusercontent.com/seedds/nxnative/main/docs/images/\(fn)") {
-                candidates.append(rawGitURL)
-            }
-        }
-
-        // 2.5 Slug-based clean repo art for Switch 2 and unindexed titles
-        let slug = gameName.lowercased()
-            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .filter { !$0.isEmpty }
-            .joined(separator: "-")
-        for ext in ["jpg", "png"] {
-            let localSlug = self.coversRepoDirectory.appendingPathComponent("\(slug).\(ext)")
-            if fileManager.fileExists(atPath: localSlug.path) {
-                candidates.append(localSlug)
-            }
-            if let remoteSlug = URL(string: "https://raw.githubusercontent.com/seedds/nxnative/main/docs/images/\(slug).\(ext)") {
-                candidates.append(remoteSlug)
-            }
-        }
-
-        // 3. High-Probability Libretro Named_Boxarts
+        // 2. High-Probability Libretro Named_Boxarts (Clean box arts)
         let cleanTitle = gameName
             .replacingOccurrences(of: ":", with: " -")
             .replacingOccurrences(of: "\u{2122}", with: "")
@@ -443,7 +384,7 @@ public final class GameCoverService: ObservableObject {
             }
         }
 
-        // 4. Fallback GameTDB Box Arts (Switch 1 only, priority: coverHQ then cover)
+        // 3. Fallback GameTDB Box Arts (Switch 1 only, priority: coverHQ then cover)
         if let tid = tidUpper, tid.hasPrefix("0100") {
             let gids = Self.verifiedGameTDBIds[tid] ?? []
             for gid in gids {
@@ -600,6 +541,12 @@ public final class GameCoverService: ObservableObject {
                let rawImg = ImageDownsampler.downsample(data: d, maxPixelSize: 1024) ?? NSImage(data: d),
                rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
                 
+                // Real-time Guard: strictly reject in-game screenshots (16:9 ratio) from becoming covers
+                if self.isScreenshotImage(rawImg) {
+                    self.tryFetchCandidate(candidates: candidates, index: index + 1, completion: completion)
+                    return
+                }
+
                 let (cleanedData, cleanedImg): (Data, NSImage)
                 if rawImg.size.height >= rawImg.size.width * 1.15 {
                     (cleanedData, cleanedImg) = self.cleanArtworkForCleanPresentation(from: rawImg, originalData: d)

@@ -169,9 +169,27 @@ public struct ConsoleGameDetailView: View {
                 )
 
                 // Column 2: Storage Size
+                let storageTitle: String = {
+                    if let g = game {
+                        let mac = viewModel.macPort(for: g)
+                        let ios = viewModel.iosPort(for: g)
+                        if let mac = mac, let ios = ios, mac.url != ios.url {
+                            return "Mac: \(mac.formattedSize) · iOS: \(ios.formattedSize)"
+                        } else if let mac = mac {
+                            return mac.formattedSize
+                        } else if let ios = ios {
+                            return "iOS: \(ios.formattedSize)"
+                        } else {
+                            return g.formattedSize
+                        }
+                    } else if let u = unportedGame {
+                        return u.formattedSize
+                    }
+                    return "—"
+                }()
                 metadataStatColumn(
                     label: "STORAGE",
-                    value: game?.formattedSize ?? unportedGame?.formattedSize ?? "—",
+                    value: storageTitle,
                     icon: "internaldrive.fill"
                 )
 

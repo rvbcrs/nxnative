@@ -23,20 +23,24 @@ extension MainView {
                     .nxGlassCard(cornerRadius: 16, isNested: true)
                 }
                 
-                // My Games Search Field (on tab 0)
+                // My Games Search Field & Add Game Button (on tab 0)
                 if viewModel.selectedTab == 0 {
-                    NXLiquidGlassSearchField(
-                        viewModel.tr("library.search_placeholder"),
-                        text: $viewModel.librarySearchText
-                    )
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .frame(maxWidth: 220)
-                    .nxGlassBar(
-                        in: Capsule(),
-                        fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.85),
-                        fallbackStroke: NXTheme.borderSubtle
-                    )
+                    HStack(spacing: 8) {
+                        AddGameHeaderButton(viewModel: viewModel)
+
+                        NXLiquidGlassSearchField(
+                            viewModel.tr("library.search_placeholder"),
+                            text: $viewModel.librarySearchText
+                        )
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .frame(maxWidth: 220)
+                        .nxGlassBar(
+                            in: Capsule(),
+                            fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.85),
+                            fallbackStroke: NXTheme.borderSubtle
+                        )
+                    }
                 }
                 
                 // Right: Build & Readiness Status Indicator (on non-hero tabs or during active build)
@@ -210,5 +214,39 @@ internal struct BrandIslandCapsuleModifier: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+internal struct AddGameHeaderButton: View {
+    @ObservedObject var viewModel: AppViewModel
+    @State private var isHovered: Bool = false
+
+    var body: some View {
+        Button(action: {
+            SoundEffectService.shared.play(.click)
+            viewModel.openUnifiedGamePicker()
+        }) {
+            Image(systemName: "plus")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(isHovered ? NXTheme.primary : NXTheme.textPrimary)
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
+                .background(
+                    Circle()
+                        .fill(isHovered ? NXTheme.primary.opacity(0.18) : NXTheme.glassSurfaceElevated.opacity(0.85))
+                )
+                .overlay(
+                    Circle()
+                        .strokeBorder(
+                            isHovered ? NXTheme.primary : NXTheme.borderSubtle,
+                            lineWidth: 1
+                        )
+                )
+                .animation(.easeInOut(duration: 0.18), value: isHovered)
+        }
+        .buttonStyle(.plain)
+        .nxNoFocusRing()
+        .help("Add Game (ROM, NUP, .app, or Folder)")
+        .onHover { isHovered = $0 }
     }
 }

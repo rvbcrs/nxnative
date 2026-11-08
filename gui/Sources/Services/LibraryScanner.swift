@@ -5,6 +5,7 @@ public final class LibraryScanner {
     public static let shared = LibraryScanner()
     
     private var ipaMetadataCache: [String: (modDate: Date, size: Int64, game: PortedGame)] = [:]
+    private var appSizeCache: [String: (modDate: Date, size: Int64)] = [:]
     private let cacheLock = NSLock()
     
     private init() {}
@@ -108,8 +109,6 @@ public final class LibraryScanner {
         return games.sorted { $0.modificationDate > $1.modificationDate }
     }
     
-    private var sizeCache: [URL: Int64] = [:]
-
     private static let nonGameCategories: Set<String> = [
         "public.app-category.developer-tools",
         "public.app-category.productivity",
@@ -279,23 +278,36 @@ public final class LibraryScanner {
         
         let targetPlatform: TargetPlatform = isSwitchPort ? .macApp : .nonSwitch
         
-        // Fast instant size retrieval without blocking RomFS traversal
-        var size: Int64 = sizeCache[url] ?? 0
-        if size == 0 {
-            let romfsImg = url.appendingPathComponent("Contents/Resources/romfs.img")
-            if let imgSize = (try? romfsImg.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
-                size = Int64(imgSize)
-            } else if let exeSize = (try? url.appendingPathComponent("Contents/MacOS/dmhost").resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
-                size = Int64(exeSize)
-            } else if let exeName = rawPlist?["CFBundleExecutable"] as? String,
-                      let exeSize = (try? url.appendingPathComponent("Contents/MacOS/\(exeName)").resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
-                size = Int64(exeSize)
-            } else if let appSize = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
-                size = Int64(appSize)
-            }
-        }
-        
         let modDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+        let pathKey = url.standardized.path
+
+        // Accurate full on-disk bundle size with cache
+        var size: Int64 = 0
+        cacheLock.lock()
+        if let cached = appSizeCache[pathKey], cached.modDate == modDate {
+            size = cached.size
+        }
+        cacheLock.unlock()
+
+        if size == 0 {
+            size = calculateDirectorySize(url: url)
+            if size == 0 {
+                let romfsImg = url.appendingPathComponent("Contents/Resources/romfs.img")
+                if let imgSize = (try? romfsImg.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
+                    size = Int64(imgSize)
+                } else if let exeSize = (try? url.appendingPathComponent("Contents/MacOS/dmhost").resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
+                    size = Int64(exeSize)
+                } else if let exeName = rawPlist?["CFBundleExecutable"] as? String,
+                          let exeSize = (try? url.appendingPathComponent("Contents/MacOS/\(exeName)").resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
+                    size = Int64(exeSize)
+                } else if let appSize = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
+                    size = Int64(appSize)
+                }
+            }
+            cacheLock.lock()
+            appSizeCache[pathKey] = (modDate: modDate, size: size)
+            cacheLock.unlock()
+        }
         
         return PortedGame(
             name: name,

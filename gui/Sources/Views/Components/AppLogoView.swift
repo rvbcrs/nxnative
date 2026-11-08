@@ -41,7 +41,6 @@ public struct AppLogoView: View {
             }
             .frame(width: 36, height: 36)
             .fixedSize()
-            .scaleEffect(isHovered ? 1.04 : 1.0)
             .animation(.easeInOut(duration: 0.15), value: isHovered)
             .contentShape(Rectangle())
         }
