@@ -129,6 +129,10 @@ public final class MenuBarManager: NSObject, ObservableObject, NSMenuDelegate {
     public func registerMainWindow(_ window: NSWindow) {
         guard self.mainWindow !== window else { return }
         self.mainWindow = window
+        window.title = ""
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.styleMask.insert(.fullSizeContentView)
         // Never assign `window.delegate = self` on a SwiftUI WindowGroup NSWindow:
         // doing so replaces SwiftUI.AppKitWindowController and drops resize/restoration
         // layout invalidations on launch. Minimization is intercepted safely via the

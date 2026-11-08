@@ -61,12 +61,13 @@ public final class NXMainWindowController: NSObject, NSWindowDelegate {
         let initialContentRect = NSRect(origin: .zero, size: Self.defaultContentSize)
         let win = NSWindow(
             contentRect: initialContentRect,
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        win.title = "NxNative Launcher"
-        win.toolbarStyle = .unifiedCompact
+        win.title = ""
+        win.titleVisibility = .hidden
+        win.titlebarAppearsTransparent = true
         win.appearance = NSAppearance(named: .darkAqua)
         win.contentMinSize = Self.minContentSize
         win.collectionBehavior.insert(.fullScreenPrimary)

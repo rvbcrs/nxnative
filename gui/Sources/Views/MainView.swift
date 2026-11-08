@@ -58,7 +58,7 @@ public struct MainView: View {
                                 leftNavigationRail
                                     .padding(.leading, 14)
                                     .padding(.trailing, 10)
-                                    .padding(.top, 14)
+                                    .padding(.top, 42)
                                     .zIndex(20)
 
                                 ZStack(alignment: .topLeading) {

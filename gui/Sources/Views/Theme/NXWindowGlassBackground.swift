@@ -54,6 +54,11 @@ public struct WindowTransparencyConfigurator: NSViewRepresentable {
 
     private func apply(to window: NSWindow?) {
         guard let window = window else { return }
+        window.title = ""
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.styleMask.insert(.fullSizeContentView)
+
         if isTransparent {
             window.isOpaque = false
             window.backgroundColor = .clear

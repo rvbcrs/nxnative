@@ -19,6 +19,7 @@ public struct UnifiedConsoleGridView: View {
         let baseCardSize: CGFloat = 144 * CGFloat(viewModel.libraryCardScale)
         let cardSpacing: CGFloat = max(20, baseCardSize * 0.13)
         let verticalPadding: CGFloat = max(18, baseCardSize * 0.12)
+        let carouselHeight: CGFloat = (baseCardSize * 1.16) + (verticalPadding * 2) + 16
 
         ScrollViewReader { horizontalProxy in
             ScrollView(.horizontal, showsIndicators: false) {
@@ -118,6 +119,7 @@ public struct UnifiedConsoleGridView: View {
                 .padding(.horizontal, 36)
                 .padding(.vertical, verticalPadding)
             }
+            .frame(height: carouselHeight)
             .onChange(of: viewModel.focusedUnifiedIndex) { newIdx in
                 let targetId: String? = items.indices.contains(newIdx)
                     ? items[newIdx].stableId

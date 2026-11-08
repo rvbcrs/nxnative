@@ -29,84 +29,88 @@ public struct ConsoleHeroBackgroundView: View {
     }
 
     public var body: some View {
-        ZStack {
-            // Base Artwork Layer with Cross-fade
-            if let img = heroImage {
-                Image(nsImage: img)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
-                    .id(stableId)
-                    .transition(.opacity)
-                    .animation(.easeInOut(duration: 0.35), value: stableId)
-            } else {
-                ZStack {
-                    Color.nxCanvas
-                    RadialGradient(
-                        gradient: Gradient(colors: [NXTheme.primary.opacity(0.32), Color.nxCanvas.opacity(0.92)]),
-                        center: .topTrailing,
-                        startRadius: 50,
-                        endRadius: 750
-                    )
+        GeometryReader { geo in
+            ZStack {
+                // Base Artwork Layer with Cross-fade
+                if let img = heroImage {
+                    Image(nsImage: img)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                        .id(stableId)
+                        .transition(.opacity)
+                        .animation(.easeInOut(duration: 0.35), value: stableId)
+                } else {
+                    ZStack {
+                        Color.nxCanvas
+                        RadialGradient(
+                            gradient: Gradient(colors: [NXTheme.primary.opacity(0.32), Color.nxCanvas.opacity(0.92)]),
+                            center: .topTrailing,
+                            startRadius: 50,
+                            endRadius: 750
+                        )
+                    }
                 }
+
+                // MARK: - Borders Fade In Black (Cinematic Edge Vignettes)
+                // 1. Top Vignette (for top-down legibility of search bar & window buttons)
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0.85), location: 0.0),
+                        .init(color: Color.black.opacity(0.40), location: 0.16),
+                        .init(color: Color.clear, location: 0.36)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                // 2. Bottom Vignette (fade to solid black at bottom for cards and prompt bar)
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.clear, location: 0.35),
+                        .init(color: Color.black.opacity(0.45), location: 0.60),
+                        .init(color: Color.black.opacity(0.85), location: 0.82),
+                        .init(color: Color.black.opacity(0.96), location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                // 3. Left Vignette (deep contrast behind game titles and metadata)
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0.82), location: 0.0),
+                        .init(color: Color.black.opacity(0.45), location: 0.30),
+                        .init(color: Color.clear, location: 0.65)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+
+                // 4. Right Vignette (soft darkening at right screen boundary)
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.clear, location: 0.72),
+                        .init(color: Color.black.opacity(0.60), location: 1.0)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+
+                // 5. Radial Ambient Darkness at Outer Corners
+                RadialGradient(
+                    gradient: Gradient(stops: [
+                        .init(color: Color.clear, location: 0.55),
+                        .init(color: Color.black.opacity(0.55), location: 1.0)
+                    ]),
+                    center: .center,
+                    startRadius: 200,
+                    endRadius: 900
+                )
             }
-
-            // MARK: - Borders Fade In Black (Cinematic Edge Vignettes)
-            // 1. Top Vignette (for top-down legibility of search bar & window buttons)
-            LinearGradient(
-                stops: [
-                    .init(color: Color.black.opacity(0.85), location: 0.0),
-                    .init(color: Color.black.opacity(0.40), location: 0.16),
-                    .init(color: Color.clear, location: 0.36)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-
-            // 2. Bottom Vignette (fade to solid black at bottom for cards and prompt bar)
-            LinearGradient(
-                stops: [
-                    .init(color: Color.clear, location: 0.35),
-                    .init(color: Color.black.opacity(0.45), location: 0.60),
-                    .init(color: Color.black.opacity(0.85), location: 0.82),
-                    .init(color: Color.black.opacity(0.96), location: 1.0)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-
-            // 3. Left Vignette (deep contrast behind game titles and metadata)
-            LinearGradient(
-                stops: [
-                    .init(color: Color.black.opacity(0.82), location: 0.0),
-                    .init(color: Color.black.opacity(0.45), location: 0.30),
-                    .init(color: Color.clear, location: 0.65)
-                ],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-
-            // 4. Right Vignette (soft darkening at right screen boundary)
-            LinearGradient(
-                stops: [
-                    .init(color: Color.clear, location: 0.72),
-                    .init(color: Color.black.opacity(0.60), location: 1.0)
-                ],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-
-            // 5. Radial Ambient Darkness at Outer Corners
-            RadialGradient(
-                gradient: Gradient(stops: [
-                    .init(color: Color.clear, location: 0.55),
-                    .init(color: Color.black.opacity(0.55), location: 1.0)
-                ]),
-                center: .center,
-                startRadius: 200,
-                endRadius: 900
-            )
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
         }
         .allowsHitTesting(false)
     }

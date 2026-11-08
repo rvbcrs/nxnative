@@ -67,6 +67,7 @@ public struct AddGameCardView: View {
                     )
             )
             .scaleEffect(isHovered || isTargeted ? 1.04 : 1.0)
+            .opacity(0.90)
             .animation(.spring(response: 0.28, dampingFraction: 0.78), value: isHovered)
             .animation(.spring(response: 0.24, dampingFraction: 0.80), value: isTargeted)
         }

@@ -4,7 +4,7 @@ import SwiftUI
 extension MainView {
     internal var navigationHeader: some View {
         NXGlassContainer(spacing: 14) {
-            HStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
                 // Left: Brand Logo & Title (without pill background)
                 brandIsland
                 
@@ -23,8 +23,24 @@ extension MainView {
                     .nxGlassCard(cornerRadius: 16, isNested: true)
                 }
                 
-                // Right: Build & Readiness Status Indicator (on non-hero tabs)
-                if viewModel.selectedTab != 0 {
+                // My Games Search Field (on tab 0, only when browsing games, hidden when game is selected)
+                if viewModel.selectedTab == 0 && !viewModel.isViewingGameDetail {
+                    NXLiquidGlassSearchField(
+                        viewModel.tr("library.search_placeholder"),
+                        text: $viewModel.librarySearchText
+                    )
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .frame(maxWidth: 220)
+                    .nxGlassBar(
+                        in: Capsule(),
+                        fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.85),
+                        fallbackStroke: NXTheme.borderSubtle
+                    )
+                }
+                
+                // Right: Build & Readiness Status Indicator (on non-hero tabs or during active build)
+                if viewModel.selectedTab != 0 || viewModel.isBuilding {
                     statusIsland
                 }
             }
@@ -58,53 +74,83 @@ extension MainView {
     }
     
     private var brandIsland: some View {
-        HStack(spacing: 10) {
-            AppLogoView(viewModel: viewModel)
-            
-            HStack(spacing: 6) {
-                Text("NxNative Launcher")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundColor(NXTheme.textPrimary)
-                    .lineLimit(1)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                AppLogoView(viewModel: viewModel)
                 
-                if let update = viewModel.updateInfo, update.hasUpdate {
-                    Button(action: {
-                        if viewModel.isBuilding {
-                            SoundEffectService.shared.play(.error)
-                            viewModel.logs.append(LogEntry(level: .warning, message: viewModel.tr("build.update_locked_during_build")))
-                            return
-                        }
-                        SoundEffectService.shared.play(.click)
-                        viewModel.openUpdateCheckerAndAutoInstall()
-                    }) {
-                        HStack(spacing: 4) {
+                HStack(spacing: 6) {
+                    Text("NxNative Launcher")
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundColor(NXTheme.textPrimary)
+                        .lineLimit(1)
+                    
+                    if let update = viewModel.updateInfo, update.hasUpdate {
+                        Button(action: {
                             if viewModel.isBuilding {
-                                Image(systemName: "lock.fill")
-                                    .font(.system(size: 7))
-                                    .foregroundColor(.white.opacity(0.85))
-                            } else {
-                                Circle()
-                                    .fill(NXTheme.secondary)
-                                    .frame(width: 5, height: 5)
+                                SoundEffectService.shared.play(.error)
+                                viewModel.logs.append(LogEntry(level: .warning, message: viewModel.tr("build.update_locked_during_build")))
+                                return
                             }
-                            Text(viewModel.tr("nav.update"))
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(.white)
+                            SoundEffectService.shared.play(.click)
+                            viewModel.openUpdateCheckerAndAutoInstall()
+                        }) {
+                            HStack(spacing: 4) {
+                                if viewModel.isBuilding {
+                                    Image(systemName: "lock.fill")
+                                        .font(.system(size: 7))
+                                        .foregroundColor(.white.opacity(0.85))
+                                } else {
+                                    Circle()
+                                        .fill(NXTheme.secondary)
+                                        .frame(width: 5, height: 5)
+                                }
+                                Text(viewModel.tr("nav.update"))
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .nxGlassInteractive(
+                                in: Capsule(),
+                                tint: NXTheme.secondary.opacity(0.65),
+                                isSelected: true,
+                                fallbackFill: NXTheme.secondary.opacity(0.35),
+                                fallbackSelectedFill: NXTheme.secondary.opacity(0.35)
+                            )
+                            .nxGlassTransition(.materialize)
                         }
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .nxGlassInteractive(
-                            in: Capsule(),
-                            tint: NXTheme.secondary.opacity(0.65),
-                            isSelected: true,
-                            fallbackFill: NXTheme.secondary.opacity(0.35),
-                            fallbackSelectedFill: NXTheme.secondary.opacity(0.35)
-                        )
-                        .nxGlassTransition(.materialize)
+                        .buttonStyle(NXPressableButtonStyle())
+                        .help(viewModel.isBuilding ? viewModel.tr("build.update_locked_during_build") : viewModel.tr("nav.update_tooltip"))
                     }
-                    .buttonStyle(NXPressableButtonStyle())
-                    .help(viewModel.isBuilding ? viewModel.tr("build.update_locked_during_build") : viewModel.tr("nav.update_tooltip"))
                 }
+            }
+
+            // Back button symbol (without text) below the icon and below nxnative_launcher title
+            if viewModel.selectedTab == 0 && viewModel.isViewingGameDetail {
+                Button(action: {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        viewModel.isViewingGameDetail = false
+                        viewModel.isFocusOnHeroBar = false
+                    }
+                    SoundEffectService.shared.play(.click)
+                }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 30, height: 30)
+                        .nxGlassBar(
+                            in: Circle(),
+                            fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.85),
+                            fallbackStroke: Color.white.opacity(0.22)
+                        )
+                }
+                .buttonStyle(NXPressableButtonStyle())
+                .nxNoFocusRing()
+                .help(viewModel.tr("nav.back_to_library"))
+                .transition(.asymmetric(
+                    insertion: .opacity.combined(with: .scale(scale: 0.82)),
+                    removal: .opacity.combined(with: .scale(scale: 0.82))
+                ))
             }
         }
         .padding(.leading, 0)

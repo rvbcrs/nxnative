@@ -26,8 +26,7 @@ struct NXNativeGUIApp: App {
                 .frame(minWidth: 920, idealWidth: 1280, maxWidth: .infinity, minHeight: 640, idealHeight: 800, maxHeight: .infinity)
                 .preferredColorScheme(.dark)
         }
-        .windowStyle(.titleBar)
-        .windowToolbarStyle(.unifiedCompact)
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 800)
         .windowResizability(.contentSize)
         .commands {
