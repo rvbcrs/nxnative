@@ -20,15 +20,15 @@ extension AppViewModel {
             return
         }
         
-        // Level 1: Outer Card Selection Mode (2x2 Grid + Header Reset)
+        // Level 1: Outer Card Selection Mode (Language & Sound Left, Colors & Icons Right)
         if !isInsidePersonalizeCard {
             switch action {
             case .navigateUp:
                 SoundEffectService.shared.play(.focus)
                 withAnimation(.easeInOut(duration: 0.16)) {
-                    if personalizeCardIndex == 3 {
+                    if personalizeCardIndex == 4 {
                         personalizeCardIndex = 1
-                    } else if personalizeCardIndex == 4 {
+                    } else if personalizeCardIndex == 3 {
                         personalizeCardIndex = 2
                     } else if personalizeCardIndex == 1 || personalizeCardIndex == 2 {
                         personalizeCardIndex = 0
@@ -40,9 +40,9 @@ extension AppViewModel {
                     if personalizeCardIndex == 0 {
                         personalizeCardIndex = 1
                     } else if personalizeCardIndex == 1 {
-                        personalizeCardIndex = 3
-                    } else if personalizeCardIndex == 2 {
                         personalizeCardIndex = 4
+                    } else if personalizeCardIndex == 2 {
+                        personalizeCardIndex = 3
                     }
                 }
             case .navigateLeft:
@@ -51,10 +51,10 @@ extension AppViewModel {
                     withAnimation(.easeInOut(duration: 0.16)) {
                         personalizeCardIndex = 1
                     }
-                } else if personalizeCardIndex == 4 {
+                } else if personalizeCardIndex == 3 {
                     SoundEffectService.shared.play(.focus)
                     withAnimation(.easeInOut(duration: 0.16)) {
-                        personalizeCardIndex = 3
+                        personalizeCardIndex = 4
                     }
                 }
             case .navigateRight:
@@ -63,10 +63,10 @@ extension AppViewModel {
                     withAnimation(.easeInOut(duration: 0.16)) {
                         personalizeCardIndex = 2
                     }
-                } else if personalizeCardIndex == 3 {
+                } else if personalizeCardIndex == 4 {
                     SoundEffectService.shared.play(.focus)
                     withAnimation(.easeInOut(duration: 0.16)) {
-                        personalizeCardIndex = 4
+                        personalizeCardIndex = 3
                     }
                 }
             case .confirm:

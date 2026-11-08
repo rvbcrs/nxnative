@@ -23,6 +23,14 @@ public struct UnportedGameCardView: View {
         self.baseSize = baseSize
         self.onSelect = onSelect
     }
+
+    private var cardScale: CGFloat {
+        max(0.65, min(1.65, baseSize / 144.0))
+    }
+
+    private var cardCornerRadius: CGFloat {
+        max(8.0, 14.0 * cardScale)
+    }
     
     private var isBeingDeployed: Bool {
         if deviceService.activeDeployment.isRunning, let dGame = deviceService.currentDeployingGame {
@@ -86,24 +94,24 @@ public struct UnportedGameCardView: View {
         .frame(width: baseSize, height: baseSize)
         .opacity(isBeingPorted ? 1.0 : (isFocused ? 0.85 : 0.50))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous)
                 .strokeBorder(
                     isFocused
                         ? AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.95), NXTheme.secondary], startPoint: .topLeading, endPoint: .bottomTrailing))
                         : (isBeingPorted ? AnyShapeStyle(NXTheme.primary.opacity(0.85)) : AnyShapeStyle(Color.white.opacity(0.14))),
-                    lineWidth: (isFocused || isBeingPorted) ? 3.0 : 1.0
+                    lineWidth: (isFocused || isBeingPorted) ? max(2.0, 3.0 * cardScale) : max(0.75, 1.0 * cardScale)
                 )
         )
         .shadow(
             color: isFocused ? NXTheme.secondary.opacity(0.55) : (isBeingPorted ? NXTheme.primary.opacity(0.40) : Color.black.opacity(0.30)),
-            radius: isFocused ? 8 : 4,
+            radius: isFocused ? max(5.0, 8.0 * cardScale) : max(2.5, 4.0 * cardScale),
             x: 0,
             y: 2
         )
         .scaleEffect(isFocused ? 1.08 : 1.0)
         .animation(.spring(response: 0.28, dampingFraction: 0.76), value: isFocused)
         .animation(.easeInOut(duration: 0.22), value: isBeingPorted)
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous))
         .onTapGesture {
             onSelect()
         }
@@ -164,20 +172,20 @@ public struct UnportedGameCardView: View {
                     .clipped()
             } else {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous)
                         .fill(NXTheme.glassSurfaceElevated)
                     
-                    VStack(spacing: 6) {
+                    VStack(spacing: max(3.0, 6.0 * cardScale)) {
                         Image(systemName: "gamecontroller")
-                            .font(.system(size: 32))
+                            .font(.system(size: max(18.0, 32.0 * cardScale)))
                             .foregroundColor(NXTheme.secondary.opacity(0.8))
                         
                         Text(game.name)
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .font(.system(size: max(8.0, 11.0 * cardScale), weight: .bold, design: .rounded))
                             .foregroundColor(NXTheme.textPrimary)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, max(4.0, 8.0 * cardScale))
                     }
                 }
             }
@@ -189,18 +197,18 @@ public struct UnportedGameCardView: View {
                 endPoint: .bottom
             )
         }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous))
     }
     
     // MARK: - Bottom Badges
     private var bottomBadges: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: max(2.0, 4.0 * cardScale)) {
             if game.isNup || game.isSwitch2 {
                 Text(game.isNup ? "NUP" : "SW2")
-                    .font(.system(size: 8, weight: .black, design: .rounded))
+                    .font(.system(size: max(5.5, 8.0 * cardScale), weight: .black, design: .rounded))
                     .foregroundColor(.white)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2.5)
+                    .padding(.horizontal, max(3.5, 6.0 * cardScale))
+                    .padding(.vertical, max(1.5, 2.5 * cardScale))
                     .nxGlassBar(
                         in: Capsule(),
                         tint: Color(red: 0.95, green: 0.48, blue: 0.16).opacity(0.85),
@@ -210,10 +218,10 @@ public struct UnportedGameCardView: View {
             }
 
             Text(viewModel.tr("library.unported_badge"))
-                .font(.system(size: 8, weight: .black, design: .rounded))
+                .font(.system(size: max(5.5, 8.0 * cardScale), weight: .black, design: .rounded))
                 .foregroundColor(.white)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2.5)
+                .padding(.horizontal, max(3.5, 6.0 * cardScale))
+                .padding(.vertical, max(1.5, 2.5 * cardScale))
                 .nxGlassBar(
                     in: Capsule(),
                     tint: NXTheme.secondary.opacity(0.75),
@@ -222,7 +230,7 @@ public struct UnportedGameCardView: View {
                 )
             
             if game.updateCount > 0 || game.dlcCount > 0 {
-                HStack(spacing: 2) {
+                HStack(spacing: max(1.5, 2.0 * cardScale)) {
                     if game.updateCount > 0 {
                         Text("+\(game.updateCount)U")
                     }
@@ -230,10 +238,10 @@ public struct UnportedGameCardView: View {
                         Text("+\(game.dlcCount)D")
                     }
                 }
-                .font(.system(size: 8, weight: .bold, design: .monospaced))
+                .font(.system(size: max(5.5, 8.0 * cardScale), weight: .bold, design: .monospaced))
                 .foregroundColor(.white)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2.5)
+                .padding(.horizontal, max(3.0, 5.0 * cardScale))
+                .padding(.vertical, max(1.5, 2.5 * cardScale))
                 .nxGlassBar(
                     in: Capsule(),
                     tint: Color.blue.opacity(0.65),
@@ -242,27 +250,27 @@ public struct UnportedGameCardView: View {
                 )
             }
         }
-        .padding(8)
+        .padding(max(4.0, 8.0 * cardScale))
     }
     
     // MARK: - Active Build Overlay (% Center + Stage Bottom)
     private var inProgressOverlay: some View {
         ZStack {
             // Centered Bold Percentage
-            VStack(spacing: 4) {
+            VStack(spacing: max(2.0, 4.0 * cardScale)) {
                 Text("\(Int(progress * 100))%")
-                    .font(.system(size: 26, weight: .black, design: .rounded))
+                    .font(.system(size: max(15.0, 26.0 * cardScale), weight: .black, design: .rounded))
                     .foregroundColor(.white)
                     .shadow(color: Color.black.opacity(0.85), radius: 6, x: 0, y: 2)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
+            .padding(.horizontal, max(8.0, 14.0 * cardScale))
+            .padding(.vertical, max(3.5, 6.0 * cardScale))
             .background(
                 Capsule()
                     .fill(Color.black.opacity(0.72))
                     .overlay(
                         Capsule()
-                            .strokeBorder(NXTheme.primary.opacity(0.85), lineWidth: 1.2)
+                            .strokeBorder(NXTheme.primary.opacity(0.85), lineWidth: max(0.8, 1.2 * cardScale))
                     )
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -271,10 +279,10 @@ public struct UnportedGameCardView: View {
             VStack {
                 Spacer()
                 Text(stageText)
-                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    .font(.system(size: max(6.0, 8.5 * cardScale), weight: .bold, design: .monospaced))
                     .foregroundColor(.white.opacity(0.92))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2.5)
+                    .padding(.horizontal, max(4.0, 7.0 * cardScale))
+                    .padding(.vertical, max(1.5, 2.5 * cardScale))
                     .background(
                         Capsule()
                             .fill(Color.black.opacity(0.75))
@@ -283,7 +291,7 @@ public struct UnportedGameCardView: View {
                                     .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.8)
                             )
                     )
-                    .padding(.bottom, 7)
+                    .padding(.bottom, max(4.0, 7.0 * cardScale))
             }
             .frame(maxWidth: .infinity, alignment: .center)
         }
@@ -295,20 +303,20 @@ public struct UnportedGameCardView: View {
             SoundEffectService.shared.play(.click)
             viewModel.cancelBuild()
         }) {
-            HStack(spacing: 3.5) {
+            HStack(spacing: max(2.0, 3.5 * cardScale)) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 8.5, weight: .black))
+                    .font(.system(size: max(6.0, 8.5 * cardScale), weight: .black))
                 Text(viewModel.tr("library.cancel_port"))
-                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                    .font(.system(size: max(6.0, 8.5 * cardScale), weight: .bold, design: .rounded))
                 if GameControllerService.shared.isGamepadConnected {
                     Text("(B)")
-                        .font(.system(size: 7.5, weight: .black, design: .monospaced))
+                        .font(.system(size: max(5.5, 7.5 * cardScale), weight: .black, design: .monospaced))
                         .opacity(0.9)
                 }
             }
             .foregroundColor(.white)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3.5)
+            .padding(.horizontal, max(4.0, 7.0 * cardScale))
+            .padding(.vertical, max(2.0, 3.5 * cardScale))
             .background(
                 Capsule()
                     .fill(Color(red: 0.85, green: 0.18, blue: 0.18).opacity(0.92))
@@ -316,10 +324,8 @@ public struct UnportedGameCardView: View {
                         Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
                     )
             )
-            .shadow(color: Color.black.opacity(0.6), radius: 4, x: 0, y: 1.5)
         }
         .buttonStyle(PlainButtonStyle())
-        .nxNoFocusRing()
-        .padding(7)
+        .padding(max(3.5, 6.0 * cardScale))
     }
 }

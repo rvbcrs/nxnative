@@ -11,27 +11,23 @@ public struct CompatibilityToolbarView: View {
     
     public var body: some View {
         NXGlassContainer(spacing: 10) {
-            ZStack {
-                // Aligned to the center: Grid / List toggle + Refresh button (icon only)
+            HStack(spacing: 12) {
+                // Aligned to the left: Title "Compatibility" + New + All + RAM
+                titleSection
+                
+                Rectangle()
+                    .fill(Color.white.opacity(0.12))
+                    .frame(width: 1, height: 16)
+                
+                filtersSection
+                
+                Spacer(minLength: 16)
+                
+                // Aligned on the right at the end of the container: Grid / List toggle + Refresh button (icon only)
                 HStack(spacing: 8) {
                     displayModeToggle
                     refreshIconButton
                 }
-                .frame(maxWidth: .infinity, alignment: .center)
-                
-                // Aligned to the left: Title "Compatibility" + New + All + RAM
-                HStack(spacing: 12) {
-                    titleSection
-                    
-                    Rectangle()
-                        .fill(Color.white.opacity(0.12))
-                        .frame(width: 1, height: 16)
-                    
-                    filtersSection
-                    
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 7)

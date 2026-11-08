@@ -24,18 +24,20 @@ public struct ProfileHapticsSection: View {
     }
 
     public var body: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 14) {
+        GlassCard(cornerRadius: 18, padding: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 // Header with Test Button
                 HStack(alignment: .center) {
                     Label(
                         i18n.t("controls.haptics_title"),
                         systemImage: "waveform.path.ecg"
                     )
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundColor(NXTheme.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
 
-                    Spacer()
+                    Spacer(minLength: 8)
 
                     Button(action: {
                         controllerService.testRumble(
@@ -43,16 +45,16 @@ public struct ProfileHapticsSection: View {
                             floorBoost: profile.rumbleFloorBoost
                         )
                     }) {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 4) {
                             Image(systemName: "dot.radiowaves.left.and.right")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: 10, weight: .bold))
                                 .foregroundColor(profile.enableRumble ? NXTheme.primary : NXTheme.textMuted)
                             Text(i18n.t("controls.test_rumble"))
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .font(.system(size: 10.5, weight: .bold, design: .rounded))
                                 .foregroundColor(.white)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4.5)
                         .contentShape(Capsule())
                         .nxGlassInteractive(
                             in: Capsule(),
@@ -66,23 +68,26 @@ public struct ProfileHapticsSection: View {
                     .buttonStyle(NXPressableButtonStyle())
                     .disabled(!profile.enableRumble || !controllerService.isGamepadConnected)
                     .help(controllerService.isGamepadConnected ? "Dispara pulso de vibração de teste no controle ativo" : "Nenhum controle conectado")
+                    .fixedSize(horizontal: true, vertical: false)
                 }
 
-                Divider().opacity(0.2)
+                Divider().opacity(0.15)
 
                 // Master Toggle
                 Toggle(isOn: $profile.enableRumble) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(i18n.t("controls.enable_rumble"))
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundColor(isMasterFocused ? NXTheme.primary : NXTheme.textPrimary)
                         Text(i18n.t("controls.enable_rumble_desc"))
-                            .font(.system(size: 11))
+                            .font(.system(size: 10))
                             .foregroundColor(NXTheme.textMuted)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.80)
                     }
                 }
                 .toggleStyle(SwitchToggleStyle(tint: NXTheme.primary))
-                .padding(6)
+                .padding(4)
                 .background(isMasterFocused ? NXTheme.primary.opacity(0.12) : Color.clear)
                 .cornerRadius(8)
                 .overlay(
@@ -92,14 +97,14 @@ public struct ProfileHapticsSection: View {
 
                 if profile.enableRumble {
                     // Strength Slider
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 5) {
                         HStack {
                             Text(i18n.t("controls.rumble_strength"))
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(isStrengthFocused ? NXTheme.primary : NXTheme.textSecondary)
                             Spacer()
                             Text(String(format: "%.0f%%", profile.rumbleStrength * 100))
-                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundColor(isStrengthFocused ? .white : NXTheme.primary)
                         }
 
@@ -109,9 +114,9 @@ public struct ProfileHapticsSection: View {
                             step: 0.05,
                             accentColor: isStrengthFocused ? NXTheme.secondary : NXTheme.primary
                         )
-                        .frame(height: 24)
+                        .frame(maxWidth: .infinity)
                     }
-                    .padding(6)
+                    .padding(4)
                     .background(isStrengthFocused ? NXTheme.primary.opacity(0.12) : Color.clear)
                     .cornerRadius(8)
                     .overlay(
@@ -123,15 +128,17 @@ public struct ProfileHapticsSection: View {
                     Toggle(isOn: $profile.rumbleFloorBoost) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(i18n.t("controls.rumble_floor_boost"))
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
                                 .foregroundColor(isFloorBoostFocused ? NXTheme.primary : NXTheme.textPrimary)
                             Text(i18n.t("controls.rumble_floor_boost_desc"))
-                                .font(.system(size: 11))
+                                .font(.system(size: 10))
                                 .foregroundColor(NXTheme.textMuted)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.80)
                         }
                     }
                     .toggleStyle(SwitchToggleStyle(tint: NXTheme.primary))
-                    .padding(6)
+                    .padding(4)
                     .background(isFloorBoostFocused ? NXTheme.primary.opacity(0.12) : Color.clear)
                     .cornerRadius(8)
                     .overlay(

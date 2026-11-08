@@ -73,7 +73,7 @@ public struct ControlsView: View {
                                 deadzone: $activeProfile.analogDeadzone,
                                 isFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 2
                             )
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .frame(maxWidth: .infinity)
                             .id("controls_card_2")
                             .overlay(cardStroke(for: 2, cornerRadius: 18))
 
@@ -85,11 +85,10 @@ public struct ControlsView: View {
                                 isFloorBoostFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 3 && viewModel.controlsHapticsFocus == 2,
                                 isTestFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 3 && viewModel.controlsHapticsFocus == 3
                             )
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .frame(maxWidth: .infinity)
                             .id("controls_card_3")
                             .overlay(cardStroke(for: 3, cornerRadius: 18))
                         }
-                        .fixedSize(horizontal: false, vertical: false)
                     } else {
                         // Simple Keyboard Mapping View
                         GlassCard {

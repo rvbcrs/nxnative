@@ -29,6 +29,14 @@ public struct SquareGameCardView: View {
         self.onSelect = onSelect
     }
 
+    private var cardScale: CGFloat {
+        max(0.65, min(1.65, baseSize / 144.0))
+    }
+
+    private var cardCornerRadius: CGFloat {
+        max(8.0, 14.0 * cardScale)
+    }
+
     private var iconImage: NSImage {
         _ = artworkStore.refreshTrigger
         _ = coverService.refreshRevision
@@ -85,20 +93,19 @@ public struct SquareGameCardView: View {
                 .scaledToFill()
                 .frame(width: baseSize, height: baseSize, alignment: .top)
                 .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous))
 
             LinearGradient(
                 colors: [Color.clear, Color.black.opacity(0.35)],
                 startPoint: .center,
                 endPoint: .bottom
             )
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous))
         }
     }
 
-    public var body: some View {
+    private var cardTileStack: some View {
         ZStack(alignment: .bottomTrailing) {
-            // MARK: - 1:1 Square Nintendo Switch Tile with Progress Stack
             if isBusyWithTask {
                 ZStack {
                     singleTileArt.opacity(0.50)
@@ -114,12 +121,10 @@ public struct SquareGameCardView: View {
                 singleTileArt
             }
 
-            // In-Progress Centered Percentage & Bottom Stage Pill
             if isBusyWithTask {
                 inProgressOverlay
             }
 
-            // Top Right: Cancel Port Button (Only when building & focused)
             if isBeingPorted && isFocused {
                 VStack {
                     HStack {
@@ -131,152 +136,180 @@ public struct SquareGameCardView: View {
                 .transition(.scale.combined(with: .opacity))
             }
         }
-        .frame(width: baseSize, height: baseSize)
-        .opacity(isBeingDragged ? 0.35 : 1.0)
-        // Liquid Glass micro-capsules placed outside so backdrop refraction renders natively
-        .overlay(alignment: .bottomTrailing) {
-            if !isBusyWithTask {
-                NXGlassContainer(spacing: 4) {
-                    HStack(spacing: 4) {
-                        let badgeText = game.platform == .macApp ? "MAC" : (game.platform == .nonSwitch ? "NATIVE" : "IOS")
-                        let badgeColor = game.platform == .macApp ? NXTheme.primary : (game.platform == .nonSwitch ? Color(red: 0.20, green: 0.82, blue: 0.60) : NXTheme.secondary)
+    }
 
-                        Text(badgeText)
-                            .font(.system(size: 8, weight: .black, design: .rounded))
+    private var cardInteractiveFrame: some View {
+        cardTileStack
+            .frame(width: baseSize, height: baseSize)
+            .opacity(isBeingDragged ? 0.35 : 1.0)
+            .overlay(alignment: .bottomTrailing) { cardBadgesOverlay }
+            .overlay(alignment: .topTrailing) { cardRenewalOverlay }
+            .overlay { cardBorderStroke }
+    }
+
+    public var body: some View {
+        cardInteractiveFrame
+            .shadow(
+                color: isDropTarget ? NXTheme.primary.opacity(0.85) : (isFocused ? NXTheme.primary.opacity(0.65) : Color.black.opacity(0.35)),
+                radius: (isDropTarget || isFocused) ? max(5.0, 8.0 * cardScale) : max(2.5, 4.0 * cardScale),
+                x: 0,
+                y: 2
+            )
+            .shadow(
+                color: (isDropTarget || isFocused) ? NXTheme.primary.opacity(0.35) : Color.clear,
+                radius: (isDropTarget || isFocused) ? max(10.0, 18.0 * cardScale) : 0,
+                x: 0,
+                y: (isDropTarget || isFocused) ? 3 : 0
+            )
+            .scaleEffect(isDropTarget ? 1.05 : (isFocused ? 1.08 : 1.0))
+            .animation(.spring(response: 0.28, dampingFraction: 0.76), value: isFocused)
+            .animation(.spring(response: 0.24, dampingFraction: 0.80), value: isDropTarget)
+            .animation(.easeInOut(duration: 0.20), value: isBeingDragged)
+            .contentShape(RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous))
+            .onTapGesture {
+                onSelect()
+            }
+            .contextMenu {
+                primaryActionMenuButtons
+                fileManagementMenuButtons
+                Divider()
+                removalMenuButtons
+            }
+    }
+
+    @ViewBuilder
+    private var cardBadgesOverlay: some View {
+        if !isBusyWithTask {
+            NXGlassContainer(spacing: max(2.0, 4.0 * cardScale)) {
+                HStack(spacing: max(2.0, 4.0 * cardScale)) {
+                    let badgeText = game.platform == .macApp ? "MAC" : (game.platform == .nonSwitch ? "NATIVE" : "IOS")
+                    let badgeColor = game.platform == .macApp ? NXTheme.primary : (game.platform == .nonSwitch ? Color(red: 0.20, green: 0.82, blue: 0.60) : NXTheme.secondary)
+
+                    Text(badgeText)
+                        .font(.system(size: max(5.5, 8.0 * cardScale), weight: .black, design: .rounded))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, max(3.5, 6.0 * cardScale))
+                        .padding(.vertical, max(1.5, 2.5 * cardScale))
+                        .nxGlassBar(
+                            in: Capsule(),
+                            tint: badgeColor.opacity(0.68),
+                            fallbackFill: badgeColor.opacity(0.85),
+                            fallbackStroke: Color.white.opacity(0.22)
+                        )
+
+                    if game.platform != .ios, viewModel.iosPort(for: game) != nil {
+                        Text("IOS")
+                            .font(.system(size: max(5.5, 8.0 * cardScale), weight: .black, design: .rounded))
                             .foregroundColor(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2.5)
+                            .padding(.horizontal, max(3.5, 6.0 * cardScale))
+                            .padding(.vertical, max(1.5, 2.5 * cardScale))
                             .nxGlassBar(
                                 in: Capsule(),
-                                tint: badgeColor.opacity(0.68),
-                                fallbackFill: badgeColor.opacity(0.85),
+                                tint: NXTheme.secondary.opacity(0.68),
+                                fallbackFill: NXTheme.secondary.opacity(0.85),
                                 fallbackStroke: Color.white.opacity(0.22)
                             )
-
-                        if game.platform != .ios, viewModel.iosPort(for: game) != nil {
-                            Text("IOS")
-                                .font(.system(size: 8, weight: .black, design: .rounded))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2.5)
-                                .nxGlassBar(
-                                    in: Capsule(),
-                                    tint: NXTheme.secondary.opacity(0.68),
-                                    fallbackFill: NXTheme.secondary.opacity(0.85),
-                                    fallbackStroke: Color.white.opacity(0.22)
-                                )
-                        }
-
-                        if SaveSyncService.shared.isCloudSyncActive(for: game) {
-                            Image(systemName: "icloud.fill")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 2.5)
-                                .nxGlassBar(
-                                    in: Capsule(),
-                                    tint: Color.blue.opacity(0.68),
-                                    fallbackFill: Color.blue.opacity(0.85),
-                                    fallbackStroke: Color.white.opacity(0.22)
-                                )
-                        }
                     }
-                    .padding(8)
-                }
-            }
-        }
-        // iOS Sideload Renewal Countdown Badge (Top Right Corner)
-        .overlay(alignment: .topTrailing) {
-            if !isBusyWithTask, let record = deploymentTracker.deploymentRecord(for: game) {
-                IosRenewalBadgeView(record: record)
-                    .padding(8)
-            }
-        }
-        // MARK: - Switch Glowing Focus & Drop Target Frame
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(
-                    isDropTarget
-                        ? AnyShapeStyle(NXTheme.primary)
-                        : (isFocused
-                            ? AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.95), NXTheme.primary], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            : (isBusyWithTask ? AnyShapeStyle(NXTheme.primary.opacity(0.85)) : AnyShapeStyle(Color.white.opacity(0.16)))),
-                    lineWidth: (isDropTarget || isFocused || isBusyWithTask) ? 3.5 : 1
-                )
-        )
-        .shadow(
-            color: isDropTarget ? NXTheme.primary.opacity(0.85) : (isFocused ? NXTheme.primary.opacity(0.65) : Color.black.opacity(0.35)),
-            radius: (isDropTarget || isFocused) ? 8 : 4,
-            x: 0,
-            y: (isDropTarget || isFocused) ? 2 : 2
-        )
-        .shadow(
-            color: (isDropTarget || isFocused) ? NXTheme.primary.opacity(0.35) : Color.clear,
-            radius: (isDropTarget || isFocused) ? 18 : 0,
-            x: 0,
-            y: (isDropTarget || isFocused) ? 3 : 0
-        )
-        .scaleEffect(isDropTarget ? 1.05 : (isFocused ? 1.08 : 1.0))
-        .animation(.spring(response: 0.28, dampingFraction: 0.76), value: isFocused)
-        .animation(.spring(response: 0.24, dampingFraction: 0.80), value: isDropTarget)
-        .animation(.easeInOut(duration: 0.20), value: isBeingDragged)
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .onTapGesture {
-            onSelect()
-        }
-        .contextMenu {
-            if game.isPlayableLocally {
-                Button {
-                    viewModel.launchGame(game)
-                } label: {
-                    Label(viewModel.tr("common.play"), systemImage: "play.fill")
-                }
-            } else {
-                let isDeployed = deploymentTracker.isGameDeployed(game)
-                Button {
-                    viewModel.gameForSettingsSheet = game
-                } label: {
-                    Label(
-                        isDeployed ? viewModel.tr("actions.renew_ios") : viewModel.tr("actions.send_ios"),
-                        systemImage: isDeployed ? "arrow.triangle.2.circlepath" : "arrow.up.forward.app"
-                    )
-                }
-            }
 
+                    if SaveSyncService.shared.isCloudSyncActive(for: game) {
+                        Image(systemName: "icloud.fill")
+                            .font(.system(size: max(5.5, 8.0 * cardScale), weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, max(3.0, 5.0 * cardScale))
+                            .padding(.vertical, max(1.5, 2.5 * cardScale))
+                            .nxGlassBar(
+                                in: Capsule(),
+                                tint: Color.blue.opacity(0.68),
+                                fallbackFill: Color.blue.opacity(0.85),
+                                fallbackStroke: Color.white.opacity(0.22)
+                            )
+                    }
+                }
+                .padding(max(4.0, 8.0 * cardScale))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var cardRenewalOverlay: some View {
+        if !isBusyWithTask, let record = deploymentTracker.deploymentRecord(for: game) {
+            IosRenewalBadgeView(record: record, scale: cardScale)
+                .padding(max(4.0, 8.0 * cardScale))
+        }
+    }
+
+    private var cardBorderStroke: some View {
+        let isSpecial = isDropTarget || isFocused || isBusyWithTask
+        let strokeWidth = isSpecial ? max(2.2, 3.5 * cardScale) : max(0.75, 1.0 * cardScale)
+
+        return RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous)
+            .strokeBorder(
+                isDropTarget
+                    ? AnyShapeStyle(NXTheme.primary)
+                    : (isFocused
+                        ? AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.95), NXTheme.primary], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        : (isBusyWithTask ? AnyShapeStyle(NXTheme.primary.opacity(0.85)) : AnyShapeStyle(Color.white.opacity(0.16)))),
+                lineWidth: strokeWidth
+            )
+    }
+
+    @ViewBuilder
+    private var primaryActionMenuButtons: some View {
+        if game.isPlayableLocally {
+            Button {
+                viewModel.launchGame(game)
+            } label: {
+                Label(viewModel.tr("common.play"), systemImage: "play.fill")
+            }
+        } else {
+            let isDeployed = deploymentTracker.isGameDeployed(game)
             Button {
                 viewModel.gameForSettingsSheet = game
             } label: {
-                Label(viewModel.tr("actions.game_settings"), systemImage: "slider.horizontal.3")
+                Label(
+                    isDeployed ? viewModel.tr("actions.renew_ios") : viewModel.tr("actions.send_ios"),
+                    systemImage: isDeployed ? "arrow.triangle.2.circlepath" : "arrow.up.forward.app"
+                )
             }
+        }
+    }
 
-            Button {
-                viewModel.revealInFinder(url: game.url)
-            } label: {
-                Label(viewModel.tr("actions.app_files"), systemImage: "folder")
-            }
+    @ViewBuilder
+    private var fileManagementMenuButtons: some View {
+        Button {
+            viewModel.gameForSettingsSheet = game
+        } label: {
+            Label(viewModel.tr("actions.game_settings"), systemImage: "slider.horizontal.3")
+        }
 
-            Button {
-                let profile = GameDetailsProfile.inspect(for: game)
-                viewModel.revealSaveFolder(profile.saveDirectory)
-            } label: {
-                Label(viewModel.tr("actions.save_location"), systemImage: "internaldrive")
-            }
+        Button {
+            viewModel.revealInFinder(url: game.url)
+        } label: {
+            Label(viewModel.tr("actions.app_files"), systemImage: "folder")
+        }
 
-            Divider()
+        Button {
+            let profile = GameDetailsProfile.inspect(for: game)
+            viewModel.revealSaveFolder(profile.saveDirectory)
+        } label: {
+            Label(viewModel.tr("actions.save_location"), systemImage: "internaldrive")
+        }
+    }
 
-            Button {
-                viewModel.gameToRemove = game
-                viewModel.showRemoveConfirm = true
-            } label: {
-                Label(viewModel.tr("actions.remove_from_library"), systemImage: "eye.slash")
-            }
+    @ViewBuilder
+    private var removalMenuButtons: some View {
+        Button {
+            viewModel.gameToRemove = game
+            viewModel.showRemoveConfirm = true
+        } label: {
+            Label(viewModel.tr("actions.remove_from_library"), systemImage: "eye.slash")
+        }
 
-            Button(role: .destructive) {
-                viewModel.gameToTrash = game
-                viewModel.showTrashConfirm = true
-            } label: {
-                Label(viewModel.tr("actions.move_to_trash"), systemImage: "trash")
-            }
+        Button(role: .destructive) {
+            viewModel.gameToTrash = game
+            viewModel.showTrashConfirm = true
+        } label: {
+            Label(viewModel.tr("actions.move_to_trash"), systemImage: "trash")
         }
     }
 
@@ -284,20 +317,20 @@ public struct SquareGameCardView: View {
     private var inProgressOverlay: some View {
         ZStack {
             // Centered Bold Percentage
-            VStack(spacing: 4) {
+            VStack(spacing: max(2.0, 4.0 * cardScale)) {
                 Text("\(Int(progress * 100))%")
-                    .font(.system(size: 26, weight: .black, design: .rounded))
+                    .font(.system(size: max(15.0, 26.0 * cardScale), weight: .black, design: .rounded))
                     .foregroundColor(.white)
                     .shadow(color: Color.black.opacity(0.85), radius: 6, x: 0, y: 2)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
+            .padding(.horizontal, max(8.0, 14.0 * cardScale))
+            .padding(.vertical, max(3.5, 6.0 * cardScale))
             .background(
                 Capsule()
                     .fill(Color.black.opacity(0.72))
                     .overlay(
                         Capsule()
-                            .strokeBorder(NXTheme.primary.opacity(0.85), lineWidth: 1.2)
+                            .strokeBorder(NXTheme.primary.opacity(0.85), lineWidth: max(0.8, 1.2 * cardScale))
                     )
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -306,10 +339,10 @@ public struct SquareGameCardView: View {
             VStack {
                 Spacer()
                 Text(stageText)
-                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    .font(.system(size: max(6.0, 8.5 * cardScale), weight: .bold, design: .monospaced))
                     .foregroundColor(.white.opacity(0.92))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2.5)
+                    .padding(.horizontal, max(4.0, 7.0 * cardScale))
+                    .padding(.vertical, max(1.5, 2.5 * cardScale))
                     .background(
                         Capsule()
                             .fill(Color.black.opacity(0.75))
@@ -318,7 +351,7 @@ public struct SquareGameCardView: View {
                                     .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.8)
                             )
                     )
-                    .padding(.bottom, 7)
+                    .padding(.bottom, max(4.0, 7.0 * cardScale))
             }
             .frame(maxWidth: .infinity, alignment: .center)
         }
@@ -330,20 +363,20 @@ public struct SquareGameCardView: View {
             SoundEffectService.shared.play(.click)
             viewModel.cancelBuild()
         }) {
-            HStack(spacing: 3.5) {
+            HStack(spacing: max(2.0, 3.5 * cardScale)) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 8.5, weight: .black))
+                    .font(.system(size: max(6.0, 8.5 * cardScale), weight: .black))
                 Text(viewModel.tr("library.cancel_port"))
-                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                    .font(.system(size: max(6.0, 8.5 * cardScale), weight: .bold, design: .rounded))
                 if GameControllerService.shared.isGamepadConnected {
                     Text("(B)")
-                        .font(.system(size: 7.5, weight: .black, design: .monospaced))
+                        .font(.system(size: max(5.5, 7.5 * cardScale), weight: .black, design: .monospaced))
                         .opacity(0.9)
                 }
             }
             .foregroundColor(.white)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3.5)
+            .padding(.horizontal, max(4.0, 7.0 * cardScale))
+            .padding(.vertical, max(2.0, 3.5 * cardScale))
             .background(
                 Capsule()
                     .fill(Color(red: 0.85, green: 0.18, blue: 0.18).opacity(0.92))
@@ -353,6 +386,6 @@ public struct SquareGameCardView: View {
             )
         }
         .buttonStyle(PlainButtonStyle())
-        .padding(6)
+        .padding(max(3.5, 6.0 * cardScale))
     }
 }

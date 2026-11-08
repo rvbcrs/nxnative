@@ -42,31 +42,33 @@ public struct PersonalizationView: View {
                         .id("personalize_card_0")
                         .overlay(cardStroke(for: 0, cornerRadius: 16))
 
-                    // MARK: - 2x2 Grid of Personalization Cards
-                    VStack(spacing: 18) {
-                        HStack(alignment: .top, spacing: 18) {
+                    // MARK: - Responsive Layout: Language & Sound (Left) | Colors & App Icon (Wide Right)
+                    HStack(alignment: .top, spacing: 18) {
+                        // Left Column: Launcher Language on top, Sound Control card bellow it
+                        VStack(spacing: 18) {
                             launcherLanguageCard
-                                .frame(maxWidth: .infinity)
                                 .id("personalize_card_1")
                                 .overlay(cardStroke(for: 1, cornerRadius: 16))
 
+                            soundEffectsCard
+                                .id("personalize_card_4")
+                                .overlay(cardStroke(for: 4, cornerRadius: 16))
+                        }
+                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 330)
+
+                        // Right Column: Color Appearance & App Icon (wider, fulfilling the window)
+                        VStack(spacing: 18) {
                             highlightColorCard
                                 .frame(maxWidth: .infinity)
                                 .id("personalize_card_2")
                                 .overlay(cardStroke(for: 2, cornerRadius: 18))
-                        }
 
-                        HStack(alignment: .top, spacing: 18) {
                             SystemAppearanceCard(viewModel: viewModel)
                                 .frame(maxWidth: .infinity)
                                 .id("personalize_card_3")
                                 .overlay(cardStroke(for: 3, cornerRadius: 16))
-
-                            soundEffectsCard
-                                .frame(maxWidth: .infinity)
-                                .id("personalize_card_4")
-                                .overlay(cardStroke(for: 4, cornerRadius: 16))
                         }
+                        .frame(maxWidth: .infinity)
                     }
                 }
                 .padding(20)
