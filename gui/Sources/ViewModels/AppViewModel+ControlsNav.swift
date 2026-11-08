@@ -29,17 +29,42 @@ extension AppViewModel {
         
         // Level 1: Outer Card Selection Mode
         if !isInsideControlsCard {
-            let maxCards = 4
             switch action {
             case .navigateUp:
                 SoundEffectService.shared.play(.focus)
                 withAnimation(.easeInOut(duration: 0.16)) {
-                    controlsCardIndex = (controlsCardIndex - 1 + maxCards) % maxCards
+                    if controlsCardIndex == 2 || controlsCardIndex == 3 {
+                        controlsCardIndex = 1
+                    } else if controlsCardIndex == 1 {
+                        controlsCardIndex = 0
+                    } else {
+                        controlsCardIndex = 2
+                    }
                 }
             case .navigateDown:
                 SoundEffectService.shared.play(.focus)
                 withAnimation(.easeInOut(duration: 0.16)) {
-                    controlsCardIndex = (controlsCardIndex + 1) % maxCards
+                    if controlsCardIndex == 0 {
+                        controlsCardIndex = 1
+                    } else if controlsCardIndex == 1 {
+                        controlsCardIndex = 2
+                    } else {
+                        controlsCardIndex = 0
+                    }
+                }
+            case .navigateLeft:
+                if controlsCardIndex == 3 {
+                    SoundEffectService.shared.play(.focus)
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        controlsCardIndex = 2
+                    }
+                }
+            case .navigateRight:
+                if controlsCardIndex == 2 {
+                    SoundEffectService.shared.play(.focus)
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        controlsCardIndex = 3
+                    }
                 }
             case .confirm:
                 SoundEffectService.shared.play(.click)

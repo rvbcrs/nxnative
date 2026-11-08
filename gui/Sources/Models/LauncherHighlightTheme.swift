@@ -9,6 +9,7 @@ public enum LauncherHighlightTheme: String, CaseIterable, Identifiable {
     case cyberRose = "Cyber Rose"
     case hyruleGold = "Hyrule Gold"
     case deepCobalt = "Deep Cobalt"
+    case neonBlack = "Neon Black"
     
     public var id: String { rawValue }
     
@@ -22,6 +23,7 @@ public enum LauncherHighlightTheme: String, CaseIterable, Identifiable {
         case .cyberRose:      return "Neon Magenta & Pink"
         case .hyruleGold:     return "Royal Triforce Amber"
         case .deepCobalt:     return "Clean macOS Sapphire"
+        case .neonBlack:      return "Stealth Onyx & Neon Silver"
         }
     }
     
@@ -35,6 +37,7 @@ public enum LauncherHighlightTheme: String, CaseIterable, Identifiable {
         case .cyberRose:      return "#EC4899"
         case .hyruleGold:     return "#D97706"
         case .deepCobalt:     return "#3B82F6"
+        case .neonBlack:      return "#121216"
         }
     }
     
@@ -56,6 +59,8 @@ public enum LauncherHighlightTheme: String, CaseIterable, Identifiable {
             return Color(red: 0xD9 / 255.0, green: 0x77 / 255.0, blue: 0x06 / 255.0)
         case .deepCobalt:
             return Color(red: 0x3B / 255.0, green: 0x82 / 255.0, blue: 0xF6 / 255.0)
+        case .neonBlack:
+            return Color(red: 0x14 / 255.0, green: 0x14 / 255.0, blue: 0x18 / 255.0)
         }
     }
     
@@ -77,6 +82,8 @@ public enum LauncherHighlightTheme: String, CaseIterable, Identifiable {
             return Color(red: 0xF5 / 255.0, green: 0x9E / 255.0, blue: 0x0B / 255.0)
         case .deepCobalt:
             return Color(red: 0x60 / 255.0, green: 0xA5 / 255.0, blue: 0xFA / 255.0)
+        case .neonBlack:
+            return Color(red: 0x8E / 255.0, green: 0x92 / 255.0, blue: 0xA0 / 255.0)
         }
     }
 
@@ -90,6 +97,7 @@ public enum LauncherHighlightTheme: String, CaseIterable, Identifiable {
         case .cyberRose:      return NSColor(red: 0xEC / 255.0, green: 0x48 / 255.0, blue: 0x99 / 255.0, alpha: 1.0)
         case .hyruleGold:     return NSColor(red: 0xD9 / 255.0, green: 0x77 / 255.0, blue: 0x06 / 255.0, alpha: 1.0)
         case .deepCobalt:     return NSColor(red: 0x3B / 255.0, green: 0x82 / 255.0, blue: 0xF6 / 255.0, alpha: 1.0)
+        case .neonBlack:      return NSColor(red: 0x14 / 255.0, green: 0x14 / 255.0, blue: 0x18 / 255.0, alpha: 1.0)
         }
     }
 }

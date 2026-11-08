@@ -93,18 +93,13 @@ public struct CompatibilityView: View {
     }
     
     private var floatingHeaderStack: some View {
-        VStack(spacing: useFloatingGlass ? 8 : 0) {
-            CompatibilityToolbarView(viewModel: viewModel)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .modifier(CompatibilityFloatingPanelModifier(viewModel: viewModel, useFloatingGlass: useFloatingGlass))
-            
-            CompatibilityFilterBarView(viewModel: viewModel)
-                .modifier(CompatibilityFloatingFilterModifier(viewModel: viewModel, useFloatingGlass: useFloatingGlass))
-        }
-        .padding(.horizontal, useFloatingGlass ? 16 : 0)
-        .padding(.top, useFloatingGlass ? 4 : 0)
-        .padding(.bottom, useFloatingGlass ? 6 : 0)
+        CompatibilityToolbarView(viewModel: viewModel)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .modifier(CompatibilityFloatingPanelModifier(viewModel: viewModel, useFloatingGlass: useFloatingGlass))
+            .padding(.horizontal, useFloatingGlass ? 16 : 0)
+            .padding(.top, useFloatingGlass ? 4 : 0)
+            .padding(.bottom, useFloatingGlass ? 4 : 0)
     }
     
     private var emptyFilterView: some View {
@@ -161,50 +156,6 @@ private struct CompatibilityFloatingPanelModifier: ViewModifier {
                 radius: 12,
                 x: 0,
                 y: 5
-            )
-    }
-}
-
-private struct CompatibilityFloatingFilterModifier: ViewModifier {
-    @ObservedObject var viewModel: AppViewModel
-    let useFloatingGlass: Bool
-    
-    func body(content: Content) -> some View {
-        let intensity = viewModel.liquidGlassIntensity
-        let bgOpacity = 0.32 * (1.0 - intensity * 0.80)
-        let matOpacity = 0.80 * (1.0 - intensity * 0.65)
-        let strokeOpacity = 0.08 + 0.12 * intensity
-        
-        content
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(NXTheme.glassSurface.opacity(bgOpacity))
-            )
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .opacity(matOpacity)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(strokeOpacity),
-                                Color.white.opacity(strokeOpacity * 0.3),
-                                Color.white.opacity(strokeOpacity * 0.7)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.75
-                    )
-            )
-            .shadow(
-                color: Color.black.opacity(0.12 + 0.12 * (1.0 - intensity)),
-                radius: 10,
-                x: 0,
-                y: 4
             )
     }
 }

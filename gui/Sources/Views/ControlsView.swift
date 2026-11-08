@@ -66,26 +66,30 @@ public struct ControlsView: View {
                         .id("controls_card_1")
                         .overlay(cardStroke(for: 1, cornerRadius: 18))
                         
-                        // Analog Stick Deadzone & Calibration (Exclusive to Game Controller mode)
-                        AnalogDeadzoneTestView(
-                            deadzone: $activeProfile.analogDeadzone,
-                            isFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 2
-                        )
-                        .frame(maxWidth: .infinity)
-                        .id("controls_card_2")
-                        .overlay(cardStroke(for: 2, cornerRadius: 18))
+                        // MARK: - Analog Stick & Controller Rumble Side-by-Side
+                        HStack(alignment: .top, spacing: 18) {
+                            // Analog Stick Deadzone & Calibration
+                            AnalogDeadzoneTestView(
+                                deadzone: $activeProfile.analogDeadzone,
+                                isFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 2
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .id("controls_card_2")
+                            .overlay(cardStroke(for: 2, cornerRadius: 18))
 
-                        // Haptics & Vibration (Rumble) Settings
-                        ProfileHapticsSection(
-                            profile: $activeProfile,
-                            isMasterFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 3 && viewModel.controlsHapticsFocus == 0,
-                            isStrengthFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 3 && viewModel.controlsHapticsFocus == 1,
-                            isFloorBoostFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 3 && viewModel.controlsHapticsFocus == 2,
-                            isTestFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 3 && viewModel.controlsHapticsFocus == 3
-                        )
-                        .frame(maxWidth: .infinity)
-                        .id("controls_card_3")
-                        .overlay(cardStroke(for: 3, cornerRadius: 18))
+                            // Haptics & Vibration (Rumble) Settings
+                            ProfileHapticsSection(
+                                profile: $activeProfile,
+                                isMasterFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 3 && viewModel.controlsHapticsFocus == 0,
+                                isStrengthFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 3 && viewModel.controlsHapticsFocus == 1,
+                                isFloorBoostFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 3 && viewModel.controlsHapticsFocus == 2,
+                                isTestFocused: viewModel.isInsideControlsCard && viewModel.controlsCardIndex == 3 && viewModel.controlsHapticsFocus == 3
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .id("controls_card_3")
+                            .overlay(cardStroke(for: 3, cornerRadius: 18))
+                        }
+                        .fixedSize(horizontal: false, vertical: false)
                     } else {
                         // Simple Keyboard Mapping View
                         GlassCard {

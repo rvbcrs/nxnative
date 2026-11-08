@@ -21,16 +21,16 @@ extension PersonalizationView {
                     Spacer()
                 }
                 
-                // 8 Accent Highlight Color Swatches (Equal, uniform size and anti-clipping text)
+                // Accent Highlight Color Swatches (Bolinhas only, without names)
                 let columns = [
-                    GridItem(.adaptive(minimum: 190, maximum: 280), spacing: 12)
+                    GridItem(.adaptive(minimum: 38, maximum: 44), spacing: 10)
                 ]
                 
-                NXGlassContainer(spacing: 12) {
-                    LazyVGrid(columns: columns, spacing: 12) {
+                NXGlassContainer(spacing: 8) {
+                    LazyVGrid(columns: columns, spacing: 8) {
                         ForEach(Array(LauncherHighlightTheme.allCases.enumerated()), id: \.element.id) { idx, theme in
                             let isFocused = viewModel.isInsidePersonalizeCard && viewModel.personalizeCardIndex == 2 && viewModel.personalizeColorFocus == idx
-                            colorSwatchButton(theme: theme, isFocused: isFocused)
+                            colorSwatchDot(theme: theme, isFocused: isFocused)
                         }
                     }
                 }
@@ -102,7 +102,7 @@ extension PersonalizationView {
         }
     }
     
-    internal func colorSwatchButton(theme: LauncherHighlightTheme, isFocused: Bool = false) -> some View {
+    internal func colorSwatchDot(theme: LauncherHighlightTheme, isFocused: Bool = false) -> some View {
         let isSelected = viewModel.highlightTheme == theme
         return Button(action: {
             SoundEffectService.shared.play(.click)
@@ -110,65 +110,46 @@ extension PersonalizationView {
                 viewModel.highlightTheme = theme
             }
         }) {
-            HStack(spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [theme.primaryColor, theme.secondaryColor],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [theme.primaryColor, theme.secondaryColor],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 32, height: 32)
+                    .shadow(
+                        color: theme.primaryColor.opacity(isSelected ? 0.75 : 0.25),
+                        radius: isSelected ? 8 : 3,
+                        x: 0,
+                        y: 2
+                    )
+                    .overlay(
+                        Circle()
+                            .strokeBorder(
+                                isSelected ? Color.white.opacity(0.95) : Color.white.opacity(0.20),
+                                lineWidth: isSelected ? 2.0 : 0.8
                             )
-                        )
-                        .frame(width: 32, height: 32)
-                        .shadow(
-                            color: theme.primaryColor.opacity(isSelected ? 0.65 : 0.30),
-                            radius: isSelected ? 8 : 4,
-                            x: 0,
-                            y: 2
-                        )
-                        .overlay(
-                            Circle()
-                                .strokeBorder(
-                                    Color.white.opacity(isSelected ? 0.85 : 0.25),
-                                    lineWidth: isSelected ? 1.5 : 0.8
-                                )
-                        )
-                    
-                    if isSelected {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 12, weight: .black))
-                            .foregroundColor(.white)
-                    }
+                    )
+                
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .black))
+                        .foregroundColor(.white)
                 }
-                
-                Text(theme.rawValue)
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .allowsTightening(true)
-                
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity)
-            .frame(height: 56)
-            .contentShape(Rectangle())
-            .nxGlassInteractive(
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous),
-                tint: isSelected ? theme.primaryColor.opacity(0.55) : nil,
-                isSelected: isSelected || isFocused,
-                fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.5),
-                fallbackSelectedFill: theme.primaryColor.opacity(0.24)
-            )
+            .frame(width: 38, height: 38)
+            .contentShape(Circle())
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(isFocused ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
+                Circle()
+                    .stroke(isFocused ? NXTheme.secondary : Color.clear, lineWidth: 2)
             )
             .nxGlassID(isSelected ? "selectedHighlightSwatch" : nil, in: colorSelectionNamespace)
         }
         .buttonStyle(NXPressableButtonStyle())
+        .help(theme.rawValue)
         .nxNoFocusRing()
     }
     
@@ -259,7 +240,7 @@ extension PersonalizationView {
                         .frame(width: 165)
                         .overlay(
                             Capsule()
-                                .stroke((viewModel.isInsidePersonalizeCard && viewModel.personalizeCardIndex == 2 && viewModel.personalizeColorFocus == 8) ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
+                                .stroke((viewModel.isInsidePersonalizeCard && viewModel.personalizeCardIndex == 2 && viewModel.personalizeColorFocus == 9) ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
                         )
                         
                         Button(action: {
@@ -283,7 +264,7 @@ extension PersonalizationView {
                     .labelsHidden()
                     .overlay(
                         RoundedRectangle(cornerRadius: 14)
-                            .stroke((viewModel.isInsidePersonalizeCard && viewModel.personalizeCardIndex == 2 && viewModel.personalizeColorFocus == 9) ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
+                            .stroke((viewModel.isInsidePersonalizeCard && viewModel.personalizeCardIndex == 2 && viewModel.personalizeColorFocus == 10) ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
                     )
                     .onChange(of: viewModel.isLiquidGlassEnabled) { _ in
                         SoundEffectService.shared.play(.click)

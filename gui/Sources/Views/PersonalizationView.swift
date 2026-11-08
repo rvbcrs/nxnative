@@ -42,25 +42,32 @@ public struct PersonalizationView: View {
                         .id("personalize_card_0")
                         .overlay(cardStroke(for: 0, cornerRadius: 16))
 
-                    launcherLanguageCard
-                        .frame(maxWidth: .infinity)
-                        .id("personalize_card_1")
-                        .overlay(cardStroke(for: 1, cornerRadius: 16))
+                    // MARK: - 2x2 Grid of Personalization Cards
+                    VStack(spacing: 18) {
+                        HStack(alignment: .top, spacing: 18) {
+                            launcherLanguageCard
+                                .frame(maxWidth: .infinity)
+                                .id("personalize_card_1")
+                                .overlay(cardStroke(for: 1, cornerRadius: 16))
 
-                    highlightColorCard
-                        .frame(maxWidth: .infinity)
-                        .id("personalize_card_2")
-                        .overlay(cardStroke(for: 2, cornerRadius: 18))
+                            highlightColorCard
+                                .frame(maxWidth: .infinity)
+                                .id("personalize_card_2")
+                                .overlay(cardStroke(for: 2, cornerRadius: 18))
+                        }
 
-                    SystemAppearanceCard(viewModel: viewModel)
-                        .frame(maxWidth: .infinity)
-                        .id("personalize_card_3")
-                        .overlay(cardStroke(for: 3, cornerRadius: 16))
+                        HStack(alignment: .top, spacing: 18) {
+                            SystemAppearanceCard(viewModel: viewModel)
+                                .frame(maxWidth: .infinity)
+                                .id("personalize_card_3")
+                                .overlay(cardStroke(for: 3, cornerRadius: 16))
 
-                    soundEffectsCard
-                        .frame(maxWidth: .infinity)
-                        .id("personalize_card_4")
-                        .overlay(cardStroke(for: 4, cornerRadius: 16))
+                            soundEffectsCard
+                                .frame(maxWidth: .infinity)
+                                .id("personalize_card_4")
+                                .overlay(cardStroke(for: 4, cornerRadius: 16))
+                        }
+                    }
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -124,62 +131,69 @@ public struct PersonalizationView: View {
                     Spacer()
                 }
                 
-                let columns = [
-                    GridItem(.adaptive(minimum: 165, maximum: 260), spacing: 10)
-                ]
+                Text(viewModel.tr("personalization.launcher_language_subtitle"))
+                    .font(.system(size: 11))
+                    .foregroundColor(NXTheme.textSecondary)
                 
-                NXGlassContainer(spacing: 10) {
-                    LazyVGrid(columns: columns, spacing: 10) {
-                        ForEach(Array(AppLanguage.sortedForDisplay.enumerated()), id: \.element.id) { idx, lang in
-                            let isSelected = viewModel.launcherLanguage == lang
-                            let isFocused = viewModel.isInsidePersonalizeCard && viewModel.personalizeCardIndex == 1 && viewModel.personalizeLangFocus == idx
-                            languagePill(lang: lang, isSelected: isSelected, isFocused: isFocused)
-                        }
-                    }
-                }
+                languageDropdownMenu
             }
         }
     }
     
-    private func languagePill(lang: AppLanguage, isSelected: Bool, isFocused: Bool = false) -> some View {
-        Button(action: {
-            SoundEffectService.shared.play(.click)
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                viewModel.launcherLanguage = lang
-            }
-        }) {
-            HStack(spacing: 10) {
-                Text(lang.flag)
-                    .font(.system(size: 18))
-                
-                Text(lang == .system ? viewModel.tr("personalization.icon_auto") : lang.nativeName)
-                    .font(.system(size: 12, weight: isSelected ? .bold : .semibold, design: .rounded))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                
-                Spacer(minLength: 0)
-                
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white)
+    private var languageDropdownMenu: some View {
+        let currentLang = viewModel.launcherLanguage
+        let isFocused = viewModel.isInsidePersonalizeCard && viewModel.personalizeCardIndex == 1
+        
+        return Menu {
+            ForEach(AppLanguage.sortedForDisplay, id: \.id) { lang in
+                Button(action: {
+                    SoundEffectService.shared.play(.click)
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                        viewModel.launcherLanguage = lang
+                    }
+                }) {
+                    HStack {
+                        Text("\(lang.flag)  \(lang == .system ? viewModel.tr("personalization.icon_auto") : lang.nativeName)")
+                        if currentLang == lang {
+                            Image(systemName: "checkmark")
+                        }
+                    }
                 }
             }
-            .padding(.horizontal, 10)
+        } label: {
+            HStack(spacing: 10) {
+                Text(currentLang.flag)
+                    .font(.system(size: 18))
+                
+                Text(currentLang == .system ? viewModel.tr("personalization.icon_auto") : currentLang.nativeName)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white)
+                
+                Spacer()
+                
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.white.opacity(0.75))
+            }
+            .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity)
+            .nxGlassBar(
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous),
+                fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.65),
+                fallbackStroke: NXTheme.borderSubtle
+            )
             .nxGlassInteractive(
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous),
-                isSelected: isSelected || isFocused,
-                fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.5),
-                fallbackSelectedFill: viewModel.highlightTheme.primaryColor.opacity(0.24)
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous),
+                tint: viewModel.highlightTheme.primaryColor.opacity(0.35)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(isFocused ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
             )
         }
-        .buttonStyle(NXPressableButtonStyle())
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .nxNoFocusRing()
     }
 }

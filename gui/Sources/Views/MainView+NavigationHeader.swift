@@ -10,6 +10,19 @@ extension MainView {
                 
                 Spacer(minLength: 8)
                 
+                // Compatibility Search Field (on tab 1, same line as NxNative Launcher)
+                if viewModel.selectedTab == 1 {
+                    NXLiquidGlassSearchField(
+                        viewModel.tr("compatibility.search"),
+                        text: $viewModel.compatibilitySearchText,
+                        onClear: { SoundEffectService.shared.play(.click) }
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: 240)
+                    .nxGlassCard(cornerRadius: 16, isNested: true)
+                }
+                
                 // Right: Build & Readiness Status Indicator (on non-hero tabs)
                 if viewModel.selectedTab != 0 {
                     statusIsland

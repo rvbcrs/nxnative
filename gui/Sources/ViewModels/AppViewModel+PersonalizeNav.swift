@@ -20,18 +20,54 @@ extension AppViewModel {
             return
         }
         
-        // Level 1: Outer Card Selection Mode
+        // Level 1: Outer Card Selection Mode (2x2 Grid + Header Reset)
         if !isInsidePersonalizeCard {
             switch action {
             case .navigateUp:
                 SoundEffectService.shared.play(.focus)
                 withAnimation(.easeInOut(duration: 0.16)) {
-                    personalizeCardIndex = max(0, personalizeCardIndex - 1)
+                    if personalizeCardIndex == 3 {
+                        personalizeCardIndex = 1
+                    } else if personalizeCardIndex == 4 {
+                        personalizeCardIndex = 2
+                    } else if personalizeCardIndex == 1 || personalizeCardIndex == 2 {
+                        personalizeCardIndex = 0
+                    }
                 }
             case .navigateDown:
                 SoundEffectService.shared.play(.focus)
                 withAnimation(.easeInOut(duration: 0.16)) {
-                    personalizeCardIndex = min(4, personalizeCardIndex + 1)
+                    if personalizeCardIndex == 0 {
+                        personalizeCardIndex = 1
+                    } else if personalizeCardIndex == 1 {
+                        personalizeCardIndex = 3
+                    } else if personalizeCardIndex == 2 {
+                        personalizeCardIndex = 4
+                    }
+                }
+            case .navigateLeft:
+                if personalizeCardIndex == 2 {
+                    SoundEffectService.shared.play(.focus)
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        personalizeCardIndex = 1
+                    }
+                } else if personalizeCardIndex == 4 {
+                    SoundEffectService.shared.play(.focus)
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        personalizeCardIndex = 3
+                    }
+                }
+            case .navigateRight:
+                if personalizeCardIndex == 1 {
+                    SoundEffectService.shared.play(.focus)
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        personalizeCardIndex = 2
+                    }
+                } else if personalizeCardIndex == 3 {
+                    SoundEffectService.shared.play(.focus)
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        personalizeCardIndex = 4
+                    }
                 }
             case .confirm:
                 SoundEffectService.shared.play(.click)
@@ -91,16 +127,10 @@ extension AppViewModel {
         let langs = AppLanguage.sortedForDisplay
         let count = langs.count
         switch action {
-        case .navigateUp:
-            SoundEffectService.shared.play(.focus)
-            personalizeLangFocus = max(0, personalizeLangFocus - 3)
-        case .navigateDown:
-            SoundEffectService.shared.play(.focus)
-            personalizeLangFocus = min(count - 1, personalizeLangFocus + 3)
-        case .navigateLeft:
+        case .navigateUp, .navigateLeft:
             SoundEffectService.shared.play(.focus)
             personalizeLangFocus = max(0, personalizeLangFocus - 1)
-        case .navigateRight:
+        case .navigateDown, .navigateRight:
             SoundEffectService.shared.play(.focus)
             personalizeLangFocus = min(count - 1, personalizeLangFocus + 1)
         case .confirm:
@@ -118,58 +148,60 @@ extension AppViewModel {
     // MARK: - Card 2: Highlight Color & Liquid Glass
     private func handlePersonalizeColorAndGlassAction(_ action: GamepadAction) {
         let themes = LauncherHighlightTheme.allCases
+        let maxThemeIdx = themes.count - 1 // 8
         switch action {
         case .navigateUp:
             SoundEffectService.shared.play(.focus)
-            if personalizeColorFocus >= 4 && personalizeColorFocus <= 7 {
-                personalizeColorFocus -= 4
-            } else if personalizeColorFocus == 8 {
-                personalizeColorFocus = 4
+            if personalizeColorFocus > 4 && personalizeColorFocus <= maxThemeIdx {
+                personalizeColorFocus -= 5
             } else if personalizeColorFocus == 9 {
-                personalizeColorFocus = 8
+                personalizeColorFocus = maxThemeIdx
+            } else if personalizeColorFocus == 10 {
+                personalizeColorFocus = 9
             }
         case .navigateDown:
             SoundEffectService.shared.play(.focus)
             if personalizeColorFocus <= 3 {
-                personalizeColorFocus += 4
-            } else if personalizeColorFocus <= 7 {
-                personalizeColorFocus = 8
-            } else if personalizeColorFocus == 8 {
+                personalizeColorFocus += 5
+                if personalizeColorFocus > maxThemeIdx { personalizeColorFocus = maxThemeIdx }
+            } else if personalizeColorFocus <= maxThemeIdx {
                 personalizeColorFocus = 9
+            } else if personalizeColorFocus == 9 {
+                personalizeColorFocus = 10
             }
         case .navigateLeft:
-            if personalizeColorFocus <= 7 {
+            if personalizeColorFocus <= maxThemeIdx {
                 SoundEffectService.shared.play(.focus)
                 personalizeColorFocus = max(0, personalizeColorFocus - 1)
-            } else if personalizeColorFocus == 8 {
+            } else if personalizeColorFocus == 9 {
                 SoundEffectService.shared.play(.click)
                 liquidGlassIntensity = max(0.0, round((liquidGlassIntensity - 0.05) * 100) / 100)
-            } else if personalizeColorFocus == 9 {
+            } else if personalizeColorFocus == 10 {
                 SoundEffectService.shared.play(.click)
                 isLiquidGlassEnabled.toggle()
             }
         case .navigateRight:
-            if personalizeColorFocus <= 7 {
+            if personalizeColorFocus <= maxThemeIdx {
                 SoundEffectService.shared.play(.focus)
-                personalizeColorFocus = min(7, personalizeColorFocus + 1)
-            } else if personalizeColorFocus == 8 {
+                personalizeColorFocus = min(maxThemeIdx, personalizeColorFocus + 1)
+            } else if personalizeColorFocus == 9 {
                 SoundEffectService.shared.play(.click)
                 liquidGlassIntensity = min(1.0, round((liquidGlassIntensity + 0.05) * 100) / 100)
-            } else if personalizeColorFocus == 9 {
+            } else if personalizeColorFocus == 10 {
                 SoundEffectService.shared.play(.click)
                 isLiquidGlassEnabled.toggle()
             }
         case .confirm:
             SoundEffectService.shared.play(.click)
-            if personalizeColorFocus <= 7 {
+            if personalizeColorFocus <= maxThemeIdx {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                     highlightTheme = themes[personalizeColorFocus]
                 }
-            } else if personalizeColorFocus == 8 {
+            } else if personalizeColorFocus == 9 {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                     liquidGlassIntensity = (liquidGlassIntensity >= 0.5) ? 0.0 : 1.0
                 }
-            } else if personalizeColorFocus == 9 {
+            } else if personalizeColorFocus == 10 {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                     isLiquidGlassEnabled.toggle()
                 }

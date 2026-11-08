@@ -46,7 +46,7 @@ public struct AnalogDeadzoneTestView: View {
                 }
             }
 
-            HStack(spacing: 32) {
+            HStack(spacing: 18) {
                 // Left Stick Target
                 stickRadarView(label: "Left Stick (LS)", x: leftX, y: leftY)
 
@@ -70,7 +70,7 @@ public struct AnalogDeadzoneTestView: View {
             }
         }
         .padding(14)
-        .nxGlassCard(cornerRadius: 14)
+        .nxGlassCard(cornerRadius: 18)
         .onAppear {
             startPolling()
         }

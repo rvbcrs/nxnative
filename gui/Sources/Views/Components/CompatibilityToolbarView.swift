@@ -11,76 +11,256 @@ public struct CompatibilityToolbarView: View {
     
     public var body: some View {
         NXGlassContainer(spacing: 10) {
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(viewModel.tr("nav.compatibility"))
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .foregroundColor(NXTheme.textPrimary)
-                        
-                        Text(viewModel.tr("compatibility.verified_count", viewModel.compatibleGames.count))
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2.5)
-                            .background(NXTheme.primary.opacity(0.24))
-                            .foregroundColor(.white)
-                            .clipShape(Capsule())
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(NXTheme.secondary.opacity(0.35), lineWidth: 0.7)
-                            )
-                    }
+            ZStack {
+                // Aligned to the center: Grid / List toggle + Refresh button (icon only)
+                HStack(spacing: 8) {
+                    displayModeToggle
+                    refreshIconButton
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                
+                // Aligned to the left: Title "Compatibility" + New + All + RAM
+                HStack(spacing: 12) {
+                    titleSection
                     
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(viewModel.isCompatibilityFromOnline ? Color(red: 0.13, green: 0.77, blue: 0.37) : NXTheme.tertiary)
-                            .frame(width: 6, height: 6)
-                        Text(viewModel.isCompatibilityFromOnline ? "Live GitHub Sync" : "Local Repository Cache")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(NXTheme.textSecondary)
-                        
-                        if let date = viewModel.compatibilityLastUpdated {
-                            Text(viewModel.tr("compatibility.updated_date", formattedTime(date)))
-                                .font(.system(size: 10))
-                                .foregroundColor(NXTheme.textMuted)
-                        }
-                    }
+                    Rectangle()
+                        .fill(Color.white.opacity(0.12))
+                        .frame(width: 1, height: 16)
+                    
+                    filtersSection
+                    
+                    Spacer()
                 }
-                
-                Spacer()
-                
-                // Search Field Capsule (Crisp White Placeholder)
-                NXLiquidGlassSearchField(
-                    viewModel.tr("compatibility.search"),
-                    text: $viewModel.compatibilitySearchText,
-                    onClear: { SoundEffectService.shared.play(.click) }
-                )
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .frame(maxWidth: 240)
-                .nxGlassCard(cornerRadius: 16, isNested: true)
-                
-                displayModeToggle
-                
-                Button(action: {
-                    SoundEffectService.shared.play(.click)
-                    viewModel.loadCompatibleGames(forceRefresh: true)
-                }) {
-                    HStack(spacing: 5) {
-                        if viewModel.isLoadingCompatibility {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                        Text(viewModel.tr("common.refresh"))
-                    }
-                }
-                .buttonStyle(NXSecondaryButtonStyle())
-                .controlSize(.small)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
         }
     }
     
+    // MARK: - Title Section
+    private var titleSection: some View {
+        HStack(spacing: 8) {
+            Text(viewModel.tr("nav.compatibility"))
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundColor(NXTheme.textPrimary)
+            
+            Text("\(viewModel.compatibleGames.count)")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(NXTheme.primary.opacity(0.24))
+                .foregroundColor(.white)
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(NXTheme.secondary.opacity(0.35), lineWidth: 0.7)
+                )
+        }
+    }
+    
+    // MARK: - Filters: New, All, RAM
+    private var filtersSection: some View {
+        HStack(spacing: 6) {
+            newFilterButton
+            allGenerationDropdownMenu
+            ramDropdownMenu
+        }
+    }
+    
+    // MARK: - New Filter
+    private var newFilterButton: some View {
+        let isSelected = viewModel.compatibilityNameFilter == "New"
+        return Button(action: {
+            SoundEffectService.shared.play(.click)
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
+                viewModel.compatibilityFocusArea = .filters
+                viewModel.compatibilityNameFilter = isSelected ? "All" : "New"
+            }
+        }) {
+            HStack(spacing: 4) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(isSelected ? NXTheme.primary : NXTheme.secondary)
+                Text(viewModel.tr("compatibility.new"))
+                    .font(.system(size: 11, weight: isSelected ? .bold : .semibold, design: .rounded))
+                    .foregroundColor(isSelected ? NXTheme.primary : .white)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .nxGlassBar(
+                in: Capsule(),
+                fallbackFill: isSelected ? NXTheme.primary.opacity(0.24) : NXTheme.glassSurfaceElevated.opacity(0.65),
+                fallbackStroke: isSelected ? NXTheme.primary.opacity(0.50) : NXTheme.borderSubtle
+            )
+            .nxGlassInteractive(
+                in: Capsule(),
+                tint: isSelected ? NXTheme.primary.opacity(0.35) : nil
+            )
+        }
+        .buttonStyle(NXPressableButtonStyle())
+        .nxNoFocusRing()
+        .help("Filter newly verified games")
+    }
+    
+    // MARK: - All Generation Dropdown Menu
+    private var allGenerationDropdownMenu: some View {
+        let gen = viewModel.compatibilityGenerationFilter
+        let isFiltered = gen != .all
+        let displayText: String = {
+            switch gen {
+            case .all: return viewModel.tr("compatibility.all")
+            case .switch1: return "Switch 1"
+            case .switch2: return "Switch 2"
+            }
+        }()
+        
+        return Menu {
+            Button(action: {
+                SoundEffectService.shared.play(.click)
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
+                    viewModel.compatibilityFocusArea = .filters
+                    viewModel.compatibilityNameFilter = "All"
+                    viewModel.compatibilityGenerationFilter = .all
+                }
+            }) {
+                HStack {
+                    Text(viewModel.tr("compatibility.switch_all"))
+                    if gen == .all { Image(systemName: "checkmark") }
+                }
+            }
+            Button(action: {
+                SoundEffectService.shared.play(.click)
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
+                    viewModel.compatibilityFocusArea = .filters
+                    viewModel.compatibilityNameFilter = "All"
+                    viewModel.compatibilityGenerationFilter = .switch1
+                }
+            }) {
+                HStack {
+                    Text(viewModel.tr("compatibility.switch1"))
+                    if gen == .switch1 { Image(systemName: "checkmark") }
+                }
+            }
+            Button(action: {
+                SoundEffectService.shared.play(.click)
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
+                    viewModel.compatibilityFocusArea = .filters
+                    viewModel.compatibilityNameFilter = "All"
+                    viewModel.compatibilityGenerationFilter = .switch2
+                }
+            }) {
+                HStack {
+                    Text(viewModel.tr("compatibility.switch2"))
+                    if gen == .switch2 { Image(systemName: "checkmark") }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(displayText)
+                    .font(.system(size: 11, weight: isFiltered ? .bold : .semibold, design: .rounded))
+                    .foregroundColor(isFiltered ? NXTheme.primary : .white)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundColor(isFiltered ? NXTheme.primary.opacity(0.85) : .white.opacity(0.65))
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .nxGlassBar(
+                in: Capsule(),
+                fallbackFill: isFiltered ? NXTheme.primary.opacity(0.24) : NXTheme.glassSurfaceElevated.opacity(0.65),
+                fallbackStroke: isFiltered ? NXTheme.primary.opacity(0.50) : NXTheme.borderSubtle
+            )
+            .nxGlassInteractive(
+                in: Capsule(),
+                tint: isFiltered ? NXTheme.primary.opacity(0.35) : nil
+            )
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .nxNoFocusRing()
+        .help("Filter by Switch generation")
+    }
+    
+    // MARK: - RAM Dropdown
+    private var ramDropdownMenu: some View {
+        let isFiltered = viewModel.compatibilityRamFilter != nil
+        let displayText: String = {
+            if let ram = viewModel.compatibilityRamFilter {
+                return "\(ram)GB RAM"
+            } else {
+                return "RAM"
+            }
+        }()
+        
+        return Menu {
+            Button {
+                SoundEffectService.shared.play(.click)
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                    viewModel.compatibilityFocusArea = .filters
+                    viewModel.compatibilityRamFilter = nil
+                }
+            } label: {
+                HStack {
+                    Text("\(viewModel.tr("compatibility.all")) (\(viewModel.compatibleGames.count))")
+                    if viewModel.compatibilityRamFilter == nil {
+                        Image(systemName: "checkmark")
+                    }
+                }
+            }
+            
+            Divider()
+            
+            ForEach([4, 6, 8, 16], id: \.self) { ram in
+                let count = viewModel.compatibleGames.filter { $0.minRamGB <= ram }.count
+                Button {
+                    SoundEffectService.shared.play(.click)
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                        viewModel.compatibilityFocusArea = .filters
+                        viewModel.compatibilityRamFilter = ram
+                    }
+                } label: {
+                    HStack {
+                        Text("\(ram)GB RAM (\(count))")
+                        if viewModel.compatibilityRamFilter == ram {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "memorychip")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(isFiltered ? NXTheme.primary : NXTheme.secondary)
+                Text(displayText)
+                    .font(.system(size: 11, weight: isFiltered ? .bold : .semibold, design: .rounded))
+                    .foregroundColor(isFiltered ? NXTheme.primary : .white)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundColor(isFiltered ? NXTheme.primary.opacity(0.85) : .white.opacity(0.65))
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .nxGlassBar(
+                in: Capsule(),
+                fallbackFill: isFiltered ? NXTheme.primary.opacity(0.24) : NXTheme.glassSurfaceElevated.opacity(0.65),
+                fallbackStroke: isFiltered ? NXTheme.primary.opacity(0.50) : NXTheme.borderSubtle
+            )
+            .nxGlassInteractive(
+                in: Capsule(),
+                tint: isFiltered ? NXTheme.primary.opacity(0.35) : nil
+            )
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .nxNoFocusRing()
+        .help(viewModel.compatibilityRamFilter == nil ? "Filter games by minimum RAM" : "Filtered: up to \(viewModel.compatibilityRamFilter!)GB RAM")
+    }
+    
+    // MARK: - Display Mode Toggle
     private var displayModeToggle: some View {
         NXGlassContainer(spacing: 4) {
             HStack(spacing: 3) {
@@ -106,8 +286,8 @@ public struct CompatibilityToolbarView: View {
                     )
                     .animation(.spring(response: 0.32, dampingFraction: 0.76), value: viewModel.compatibilityDisplayMode)
             }
-            .padding(3)
-            .nxGlassCard(cornerRadius: 10, isNested: true)
+            .padding(2)
+            .nxGlassCard(cornerRadius: 9, isNested: true)
         }
     }
     
@@ -123,8 +303,8 @@ public struct CompatibilityToolbarView: View {
             Image(systemName: icon)
                 .font(.system(size: 11, weight: isSelected ? .bold : .semibold))
                 .foregroundColor(.white)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5.5)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4.5)
                 .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(NXPressableButtonStyle())
@@ -133,9 +313,32 @@ public struct CompatibilityToolbarView: View {
         .matchedGeometryEffect(id: mode, in: displayModeNamespace, isSource: true)
     }
     
-    private func formattedTime(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.timeStyle = .short
-        return f.string(from: date)
+    // MARK: - Refresh Button (Icon Only)
+    private var refreshIconButton: some View {
+        Button(action: {
+            SoundEffectService.shared.play(.click)
+            viewModel.loadCompatibleGames(forceRefresh: true)
+        }) {
+            ZStack {
+                if viewModel.isLoadingCompatibility {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                }
+            }
+            .frame(width: 26, height: 26)
+            .contentShape(Circle())
+            .nxGlassBar(
+                in: Circle(),
+                fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.65),
+                fallbackStroke: NXTheme.borderSubtle
+            )
+            .nxGlassInteractive(in: Circle())
+        }
+        .buttonStyle(NXPressableButtonStyle())
+        .help(viewModel.tr("common.refresh"))
+        .nxNoFocusRing()
     }
 }
