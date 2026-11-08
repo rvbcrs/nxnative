@@ -49,8 +49,11 @@ public struct UnifiedConsoleGridView: View {
                                         viewModel.currentFocusedGame?.url.standardizedFileURL.path == targetPath
                                     viewModel.selectUnifiedItem(at: idx, items: items, playSound: !wasAlreadySelectedAndSynced)
                                     if wasAlreadySelectedAndSynced {
-                                        viewModel.isFocusOnHeroBar = true
-                                        viewModel.heroActionFocusIndex = 0
+                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                            viewModel.isViewingGameDetail = true
+                                            viewModel.isFocusOnHeroBar = true
+                                            viewModel.heroActionFocusIndex = 0
+                                        }
                                         SoundEffectService.shared.play(.click)
                                     } else {
                                         viewModel.isFocusOnHeroBar = false
@@ -92,8 +95,11 @@ public struct UnifiedConsoleGridView: View {
                                         viewModel.focusedUnportedGame?.id == unported.id
                                     viewModel.selectUnifiedItem(at: idx, items: items, playSound: !wasAlreadySelectedAndSynced)
                                     if wasAlreadySelectedAndSynced {
-                                        viewModel.isFocusOnHeroBar = true
-                                        viewModel.heroActionFocusIndex = 0
+                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                            viewModel.isViewingGameDetail = true
+                                            viewModel.isFocusOnHeroBar = true
+                                            viewModel.heroActionFocusIndex = 0
+                                        }
                                         SoundEffectService.shared.play(.click)
                                     } else {
                                         viewModel.isFocusOnHeroBar = false

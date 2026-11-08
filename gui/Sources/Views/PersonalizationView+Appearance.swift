@@ -154,7 +154,8 @@ extension PersonalizationView {
     }
     
     internal var liquidGlassAppearanceRow: some View {
-        HStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 10) {
+            // Header Row: Icon + Title + Percentage + Toggle Switch
             HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -163,7 +164,7 @@ extension PersonalizationView {
                                 ? viewModel.highlightTheme.primaryColor.opacity(0.22)
                                 : Color.white.opacity(0.06)
                         )
-                        .frame(width: 36, height: 36)
+                        .frame(width: 34, height: 34)
                         .overlay(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.8)
@@ -174,15 +175,15 @@ extension PersonalizationView {
                             ? viewModel.liquidGlassAppearance.iconName
                             : "eye.slash"
                     )
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(
                         viewModel.isLiquidGlassEnabled
-                            ? viewModel.highlightTheme.secondaryColor
+                            ? (NXTheme.isNeonBlack ? .white : viewModel.highlightTheme.secondaryColor)
                             : NXTheme.textMuted
                     )
                 }
                 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(viewModel.tr("personalization.glass_appearance"))
                             .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -206,58 +207,12 @@ extension PersonalizationView {
                             ? viewModel.tr(viewModel.liquidGlassAppearance.descriptionLocalizationKey)
                             : viewModel.tr("personalization.glass_off_desc")
                     )
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.90))
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                    .foregroundColor(.white.opacity(0.85))
                     .lineLimit(2)
                 }
-            }
-            
-            Spacer(minLength: 12)
-            
-            // Inline controls: [Frosted ──●── Liquid] continuous slider (only when enabled) + on/off toggle
-            HStack(spacing: 14) {
-                if viewModel.isLiquidGlassEnabled {
-                    HStack(spacing: 8) {
-                        Button(action: {
-                            SoundEffectService.shared.play(.click)
-                            withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
-                                viewModel.liquidGlassIntensity = 0.0
-                            }
-                        }) {
-                            Text(viewModel.tr("personalization.glass_frosted"))
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
-                        }
-                        .buttonStyle(NXPressableButtonStyle())
-                        .nxNoFocusRing()
-                        
-                        NXLiquidGlassSlider(
-                            value: $viewModel.liquidGlassIntensity,
-                            in: 0.0...1.0,
-                            step: nil,
-                            accentColor: viewModel.highlightTheme.primaryColor
-                        )
-                        .frame(width: 165)
-                        .overlay(
-                            Capsule()
-                                .stroke((viewModel.isInsidePersonalizeCard && viewModel.personalizeCardIndex == 2 && viewModel.personalizeColorFocus == 9) ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
-                        )
-                        
-                        Button(action: {
-                            SoundEffectService.shared.play(.click)
-                            withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
-                                viewModel.liquidGlassIntensity = 1.0
-                            }
-                        }) {
-                            Text(viewModel.tr("personalization.glass_liquid"))
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
-                        }
-                        .buttonStyle(NXPressableButtonStyle())
-                        .nxNoFocusRing()
-                    }
-                    .transition(.opacity.combined(with: .move(edge: .trailing)))
-                }
+                
+                Spacer(minLength: 12)
                 
                 Toggle("", isOn: $viewModel.isLiquidGlassEnabled.animation(.spring(response: 0.34, dampingFraction: 0.76)))
                     .toggleStyle(.switch)
@@ -269,6 +224,51 @@ extension PersonalizationView {
                     .onChange(of: viewModel.isLiquidGlassEnabled) { _ in
                         SoundEffectService.shared.play(.click)
                     }
+            }
+            
+            // Slider Row directly below Title and Description
+            if viewModel.isLiquidGlassEnabled {
+                HStack(spacing: 10) {
+                    Button(action: {
+                        SoundEffectService.shared.play(.click)
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
+                            viewModel.liquidGlassIntensity = 0.0
+                        }
+                    }) {
+                        Text(viewModel.tr("personalization.glass_frosted"))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                    }
+                    .buttonStyle(NXPressableButtonStyle())
+                    .nxNoFocusRing()
+                    
+                    NXLiquidGlassSlider(
+                        value: $viewModel.liquidGlassIntensity,
+                        in: 0.0...1.0,
+                        step: nil,
+                        accentColor: viewModel.highlightTheme.primaryColor
+                    )
+                    .frame(maxWidth: .infinity)
+                    .overlay(
+                        Capsule()
+                            .stroke((viewModel.isInsidePersonalizeCard && viewModel.personalizeCardIndex == 2 && viewModel.personalizeColorFocus == 9) ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
+                    )
+                    
+                    Button(action: {
+                        SoundEffectService.shared.play(.click)
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
+                            viewModel.liquidGlassIntensity = 1.0
+                        }
+                    }) {
+                        Text(viewModel.tr("personalization.glass_liquid"))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                    }
+                    .buttonStyle(NXPressableButtonStyle())
+                    .nxNoFocusRing()
+                }
+                .padding(.top, 4)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .padding(12)

@@ -143,31 +143,27 @@ public struct PersonalizationView: View {
     }
     
     private var languageDropdownMenu: some View {
-        let currentLang = viewModel.launcherLanguage
         let isFocused = viewModel.isInsidePersonalizeCard && viewModel.personalizeCardIndex == 1
         
-        return Menu {
-            ForEach(AppLanguage.sortedForDisplay, id: \.id) { lang in
-                Button(action: {
-                    SoundEffectService.shared.play(.click)
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                        viewModel.launcherLanguage = lang
-                    }
-                }) {
-                    HStack {
-                        Text("\(lang.flag)  \(lang == .system ? viewModel.tr("personalization.icon_auto") : lang.nativeName)")
-                        if currentLang == lang {
-                            Image(systemName: "checkmark")
-                        }
-                    }
+        return Picker(selection: Binding(
+            get: { viewModel.launcherLanguage },
+            set: { newLang in
+                SoundEffectService.shared.play(.click)
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                    viewModel.launcherLanguage = newLang
                 }
+            }
+        )) {
+            ForEach(AppLanguage.sortedForDisplay, id: \.id) { lang in
+                Text("\(lang.flag)  \(lang == .system ? viewModel.tr("personalization.icon_auto") : lang.nativeName)")
+                    .tag(lang)
             }
         } label: {
             HStack(spacing: 10) {
-                Text(currentLang.flag)
+                Text(viewModel.launcherLanguage.flag)
                     .font(.system(size: 18))
                 
-                Text(currentLang == .system ? viewModel.tr("personalization.icon_auto") : currentLang.nativeName)
+                Text(viewModel.launcherLanguage == .system ? viewModel.tr("personalization.icon_auto") : viewModel.launcherLanguage.nativeName)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundColor(.white)
                 
@@ -194,8 +190,8 @@ public struct PersonalizationView: View {
                     .stroke(isFocused ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
             )
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .pickerStyle(.menu)
+        .labelsHidden()
         .nxNoFocusRing()
     }
 }

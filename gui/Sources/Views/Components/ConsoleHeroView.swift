@@ -1,31 +1,18 @@
 import SwiftUI
 import AppKit
 
-public struct ConsoleHeroView: View {
+// MARK: - Full Screen Cinematic Artwork Background with Black Fade Borders
+public struct ConsoleHeroBackgroundView: View {
     public let game: PortedGame?
     public let unportedGame: SelectableGame?
     @ObservedObject public var viewModel: AppViewModel
     @ObservedObject internal var artworkStore = ArtworkStore.shared
-    @ObservedObject internal var deviceService = DeviceDeploymentService.shared
-    @ObservedObject internal var deploymentTracker = IosDeploymentTracker.shared
-    @ObservedObject internal var playTimeService = PlayTimeService.shared
     @Environment(\.nxLiquidGlass) internal var glassEnv
-    public let height: CGFloat
 
-    public init(game: PortedGame? = nil, unportedGame: SelectableGame? = nil, viewModel: AppViewModel, height: CGFloat) {
+    public init(game: PortedGame? = nil, unportedGame: SelectableGame? = nil, viewModel: AppViewModel) {
         self.game = game
         self.unportedGame = (game == nil) ? unportedGame : nil
         self.viewModel = viewModel
-        self.height = height
-    }
-
-    private var actionBarModeKey: String {
-        if let g = game {
-            return g.isPlayableLocally ? "hero_actions_ported_local" : "hero_actions_ported_ios"
-        } else if unportedGame != nil {
-            return "hero_actions_unported"
-        }
-        return "hero_actions_empty"
     }
 
     private var heroImage: NSImage? {
@@ -37,234 +24,384 @@ public struct ConsoleHeroView: View {
         return nil
     }
 
-    internal var config: GameRuntimeConfig {
-        if let g = game {
-            return viewModel.loadRuntimeConfig(for: g)
-        }
-        return GameRuntimeConfig()
-    }
-
-    internal var isLaunching: Bool {
-        guard let g = game else { return false }
-        return viewModel.launchingGameId == g.id
-    }
-
-    internal var isUnportedBuilding: Bool {
-        guard let u = unportedGame else { return false }
-        return viewModel.isBuilding && (viewModel.buildingGameId == u.id || viewModel.selectedGame?.id == u.id)
+    private var stableId: String {
+        game?.stableId ?? unportedGame?.id ?? "hero_empty"
     }
 
     public var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            // MARK: - Top-Down Legibility Gradient (for header menu buttons & logo)
-            LinearGradient(
-                stops: [
-                    .init(color: Color.black.opacity(0.72), location: 0.0),
-                    .init(color: Color.black.opacity(0.35), location: 0.18),
-                    .init(color: Color.clear, location: 0.38)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .allowsHitTesting(false)
-
-            // MARK: - Dark Mode Linear Blend Overlay
-            LinearGradient(
-                stops: [
-                    .init(color: Color.clear, location: 0.0),
-                    .init(color: Color.black.opacity(0.18), location: 0.52),
-                    .init(color: Color.nxCanvas.opacity(0.68), location: 0.84),
-                    .init(color: Color.nxCanvas.opacity(glassEnv.isSupportedAndEnabled ? 0.88 : 1.0), location: 1.0)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .allowsHitTesting(false)
-
-            LinearGradient(
-                stops: [
-                    .init(color: Color.black.opacity(0.68), location: 0.0),
-                    .init(color: Color.clear, location: 0.75)
-                ],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .allowsHitTesting(false)
-
-            // MARK: - Top Right Hero Search Bar & Status
-            VStack {
-                HStack(spacing: 8) {
-                    Spacer()
-                    if viewModel.isBuilding {
-                        HStack(spacing: 6) {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text(viewModel.tr("status.building"))
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .nxGlassBar(
-                            in: Capsule(),
-                            tint: NXTheme.primary.opacity(0.50),
-                            fallbackFill: NXTheme.primary.opacity(0.35),
-                            fallbackStroke: NXTheme.secondary.opacity(0.6)
-                        )
-                        .nxGlassTransition(.materialize)
-                    }
-
-                    NXLiquidGlassSearchField(
-                        viewModel.tr("library.search_placeholder"),
-                        text: $viewModel.librarySearchText
-                    )
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .frame(maxWidth: 220)
-                    .nxGlassBar(
-                        in: Capsule(),
-                        fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.85),
-                        fallbackStroke: NXTheme.borderSubtle
-                    )
-                }
-                .padding(.horizontal, 34)
-                .padding(.top, 10)
-                Spacer()
-            }
-            .zIndex(15)
-
-            // MARK: - Game Metadata & Liquid Glass Console Action Buttons
-            VStack(alignment: .leading, spacing: 8) {
-                Text(game?.name ?? unportedGame?.name ?? "")
-                    .font(.system(size: 34, weight: .heavy, design: .rounded))
-                    .foregroundColor(NXTheme.textPrimary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.70)
-                    .shadow(color: Color.black.opacity(0.8), radius: 10, x: 0, y: 3)
-
-                HStack(spacing: 8) {
-                    if let g = game {
-                        if g.platform == .macApp {
-                            statusText(config.enable60FPS ? "60 FPS" : "30 FPS")
-                            statusSeparator()
-                            statusText(config.isDockedMode ? "Docked" : "Handheld")
-                            if config.enableGameMode {
-                                statusSeparator()
-                                statusText("Game Mode")
-                            }
-                            if config.enableMetalFXUpscale {
-                                statusSeparator()
-                                statusText("MetalFX")
-                            }
-                            if g.isSwitch2 {
-                                statusSeparator()
-                                statusText("Nintendo Switch 2")
-                            }
-                        } else if g.platform == .nonSwitch {
-                            statusText(viewModel.tr("shelf.non_switch_title"))
-                            statusSeparator()
-                            statusText(g.formattedSize)
-                            if config.enableGameMode {
-                                statusSeparator()
-                                statusText("Game Mode")
-                            }
-                        } else {
-                            statusText("iOS IPA Port")
-                            statusSeparator()
-                            statusText("Handheld")
-                            statusSeparator()
-                            if deviceService.activeDeployment.isRunning {
-                                statusText("Deploying (\(Int(deviceService.activeDeployment.progressFraction * 100))%)")
-                            } else {
-                                statusText("iPhone & iPad")
-                            }
-                        }
-                    } else if let u = unportedGame {
-                        statusText(u.isSwitch2 ? "Nintendo Switch 2" : "Nintendo Switch")
-                        statusSeparator()
-                        statusText(u.formattedSize)
-                        if u.updateCount > 0 {
-                            statusSeparator()
-                            statusText("+\(u.updateCount) Updates")
-                        }
-                        if u.dlcCount > 0 {
-                            statusSeparator()
-                            statusText("+\(u.dlcCount) DLCs")
-                        }
-                    }
-                }
-                .padding(.bottom, 4)
-
-                NXGlassContainer(spacing: 12) {
-                    HStack(spacing: 12) {
-                        if let g = game {
-                            portedActionBar(for: g)
-                        } else if let u = unportedGame {
-                            unportedActionBar(for: u)
-                        }
-                    }
-                    .padding(.top, 4)
-                }
-                .id(actionBarModeKey)
-                .transition(.identity)
-                .animation(nil, value: actionBarModeKey)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 34)
-            .padding(.bottom, 22)
-        }
-        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .bottomLeading)
-        .background {
+        ZStack {
+            // Base Artwork Layer with Cross-fade
             if let img = heroImage {
                 Image(nsImage: img)
                     .resizable()
                     .scaledToFill()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
-                    .allowsHitTesting(false)
+                    .id(stableId)
+                    .transition(.opacity)
+                    .animation(.easeInOut(duration: 0.35), value: stableId)
             } else {
                 ZStack {
-                    Color.nxCanvas.opacity(0.6)
+                    Color.nxCanvas
                     RadialGradient(
-                        gradient: Gradient(colors: [NXTheme.primary.opacity(0.34), Color.nxCanvas.opacity(0.85)]),
+                        gradient: Gradient(colors: [NXTheme.primary.opacity(0.32), Color.nxCanvas.opacity(0.92)]),
                         center: .topTrailing,
-                        startRadius: 40,
-                        endRadius: 600
+                        startRadius: 50,
+                        endRadius: 750
                     )
                 }
-                .allowsHitTesting(false)
+            }
+
+            // MARK: - Borders Fade In Black (Cinematic Edge Vignettes)
+            // 1. Top Vignette (for top-down legibility of search bar & window buttons)
+            LinearGradient(
+                stops: [
+                    .init(color: Color.black.opacity(0.85), location: 0.0),
+                    .init(color: Color.black.opacity(0.40), location: 0.16),
+                    .init(color: Color.clear, location: 0.36)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            // 2. Bottom Vignette (fade to solid black at bottom for cards and prompt bar)
+            LinearGradient(
+                stops: [
+                    .init(color: Color.clear, location: 0.35),
+                    .init(color: Color.black.opacity(0.45), location: 0.60),
+                    .init(color: Color.black.opacity(0.85), location: 0.82),
+                    .init(color: Color.black.opacity(0.96), location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            // 3. Left Vignette (deep contrast behind game titles and metadata)
+            LinearGradient(
+                stops: [
+                    .init(color: Color.black.opacity(0.82), location: 0.0),
+                    .init(color: Color.black.opacity(0.45), location: 0.30),
+                    .init(color: Color.clear, location: 0.65)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+
+            // 4. Right Vignette (soft darkening at right screen boundary)
+            LinearGradient(
+                stops: [
+                    .init(color: Color.clear, location: 0.72),
+                    .init(color: Color.black.opacity(0.60), location: 1.0)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+
+            // 5. Radial Ambient Darkness at Outer Corners
+            RadialGradient(
+                gradient: Gradient(stops: [
+                    .init(color: Color.clear, location: 0.55),
+                    .init(color: Color.black.opacity(0.55), location: 1.0)
+                ]),
+                center: .center,
+                startRadius: 200,
+                endRadius: 900
+            )
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Game Detail View (Revealed when user clicks on a game card)
+public struct ConsoleGameDetailView: View {
+    public let game: PortedGame?
+    public let unportedGame: SelectableGame?
+    @ObservedObject public var viewModel: AppViewModel
+    @ObservedObject internal var deviceService = DeviceDeploymentService.shared
+    @ObservedObject internal var deploymentTracker = IosDeploymentTracker.shared
+    @ObservedObject internal var playTimeService = PlayTimeService.shared
+    @Environment(\.nxLiquidGlass) internal var glassEnv
+
+    public init(game: PortedGame? = nil, unportedGame: SelectableGame? = nil, viewModel: AppViewModel) {
+        self.game = game
+        self.unportedGame = (game == nil) ? unportedGame : nil
+        self.viewModel = viewModel
+    }
+
+    private var config: GameRuntimeConfig {
+        if let g = game {
+            return viewModel.loadRuntimeConfig(for: g)
+        }
+        return GameRuntimeConfig()
+    }
+
+    private var isLaunching: Bool {
+        guard let g = game else { return false }
+        return viewModel.launchingGameId == g.id
+    }
+
+    private var isUnportedBuilding: Bool {
+        guard let u = unportedGame else { return false }
+        return viewModel.isBuilding && (viewModel.buildingGameId == u.id || viewModel.selectedGame?.id == u.id)
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            // Game Title (Large Heavy Typography with Ambient Shadow)
+            Text(game?.name ?? unportedGame?.name ?? "")
+                .font(.system(size: 38, weight: .heavy, design: .rounded))
+                .foregroundColor(.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.70)
+                .shadow(color: Color.black.opacity(0.90), radius: 12, x: 0, y: 4)
+
+            // MARK: - PS5-Style Metadata Statistics Columns (Played For | Storage | Platform | Performance)
+            HStack(spacing: 28) {
+                // Column 1: Played For / Play Time
+                metadataStatColumn(
+                    label: "PLAYED FOR",
+                    value: game != nil ? viewModel.formattedPlayTime(for: game!) : "New",
+                    icon: "clock.fill"
+                )
+
+                // Column 2: Storage Size
+                metadataStatColumn(
+                    label: "STORAGE",
+                    value: game?.formattedSize ?? unportedGame?.formattedSize ?? "—",
+                    icon: "internaldrive.fill"
+                )
+
+                // Column 3: Platform / Generation
+                let platformTitle: String = {
+                    if let g = game {
+                        if g.platform == .macApp {
+                            return g.isSwitch2 ? "Nintendo Switch 2" : "Nintendo Switch"
+                        } else if g.platform == .nonSwitch {
+                            return "Mac Native"
+                        } else {
+                            return "iOS & iPadOS IPA"
+                        }
+                    } else if let u = unportedGame {
+                        return u.isSwitch2 ? "Nintendo Switch 2" : "Nintendo Switch"
+                    }
+                    return "Switch"
+                }()
+                metadataStatColumn(
+                    label: "PLATFORM",
+                    value: platformTitle,
+                    icon: game?.platform == .nonSwitch ? "gamecontroller.fill" : (game?.platform == .ios ? "iphone.gen3" : "cube.fill")
+                )
+
+                // Column 4: Performance / Mode
+                let performanceTitle: String = {
+                    if let g = game {
+                        if g.platform == .macApp {
+                            let fps = config.enable60FPS ? "60 FPS" : "30 FPS"
+                            let mode = config.isDockedMode ? "Docked" : "Handheld"
+                            return "\(fps) · \(mode)"
+                        } else if g.platform == .nonSwitch {
+                            return config.enableGameMode ? "Game Mode Active" : "Native macOS"
+                        } else {
+                            return "Handheld IPA"
+                        }
+                    } else if let u = unportedGame {
+                        if u.updateCount > 0 || u.dlcCount > 0 {
+                            return "+\(u.updateCount) Updates · +\(u.dlcCount) DLCs"
+                        }
+                        return "Ready to Port"
+                    }
+                    return "Standard"
+                }()
+                metadataStatColumn(
+                    label: "PERFORMANCE",
+                    value: performanceTitle,
+                    icon: "speedometer"
+                )
+            }
+            .padding(.vertical, 4)
+
+            // MARK: - Action Buttons Deck (Start Game, Port, Options)
+            NXGlassContainer(spacing: 14) {
+                HStack(spacing: 14) {
+                    if let g = game {
+                        portedActionBar(for: g)
+                    } else if let u = unportedGame {
+                        unportedActionBar(for: u)
+                    }
+                }
+                .padding(.top, 4)
             }
         }
-        .clipped()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    internal func statusPill(title: String, active: Bool) -> some View {
-        Text(title)
-            .font(.system(size: 9, weight: .bold, design: .monospaced))
-            .foregroundColor(.white)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .nxGlassBar(
-                in: Capsule(),
-                tint: active ? NXTheme.primary.opacity(0.46) : NXTheme.glassSurface.opacity(0.28),
-                fallbackFill: active ? NXTheme.primary.opacity(0.35) : NXTheme.textMuted.opacity(0.24),
-                fallbackStroke: active ? NXTheme.secondary.opacity(0.45) : Color.white.opacity(0.12)
+    private func metadataStatColumn(label: String, value: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundColor(NXTheme.isNeonBlack ? .white.opacity(0.85) : NXTheme.secondary)
+                Text(label)
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.65))
+            }
+
+            Text(value)
+                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.80)
+                .shadow(color: Color.black.opacity(0.85), radius: 6, x: 0, y: 2)
+        }
+    }
+
+    @ViewBuilder
+    private func portedActionBar(for g: PortedGame) -> some View {
+        let isPlayFocused = viewModel.isFocusOnHeroBar && viewModel.heroActionFocusIndex == 0
+        if g.isPlayableLocally {
+            HeroPrimaryPlayButton(
+                isLaunching: isLaunching,
+                isFocused: isPlayFocused,
+                action: { viewModel.launchGame(g) }
             )
+
+            if let iosPort = viewModel.iosPort(for: g) {
+                let isDeployed = deploymentTracker.isGameDeployed(iosPort)
+                let record = deploymentTracker.deploymentRecord(for: iosPort)
+                let isExpired = record?.isExpired ?? false
+
+                heroSecondaryButton(
+                    icon: isDeployed ? (isExpired ? "exclamationmark.triangle.fill" : "iphone.badge.play") : "arrow.up.forward.app",
+                    title: isDeployed ? (isExpired ? viewModel.tr("console.renew_ios_expired") : viewModel.tr("console.renew_ios")) : viewModel.tr("console.send_ios"),
+                    index: 1
+                ) {
+                    SoundEffectService.shared.play(.click)
+                    viewModel.gameForSettingsSheet = iosPort
+                }
+            } else {
+                heroSecondaryButton(
+                    icon: "iphone.gen3",
+                    title: viewModel.tr("common.port"),
+                    index: 1
+                ) {
+                    SoundEffectService.shared.play(.click)
+                    viewModel.openPortModal(for: g, targetPlatform: .ios)
+                }
+            }
+
+            heroIconButton(
+                icon: "line.3.horizontal",
+                index: 2,
+                helpText: viewModel.tr("console.options")
+            ) {
+                SoundEffectService.shared.play(.click)
+                viewModel.gameForSettingsSheet = g
+            }
+        } else {
+            HeroIosDeviceButton(
+                game: g,
+                isFocused: isPlayFocused,
+                action: {
+                    SoundEffectService.shared.play(.click)
+                    viewModel.gameForSettingsSheet = g
+                }
+            )
+
+            if let macPort = viewModel.macPort(for: g) {
+                heroSecondaryButton(
+                    icon: "play.fill",
+                    title: viewModel.tr("common.play"),
+                    index: 1
+                ) {
+                    viewModel.launchGame(macPort)
+                }
+            } else {
+                heroSecondaryButton(
+                    icon: "laptopcomputer",
+                    title: viewModel.tr("common.port"),
+                    index: 1
+                ) {
+                    SoundEffectService.shared.play(.click)
+                    viewModel.openPortModal(for: g, targetPlatform: .macApp)
+                }
+            }
+
+            heroIconButton(
+                icon: "line.3.horizontal",
+                index: 2,
+                helpText: viewModel.tr("console.options")
+            ) {
+                SoundEffectService.shared.play(.click)
+                viewModel.gameForSettingsSheet = g
+            }
+        }
     }
 
-    internal func statusText(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 9, weight: .bold, design: .monospaced))
-            .foregroundColor(.white)
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-            .shadow(color: Color.black.opacity(0.85), radius: 4, x: 0, y: 1.5)
+    @ViewBuilder
+    private func unportedActionBar(for u: SelectableGame) -> some View {
+        let isPortFocused = viewModel.isFocusOnHeroBar && viewModel.heroActionFocusIndex == 0
+        HeroPortNowButton(
+            isBuilding: isUnportedBuilding,
+            progressFraction: viewModel.progressFraction,
+            isFocused: isPortFocused,
+            action: {
+                SoundEffectService.shared.play(.click)
+                viewModel.selectedGame = u
+                viewModel.gameForPortModal = u
+            }
+        )
+
+        if let base = u.baseFile {
+            heroSecondaryButton(icon: "folder.fill", title: viewModel.tr("actions.app_files"), index: 1) {
+                SoundEffectService.shared.play(.click)
+                NSWorkspace.shared.activateFileViewerSelecting([base.url])
+            }
+        }
     }
 
-    internal func statusSeparator() -> some View {
-        Text("|")
-            .font(.system(size: 9, weight: .bold, design: .monospaced))
-            .foregroundColor(.white.opacity(0.50))
-            .shadow(color: Color.black.opacity(0.85), radius: 4, x: 0, y: 1.5)
+    private func heroSecondaryButton(icon: String, title: String, index: Int, action: @escaping () -> Void) -> some View {
+        let isFocused = viewModel.isFocusOnHeroBar && viewModel.heroActionFocusIndex == index
+        return HeroHoverSecondaryButton(
+            icon: icon,
+            title: title,
+            isFocused: isFocused,
+            action: action
+        )
+    }
+
+    private func heroIconButton(icon: String, index: Int, helpText: String, action: @escaping () -> Void) -> some View {
+        let isFocused = viewModel.isFocusOnHeroBar && viewModel.heroActionFocusIndex == index
+        return HeroHoverIconButton(
+            icon: icon,
+            isFocused: isFocused,
+            helpText: helpText,
+            action: action
+        )
+    }
+}
+
+// MARK: - Legacy Wrapper for ConsoleHeroView (Maintains compatibility)
+public struct ConsoleHeroView: View {
+    public let game: PortedGame?
+    public let unportedGame: SelectableGame?
+    @ObservedObject public var viewModel: AppViewModel
+    public let height: CGFloat
+
+    public init(game: PortedGame? = nil, unportedGame: SelectableGame? = nil, viewModel: AppViewModel, height: CGFloat = 340) {
+        self.game = game
+        self.unportedGame = (game == nil) ? unportedGame : nil
+        self.viewModel = viewModel
+        self.height = height
+    }
+
+    public var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            ConsoleHeroBackgroundView(game: game, unportedGame: unportedGame, viewModel: viewModel)
+            ConsoleGameDetailView(game: game, unportedGame: unportedGame, viewModel: viewModel)
+                .padding(.horizontal, 34)
+                .padding(.bottom, 22)
+        }
+        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .bottomLeading)
+        .clipped()
     }
 }

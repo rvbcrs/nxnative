@@ -49,215 +49,148 @@ public struct SwitchConsoleLibraryView: View {
         return list
     }
 
-    public var body: some View {
-        GeometryReader { geo in
-            let availableHeight = geo.size.height
-            let heroHeight: CGFloat = max(290, min(500, availableHeight * 0.46))
-
-            VStack(alignment: .leading, spacing: 0) {
-                heroSection(height: heroHeight)
-                    .frame(maxWidth: .infinity, minHeight: heroHeight, maxHeight: heroHeight)
-                    .clipped()
-
-                ScrollViewReader { verticalProxy in
-                    ScrollView(.vertical, showsIndicators: true) {
-                        catalogContent
-                            .frame(maxWidth: .infinity, alignment: .topLeading)
-                            .padding(.top, 12)
-                            .padding(.bottom, 36)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .nxScrollEdgeEffect(edges: [.top, .bottom])
-                    .onDrop(of: [.text, .plainText], isTargeted: nil) { _ in
-                        guard viewModel.draggedGame != nil else { return false }
-                        viewModel.draggedGame = nil
-                        hoveredTargetGamePath = nil
-                        return true
-                    }
-                    .onChange(of: viewModel.activeLibraryShelf) { newShelf in
-                        guard viewModel.activeGroupFilter != .all else { return }
-                        withAnimation(.easeInOut(duration: 0.20)) {
-                            switch newShelf {
-                            case .mac:
-                                verticalProxy.scrollTo("shelf_mac", anchor: .top)
-                            case .switch2:
-                                verticalProxy.scrollTo("shelf_switch2", anchor: .center)
-                            case .ios:
-                                verticalProxy.scrollTo("shelf_ios", anchor: .center)
-                            case .nonSwitch:
-                                verticalProxy.scrollTo("shelf_non_switch", anchor: .center)
-                            case .unportedSwitch:
-                                verticalProxy.scrollTo("shelf_unported", anchor: .bottom)
-                            }
-                        }
-                    }
-                }
+    private var currentTargetGameItem: (PortedGame?, SelectableGame?) {
+        let items = viewModel.unifiedItems(for: games)
+        if items.indices.contains(viewModel.focusedUnifiedIndex) {
+            switch items[viewModel.focusedUnifiedIndex] {
+            case .ported(let g): return (g, nil)
+            case .unported(let u): return (nil, u)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else if let first = items.first {
+            switch first {
+            case .ported(let g): return (g, nil)
+            case .unported(let u): return (nil, u)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        if let g = viewModel.currentFocusedGame { return (g, nil) }
+        if let u = viewModel.focusedUnportedGame ?? sortedUnportedGames.first { return (nil, u) }
+        return (nil, nil)
+    }
+
+    public var body: some View {
+        let (targetGame, targetUnported) = currentTargetGameItem
+
+        ZStack(alignment: .bottomLeading) {
+            // MARK: - Layer 0: Full Screen Artwork with Black Fade Borders
+            ConsoleHeroBackgroundView(
+                game: targetGame,
+                unportedGame: targetUnported,
+                viewModel: viewModel
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea()
+
+            // MARK: - Layer 1: Top Navigation (Back Button on Left, Search Bar on Right)
+            VStack {
+                HStack(spacing: 12) {
+                    if viewModel.isViewingGameDetail {
+                        Button(action: {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                viewModel.isViewingGameDetail = false
+                                viewModel.isFocusOnHeroBar = false
+                            }
+                            SoundEffectService.shared.play(.click)
+                        }) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 11, weight: .bold))
+                                Text("All Games")
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 6.5)
+                            .nxGlassBar(
+                                in: Capsule(),
+                                fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.85),
+                                fallbackStroke: Color.white.opacity(0.20)
+                            )
+                        }
+                        .buttonStyle(NXPressableButtonStyle())
+                        .nxNoFocusRing()
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+
+                    Spacer()
+
+                    if viewModel.isBuilding {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text(viewModel.tr("status.building"))
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .nxGlassBar(
+                            in: Capsule(),
+                            tint: NXTheme.primary.opacity(0.50),
+                            fallbackFill: NXTheme.primary.opacity(0.35),
+                            fallbackStroke: NXTheme.secondary.opacity(0.6)
+                        )
+                        .nxGlassTransition(.materialize)
+                    }
+
+                    NXLiquidGlassSearchField(
+                        viewModel.tr("library.search_placeholder"),
+                        text: $viewModel.librarySearchText
+                    )
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .frame(maxWidth: 220)
+                    .nxGlassBar(
+                        in: Capsule(),
+                        fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.85),
+                        fallbackStroke: NXTheme.borderSubtle
+                    )
+                }
+                .padding(.horizontal, 34)
+                .padding(.top, 10)
+
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .zIndex(20)
+
+            // MARK: - Layer 2: Main Interactive Content (Browse Cards or Detail Deck)
+            if viewModel.isViewingGameDetail {
+                // Game Detail View (Revealed on click)
+                ConsoleGameDetailView(
+                    game: targetGame,
+                    unportedGame: targetUnported,
+                    viewModel: viewModel
+                )
+                .padding(.horizontal, 36)
+                .padding(.bottom, 22)
+                .transition(.asymmetric(
+                    insertion: .opacity.combined(with: .move(edge: .bottom)),
+                    removal: .opacity.combined(with: .move(edge: .bottom))
+                ))
+                .zIndex(10)
+            } else {
+                // Games Gallery Carousel: Positioned a little on top of bottom bar
+                VStack(spacing: 0) {
+                    Spacer()
+
+                    UnifiedConsoleGridView(viewModel: viewModel, games: games)
+                        .padding(.bottom, 14)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(.asymmetric(
+                    insertion: .opacity.combined(with: .move(edge: .bottom)),
+                    removal: .opacity.combined(with: .move(edge: .bottom))
+                ))
+                .zIndex(10)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: viewModel.isViewingGameDetail)
         .onAppear {
             installScrollWheelForwarder()
         }
         .onDisappear {
             removeScrollWheelForwarder()
         }
-    }
-
-    // MARK: - Hero Section Builder
-    @ViewBuilder
-    private func heroSection(height: CGFloat) -> some View {
-        let (targetGame, targetUnported): (PortedGame?, SelectableGame?) = {
-            let items = viewModel.unifiedItems(for: games)
-            if items.indices.contains(viewModel.focusedUnifiedIndex) {
-                switch items[viewModel.focusedUnifiedIndex] {
-                case .ported(let g):
-                    return (g, nil)
-                case .unported(let u):
-                    return (nil, u)
-                }
-            } else if let first = items.first {
-                switch first {
-                case .ported(let g):
-                    return (g, nil)
-                case .unported(let u):
-                    return (nil, u)
-                }
-            }
-            if let g = viewModel.currentFocusedGame {
-                return (g, nil)
-            }
-            if let u = viewModel.focusedUnportedGame ?? sortedUnportedGames.first {
-                return (nil, u)
-            }
-            return (nil, nil)
-        }()
-
-        ConsoleHeroView(
-            game: targetGame,
-            unportedGame: targetUnported,
-            viewModel: viewModel,
-            height: height
-        )
-        .id("hero_stable_view")
-    }
-
-    // MARK: - Catalog Content
-    @ViewBuilder
-    private var catalogContent: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            if viewModel.activeGroupFilter == .all {
-                let gridItems = viewModel.unifiedItems(for: games)
-                if gridItems.isEmpty {
-                    emptyTabStateView(
-                        icon: "shippingbox.fill",
-                        title: viewModel.tr("library.empty_non_ported"),
-                        buttonTitle: viewModel.tr("library.manage_folders"),
-                        action: { viewModel.selectedTab = 4 }
-                    )
-                } else {
-                    UnifiedConsoleGridView(viewModel: viewModel, games: games)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .id("unified_grid")
-                }
-            } else {
-                let hasAny = !macGames.isEmpty || !switch2Games.isEmpty || !nonSwitchGames.isEmpty || !iosGames.isEmpty || !sortedUnportedGames.isEmpty
-                if !hasAny {
-                    emptyTabStateView(
-                        icon: "shippingbox.fill",
-                        title: viewModel.tr("library.empty_non_ported"),
-                        buttonTitle: viewModel.tr("library.manage_folders"),
-                        action: { viewModel.selectedTab = 4 }
-                    )
-                } else {
-                    VStack(alignment: .leading, spacing: 18) {
-                        if !macGames.isEmpty {
-                            PortedCategoryShelfView(
-                                viewModel: viewModel,
-                                title: viewModel.tr("shelf.switch1_title"),
-                                icon: "laptopcomputer",
-                                shelf: .mac,
-                                categoryColor: NXTheme.primary,
-                                items: macGames,
-                                hoveredTargetGamePath: $hoveredTargetGamePath
-                            )
-                            .id("shelf_mac")
-                        }
-
-                        if !switch2Games.isEmpty {
-                            PortedCategoryShelfView(
-                                viewModel: viewModel,
-                                title: viewModel.tr("shelf.switch2_title"),
-                                icon: "sparkles.tv.fill",
-                                shelf: .switch2,
-                                categoryColor: Color(red: 0.95, green: 0.48, blue: 0.16),
-                                items: switch2Games,
-                                hoveredTargetGamePath: $hoveredTargetGamePath
-                            )
-                            .id("shelf_switch2")
-                        }
-
-                        if !nonSwitchGames.isEmpty {
-                            PortedCategoryShelfView(
-                                viewModel: viewModel,
-                                title: viewModel.tr("shelf.non_switch_title"),
-                                icon: "gamecontroller.fill",
-                                shelf: .nonSwitch,
-                                categoryColor: Color(red: 0.20, green: 0.82, blue: 0.60),
-                                items: nonSwitchGames,
-                                hoveredTargetGamePath: $hoveredTargetGamePath
-                            )
-                            .id("shelf_non_switch")
-                        }
-
-                        if !iosGames.isEmpty {
-                            PortedCategoryShelfView(
-                                viewModel: viewModel,
-                                title: viewModel.tr("shelf.ios_title"),
-                                icon: "iphone.gen3",
-                                shelf: .ios,
-                                categoryColor: NXTheme.secondary,
-                                items: iosGames,
-                                hoveredTargetGamePath: $hoveredTargetGamePath
-                            )
-                            .id("shelf_ios")
-                        }
-
-                        if !sortedUnportedGames.isEmpty {
-                            unportedShelf
-                                .id("shelf_unported")
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    @ViewBuilder
-    private func emptyTabStateView(icon: String, title: String, buttonTitle: String, action: @escaping () -> Void) -> some View {
-        VStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.system(size: 38, weight: .light))
-                .foregroundColor(NXTheme.textMuted.opacity(0.85))
-            
-            Text(title)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundColor(NXTheme.textSecondary)
-            
-            Button(action: {
-                SoundEffectService.shared.play(.click)
-                action()
-            }) {
-                Text(buttonTitle)
-                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-            }
-            .buttonStyle(NXSecondaryButtonStyle())
-        }
-        .frame(maxWidth: .infinity, minHeight: 160)
-        .padding(.vertical, 20)
     }
 }

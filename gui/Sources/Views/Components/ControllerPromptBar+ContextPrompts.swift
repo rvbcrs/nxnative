@@ -28,14 +28,13 @@ extension ControllerPromptBar {
                 } else if viewModel.isBuilding && viewModel.activeLibraryShelf == .unportedSwitch && (viewModel.buildingGameId == viewModel.focusedUnportedGame?.id || viewModel.selectedGame?.id == viewModel.focusedUnportedGame?.id) {
                     controllerPill(glyph: cancelBtn, action: viewModel.tr("library.cancel_port"), color: Color.red)
                     dpadPill(glyph: "←/→", action: "Browse")
-                } else {
+                } else if viewModel.isViewingGameDetail {
                     let isIOS = viewModel.currentFocusedGame?.platform == .ios
-                    if isIOS {
-                        controllerPill(glyph: confirmBtn, action: "Install / Options", color: brandAColor)
-                    } else {
-                        playPromptPill(aGlyph: confirmBtn, xGlyph: xBtn)
-                    }
-                    optionsPill(glyph: isPS ? "L2/R2" : (controllerService.activeBrand == .xbox ? "LT/RT" : "ZL/ZR"), action: viewModel.tr("controller.prompt_subtab"))
+                    controllerPill(glyph: confirmBtn, action: isIOS ? "Deploy" : "Start Game", color: brandAColor)
+                    controllerPill(glyph: cancelBtn, action: "Back", color: brandBColor)
+                    optionsPill(glyph: optionsBtn, action: "Game Options")
+                } else {
+                    controllerPill(glyph: confirmBtn, action: "Details / Play", color: brandAColor)
                     optionsPill(glyph: optionsBtn, action: "Game Options")
                     dpadPill(glyph: "←/→", action: "Browse")
                 }

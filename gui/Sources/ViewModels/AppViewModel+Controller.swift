@@ -217,13 +217,15 @@ extension AppViewModel {
             if isGameActionMenuPresented {
                 SoundEffectService.shared.play(.click)
                 executeFocusedGameAction()
-            } else if isFocusOnHeroBar {
+            } else if isViewingGameDetail {
                 SoundEffectService.shared.play(.click)
                 executeFocusedHeroBarAction()
             } else {
-                // Focus moves to Hero Bar! User clicks "Jogar" on Hero Bar to start game
-                isFocusOnHeroBar = true
-                heroActionFocusIndex = 0
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                    isViewingGameDetail = true
+                    isFocusOnHeroBar = true
+                    heroActionFocusIndex = 0
+                }
                 SoundEffectService.shared.play(.click)
             }
         case 1:

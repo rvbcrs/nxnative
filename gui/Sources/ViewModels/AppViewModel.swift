@@ -547,6 +547,7 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
     @Published public var activeLibraryShelf: LibraryShelfFocus = .mac
     @Published public var focusedUnportedGameIndex: Int = 0
     @Published public var isFocusOnHeroBar: Bool = false
+    @Published public var isViewingGameDetail: Bool = false
     @Published public var heroActionFocusIndex: Int = 0
     @Published public var portModalFocusIndex: Int = 0
     @Published public var isPortAdvancedExpanded: Bool = false
