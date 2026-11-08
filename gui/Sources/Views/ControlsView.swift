@@ -30,7 +30,6 @@ public struct ControlsView: View {
                     profileManagementHeader
                         .frame(maxWidth: .infinity)
                         .id("controls_card_0")
-                        .overlay(cardStroke(for: 0, cornerRadius: 20))
 
                     // MARK: - Device Mode Selector (Gamepad vs Keyboard)
                     deviceSelectorBar

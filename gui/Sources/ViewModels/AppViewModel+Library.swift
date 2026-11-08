@@ -315,40 +315,101 @@ extension AppViewModel {
         }
     }
 
+    // MARK: - Game Deduplication & Unification Helpers
+    public func deduplicationKey(for game: PortedGame) -> String {
+        if let tid = game.titleId?.uppercased().trimmingCharacters(in: .whitespacesAndNewlines), !tid.isEmpty {
+            return tid
+        }
+        return GameScanner.shared.cleanGameTitle(game.name).lowercased()
+    }
+
+    public func deduplicationKey(for unported: SelectableGame) -> String {
+        if let tid = unported.titleId?.uppercased().trimmingCharacters(in: .whitespacesAndNewlines), !tid.isEmpty {
+            return tid
+        }
+        return GameScanner.shared.cleanGameTitle(unported.name).lowercased()
+    }
+
+    public func macPort(for game: PortedGame) -> PortedGame? {
+        if game.isPlayableLocally { return game }
+        let key = deduplicationKey(for: game)
+        return libraryGames.first { $0.isPlayableLocally && deduplicationKey(for: $0) == key }
+    }
+
+    public func iosPort(for game: PortedGame) -> PortedGame? {
+        if game.platform == .ios { return game }
+        let key = deduplicationKey(for: game)
+        return libraryGames.first { $0.platform == .ios && deduplicationKey(for: $0) == key }
+    }
+
+    public func unportedGame(for game: PortedGame) -> SelectableGame? {
+        let key = deduplicationKey(for: game)
+        return unportedGames.first { deduplicationKey(for: $0) == key }
+    }
+
+    public func openPortModal(for game: PortedGame, targetPlatform: TargetPlatform) {
+        self.platform = targetPlatform
+        if let u = unportedGame(for: game) {
+            self.selectedGame = u
+            self.gameForPortModal = u
+        } else {
+            let dummy = SelectableGame(
+                id: game.uniqueKey,
+                name: game.name,
+                titleId: game.titleId,
+                files: []
+            )
+            self.selectedGame = dummy
+            self.gameForPortModal = dummy
+        }
+    }
+
     public func unifiedItems(for games: [PortedGame]) -> [UnifiedLibraryItem] {
         let query = librarySearchText.trimmingCharacters(in: .whitespacesAndNewlines)
         var combined: [UnifiedLibraryItem] = []
+        var seenKeys = Set<String>()
 
-        switch activeLibraryTab {
-        case .switch1And2:
-            let tabGames = games.filter { $0.platform == .macApp || $0.platform == .nonSwitch }
-            let filteredGames = query.isEmpty ? tabGames : tabGames.filter {
-                $0.name.localizedCaseInsensitiveContains(query) ||
-                ($0.titleId?.localizedCaseInsensitiveContains(query) == true)
-            }
-            combined = filteredGames.map { UnifiedLibraryItem.ported($0) }
-
-        case .iosAndIpados:
-            let tabGames = games.filter { $0.platform == .ios }
-            let filteredGames = query.isEmpty ? tabGames : tabGames.filter {
-                $0.name.localizedCaseInsensitiveContains(query) ||
-                ($0.titleId?.localizedCaseInsensitiveContains(query) == true)
-            }
-            combined = filteredGames.map { UnifiedLibraryItem.ported($0) }
-
-        case .nonPorted:
-            let filteredUnported: [SelectableGame]
-            if query.isEmpty {
-                filteredUnported = unportedGames
-            } else {
-                filteredUnported = unportedGames.filter {
-                    $0.name.localizedCaseInsensitiveContains(query) ||
-                    ($0.titleId?.localizedCaseInsensitiveContains(query) == true)
-                }
-            }
-            combined = filteredUnported.map { UnifiedLibraryItem.unported($0) }
+        // 1. Process ported games (prefer local macApp/nonSwitch first so primary launch button is Play)
+        let sortedPorted = games.sorted { (a, b) -> Bool in
+            if a.isPlayableLocally && !b.isPlayableLocally { return true }
+            if !a.isPlayableLocally && b.isPlayableLocally { return false }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
 
+        for game in sortedPorted {
+            let key = deduplicationKey(for: game)
+            if !key.isEmpty {
+                if seenKeys.contains(key) { continue }
+                seenKeys.insert(key)
+            }
+            combined.append(.ported(game))
+        }
+
+        // 2. Process unported games (ROMs) - exclude games that are already ported
+        for unported in unportedGames {
+            let key = deduplicationKey(for: unported)
+            if !key.isEmpty {
+                if seenKeys.contains(key) { continue }
+                seenKeys.insert(key)
+            }
+            combined.append(.unported(unported))
+        }
+
+        // 3. Search filter
+        if !query.isEmpty {
+            combined = combined.filter { item in
+                switch item {
+                case .ported(let g):
+                    return g.name.localizedCaseInsensitiveContains(query) ||
+                           (g.titleId?.localizedCaseInsensitiveContains(query) == true)
+                case .unported(let u):
+                    return u.name.localizedCaseInsensitiveContains(query) ||
+                           (u.titleId?.localizedCaseInsensitiveContains(query) == true)
+                }
+            }
+        }
+
+        // 4. Sort
         switch activeSortOption {
         case .name:
             combined.sort { a, b in
@@ -357,6 +418,7 @@ extension AppViewModel {
         case .lastPlayed:
             combined = LibraryOrder.applyUnified(to: combined)
         }
+
         return combined
     }
 }

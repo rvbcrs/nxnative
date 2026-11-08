@@ -5,7 +5,6 @@ public struct LogsView: View {
     @ObservedObject public var viewModel: AppViewModel
     @Environment(\.nxLiquidGlass) private var glassEnv
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var searchText: String = ""
     @State private var autoScroll: Bool = true
     
     public init(viewModel: AppViewModel) {
@@ -13,10 +12,7 @@ public struct LogsView: View {
     }
     
     private var filteredLogs: [LogEntry] {
-        if searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-            return viewModel.logs
-        }
-        return viewModel.logs.filter { $0.message.localizedCaseInsensitiveContains(searchText) }
+        viewModel.logs
     }
     
     private var useFloatingGlass: Bool {
@@ -88,15 +84,6 @@ public struct LogsView: View {
     private var logsToolbar: some View {
         NXGlassContainer(spacing: 10) {
             HStack(spacing: 12) {
-                NXLiquidGlassSearchField(
-                    viewModel.tr("logs.filter"),
-                    text: $searchText
-                )
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .frame(maxWidth: 260)
-                .nxGlassCard(cornerRadius: 16, isNested: true)
-                
                 Spacer()
                 
                 Toggle(viewModel.tr("logs.auto_scroll"), isOn: $autoScroll)

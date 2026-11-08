@@ -10,31 +10,22 @@ public struct LibraryFilterSortBarView: View {
     
     public var body: some View {
         HStack(spacing: 12) {
-            // Left: 3 Dedicated Liquid Glass Library Tabs
-            NXLiquidSegmentedPicker(
-                selection: Binding(
-                    get: { viewModel.activeLibraryTab },
-                    set: { newTab in
-                        viewModel.activeLibraryTab = newTab
-                    }
-                ),
-                options: [
-                    NXSegmentOption(
-                        id: .switch1And2,
-                        title: viewModel.tr("library.tab_switch1_and_2"),
-                        icon: "gamecontroller.fill"
-                    ),
-                    NXSegmentOption(
-                        id: .iosAndIpados,
-                        title: viewModel.tr("library.tab_ios_and_ipados"),
-                        icon: "iphone.gen3"
-                    ),
-                    NXSegmentOption(
-                        id: .nonPorted,
-                        title: viewModel.tr("library.tab_non_ported"),
-                        icon: "shippingbox.fill"
-                    )
-                ]
+            // Left: Unified Games Count Badge
+            let totalGames = viewModel.unifiedItems(for: viewModel.libraryGames).count
+            HStack(spacing: 6) {
+                Image(systemName: "gamecontroller.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(NXTheme.primary)
+                Text("\(totalGames) \(totalGames == 1 ? viewModel.tr("common.game") : viewModel.tr("common.games"))")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundColor(NXTheme.textPrimary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .nxGlassBar(
+                in: Capsule(),
+                fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.70),
+                fallbackStroke: NXTheme.borderSubtle
             )
             .fixedSize()
             

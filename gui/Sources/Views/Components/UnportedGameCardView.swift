@@ -8,6 +8,7 @@ public struct UnportedGameCardView: View {
     public let baseSize: CGFloat
     public let onSelect: () -> Void
     @ObservedObject private var coverService = GameCoverService.shared
+    @ObservedObject private var deviceService = DeviceDeploymentService.shared
     
     public init(
         game: SelectableGame,
@@ -23,12 +24,23 @@ public struct UnportedGameCardView: View {
         self.onSelect = onSelect
     }
     
+    private var isBeingDeployed: Bool {
+        if deviceService.activeDeployment.isRunning, let dGame = deviceService.currentDeployingGame {
+            return viewModel.deduplicationKey(for: dGame) == viewModel.deduplicationKey(for: game)
+        }
+        return false
+    }
+
     private var isBeingPorted: Bool {
-        viewModel.isBuilding && (viewModel.buildingGameId == game.id || viewModel.selectedGame?.id == game.id)
+        let isBuildActive = viewModel.isBuilding && (viewModel.buildingGameId == game.id || viewModel.selectedGame?.id == game.id || (viewModel.selectedGame != nil && viewModel.deduplicationKey(for: viewModel.selectedGame!) == viewModel.deduplicationKey(for: game)))
+        return isBuildActive || isBeingDeployed
     }
     
     private var progress: Double {
-        max(0.0, min(1.0, viewModel.progressFraction))
+        if isBeingDeployed {
+            return max(0.0, min(1.0, deviceService.activeDeployment.progressFraction))
+        }
+        return max(0.0, min(1.0, viewModel.progressFraction))
     }
     
     private var coverImage: NSImage? {
@@ -36,6 +48,9 @@ public struct UnportedGameCardView: View {
     }
     
     private var stageText: String {
+        if isBeingDeployed {
+            return deviceService.activeDeployment.phase.rawValue
+        }
         let current = max(1, viewModel.stageIndex + 1)
         let total = viewModel.totalStages > 0 ? viewModel.totalStages : 10
         return String(format: "Stage %02d/%02d", current, total)
@@ -69,6 +84,7 @@ public struct UnportedGameCardView: View {
             }
         }
         .frame(width: baseSize, height: baseSize)
+        .opacity(isBeingPorted ? 1.0 : (isFocused ? 0.85 : 0.50))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(
@@ -114,9 +130,9 @@ public struct UnportedGameCardView: View {
     private var cardVisualStack: some View {
         if isBeingPorted {
             ZStack {
-                // Base at 60% opacity
+                // Base at 50% opacity
                 singleTileArt
-                    .opacity(0.60)
+                    .opacity(0.50)
                 
                 // Rising 100% solid opacity layer from bottom to top
                 singleTileArt
@@ -130,9 +146,9 @@ public struct UnportedGameCardView: View {
                     )
             }
         } else {
-            // Idle unported state: steady 60% opacity
+            // Idle unported state: steady 50% opacity
             singleTileArt
-                .opacity(0.60)
+                .opacity(0.50)
         }
     }
     

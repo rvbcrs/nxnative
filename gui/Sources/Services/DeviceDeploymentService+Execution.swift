@@ -145,6 +145,7 @@ extension DeviceDeploymentService {
         } else if let appURL = self.currentDeployingAppURL ?? Optional(targetAppURL) {
             IosDeploymentTracker.shared.recordDeployment(forGameUrl: appURL, deviceName: device.name, deviceId: device.id)
         }
+        self.currentDeployingGame = nil
 
         let cb = completionCallback
         completionCallback = nil

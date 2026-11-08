@@ -13,7 +13,19 @@ extension AppViewModel {
                     gameForSettingsSheet = g
                 }
             case 1:
-                gameForSettingsSheet = g
+                if g.isPlayableLocally {
+                    if let ios = iosPort(for: g) {
+                        gameForSettingsSheet = ios
+                    } else {
+                        openPortModal(for: g, targetPlatform: .ios)
+                    }
+                } else {
+                    if let mac = macPort(for: g) {
+                        launchGame(mac)
+                    } else {
+                        openPortModal(for: g, targetPlatform: .macApp)
+                    }
+                }
             case 2:
                 gameForSettingsSheet = g
             case 3:

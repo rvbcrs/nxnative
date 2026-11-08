@@ -132,53 +132,26 @@ extension AppViewModel {
                 selectUnifiedItem(at: clamped, items: unified, playSound: false)
             }
         } else {
-            switch activeLibraryTab {
-            case .switch1And2:
-                if activeLibraryShelf != .mac && activeLibraryShelf != .switch2 && activeLibraryShelf != .nonSwitch {
-                    activeLibraryShelf = switch1LibraryGames.isEmpty && !switch2LibraryGames.isEmpty ? .switch2 : .mac
+            let isCurrentShelfEmpty: Bool = {
+                switch activeLibraryShelf {
+                case .mac: return switch1LibraryGames.isEmpty
+                case .switch2: return switch2LibraryGames.isEmpty
+                case .ios: return iosLibraryGames.isEmpty
+                case .nonSwitch: return nonSwitchLibraryGames.isEmpty
+                case .unportedSwitch: return unportedGames.isEmpty
                 }
-            case .iosAndIpados:
-                activeLibraryShelf = .ios
-            case .nonPorted:
-                activeLibraryShelf = .unportedSwitch
-            }
-
-            switch activeGroupFilter {
-            case .mac:
-                activeLibraryShelf = .mac
-            case .switch2:
-                activeLibraryShelf = .switch2
-            case .ios:
-                activeLibraryShelf = .ios
-            case .nonSwitch:
-                activeLibraryShelf = .nonSwitch
-            case .switchFiles:
-                activeLibraryShelf = .unportedSwitch
-            case .categories, .all:
-                let isCurrentShelfEmpty: Bool = {
-                    switch activeLibraryShelf {
-                    case .mac: return switch1LibraryGames.isEmpty
-                    case .switch2: return switch2LibraryGames.isEmpty
-                    case .ios: return iosLibraryGames.isEmpty
-                    case .nonSwitch: return nonSwitchLibraryGames.isEmpty
-                    case .unportedSwitch: return unportedGames.isEmpty
-                    }
-                }()
-                if isCurrentShelfEmpty {
-                    switch activeLibraryTab {
-                    case .switch1And2:
-                        if !switch1LibraryGames.isEmpty {
-                            activeLibraryShelf = .mac
-                        } else if !switch2LibraryGames.isEmpty {
-                            activeLibraryShelf = .switch2
-                        } else if !nonSwitchLibraryGames.isEmpty {
-                            activeLibraryShelf = .nonSwitch
-                        }
-                    case .iosAndIpados:
-                        activeLibraryShelf = .ios
-                    case .nonPorted:
-                        activeLibraryShelf = .unportedSwitch
-                    }
+            }()
+            if isCurrentShelfEmpty {
+                if !switch1LibraryGames.isEmpty {
+                    activeLibraryShelf = .mac
+                } else if !switch2LibraryGames.isEmpty {
+                    activeLibraryShelf = .switch2
+                } else if !nonSwitchLibraryGames.isEmpty {
+                    activeLibraryShelf = .nonSwitch
+                } else if !iosLibraryGames.isEmpty {
+                    activeLibraryShelf = .ios
+                } else if !unportedGames.isEmpty {
+                    activeLibraryShelf = .unportedSwitch
                 }
             }
 

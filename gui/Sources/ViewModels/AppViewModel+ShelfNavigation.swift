@@ -98,34 +98,53 @@ extension AppViewModel {
 
         let s1 = switch1LibraryGames
         let s2 = switch2LibraryGames
+        let nons = nonSwitchLibraryGames
+        let ioses = iosLibraryGames
 
-        switch activeLibraryTab {
-        case .switch1And2:
-            switch activeLibraryShelf {
-            case .nonSwitch:
-                if !s2.isEmpty {
-                    activeLibraryShelf = .switch2
-                    focusedSwitch2Index = min(focusedNonSwitchIndex, s2.count - 1)
-                } else if !s1.isEmpty {
-                    activeLibraryShelf = .mac
-                    focusedMacIndex = min(focusedNonSwitchIndex, s1.count - 1)
-                }
-                syncFocusedGameIndex()
-                SoundEffectService.shared.play(.focus)
-            case .switch2:
-                guard !s1.isEmpty else { return }
+        switch activeLibraryShelf {
+        case .unportedSwitch:
+            if !ioses.isEmpty {
+                activeLibraryShelf = .ios
+                focusedIosIndex = min(focusedUnportedGameIndex, ioses.count - 1)
+            } else if !nons.isEmpty {
+                activeLibraryShelf = .nonSwitch
+                focusedNonSwitchIndex = min(focusedUnportedGameIndex, nons.count - 1)
+            } else if !s2.isEmpty {
+                activeLibraryShelf = .switch2
+                focusedSwitch2Index = min(focusedUnportedGameIndex, s2.count - 1)
+            } else if !s1.isEmpty {
+                activeLibraryShelf = .mac
+                focusedMacIndex = min(focusedUnportedGameIndex, s1.count - 1)
+            }
+        case .ios:
+            if !nons.isEmpty {
+                activeLibraryShelf = .nonSwitch
+                focusedNonSwitchIndex = min(focusedIosIndex, nons.count - 1)
+            } else if !s2.isEmpty {
+                activeLibraryShelf = .switch2
+                focusedSwitch2Index = min(focusedIosIndex, s2.count - 1)
+            } else if !s1.isEmpty {
+                activeLibraryShelf = .mac
+                focusedMacIndex = min(focusedIosIndex, s1.count - 1)
+            }
+        case .nonSwitch:
+            if !s2.isEmpty {
+                activeLibraryShelf = .switch2
+                focusedSwitch2Index = min(focusedNonSwitchIndex, s2.count - 1)
+            } else if !s1.isEmpty {
+                activeLibraryShelf = .mac
+                focusedMacIndex = min(focusedNonSwitchIndex, s1.count - 1)
+            }
+        case .switch2:
+            if !s1.isEmpty {
                 activeLibraryShelf = .mac
                 focusedMacIndex = min(focusedSwitch2Index, s1.count - 1)
-                syncFocusedGameIndex()
-                SoundEffectService.shared.play(.focus)
-            default:
-                break
             }
-            return
-
-        case .iosAndIpados, .nonPorted:
-            return
+        case .mac:
+            break
         }
+        syncFocusedGameIndex()
+        SoundEffectService.shared.play(.focus)
     }
 
     public func handleLibraryNavigateDown() {
@@ -143,35 +162,52 @@ extension AppViewModel {
 
         let s2 = switch2LibraryGames
         let nons = nonSwitchLibraryGames
+        let ioses = iosLibraryGames
+        let unporteds = unportedGames
 
-        switch activeLibraryTab {
-        case .switch1And2:
-            switch activeLibraryShelf {
-            case .mac:
-                if !s2.isEmpty {
-                    activeLibraryShelf = .switch2
-                    focusedSwitch2Index = min(focusedMacIndex, s2.count - 1)
-                    syncFocusedGameIndex()
-                    SoundEffectService.shared.play(.focus)
-                } else if !nons.isEmpty {
-                    activeLibraryShelf = .nonSwitch
-                    focusedNonSwitchIndex = min(focusedMacIndex, nons.count - 1)
-                    syncFocusedGameIndex()
-                    SoundEffectService.shared.play(.focus)
-                }
-            case .switch2:
-                if !nons.isEmpty {
-                    activeLibraryShelf = .nonSwitch
-                    focusedNonSwitchIndex = min(focusedSwitch2Index, nons.count - 1)
-                    syncFocusedGameIndex()
-                    SoundEffectService.shared.play(.focus)
-                }
-            case .nonSwitch, .ios, .unportedSwitch:
-                break
+        switch activeLibraryShelf {
+        case .mac:
+            if !s2.isEmpty {
+                activeLibraryShelf = .switch2
+                focusedSwitch2Index = min(focusedMacIndex, s2.count - 1)
+            } else if !nons.isEmpty {
+                activeLibraryShelf = .nonSwitch
+                focusedNonSwitchIndex = min(focusedMacIndex, nons.count - 1)
+            } else if !ioses.isEmpty {
+                activeLibraryShelf = .ios
+                focusedIosIndex = min(focusedMacIndex, ioses.count - 1)
+            } else if !unporteds.isEmpty {
+                activeLibraryShelf = .unportedSwitch
+                focusedUnportedGameIndex = min(focusedMacIndex, unporteds.count - 1)
             }
-
-        case .iosAndIpados, .nonPorted:
+        case .switch2:
+            if !nons.isEmpty {
+                activeLibraryShelf = .nonSwitch
+                focusedNonSwitchIndex = min(focusedSwitch2Index, nons.count - 1)
+            } else if !ioses.isEmpty {
+                activeLibraryShelf = .ios
+                focusedIosIndex = min(focusedSwitch2Index, ioses.count - 1)
+            } else if !unporteds.isEmpty {
+                activeLibraryShelf = .unportedSwitch
+                focusedUnportedGameIndex = min(focusedSwitch2Index, unporteds.count - 1)
+            }
+        case .nonSwitch:
+            if !ioses.isEmpty {
+                activeLibraryShelf = .ios
+                focusedIosIndex = min(focusedNonSwitchIndex, ioses.count - 1)
+            } else if !unporteds.isEmpty {
+                activeLibraryShelf = .unportedSwitch
+                focusedUnportedGameIndex = min(focusedNonSwitchIndex, unporteds.count - 1)
+            }
+        case .ios:
+            if !unporteds.isEmpty {
+                activeLibraryShelf = .unportedSwitch
+                focusedUnportedGameIndex = min(focusedIosIndex, unporteds.count - 1)
+            }
+        case .unportedSwitch:
             break
         }
+        syncFocusedGameIndex()
+        SoundEffectService.shared.play(.focus)
     }
 }

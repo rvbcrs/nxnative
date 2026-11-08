@@ -50,10 +50,35 @@ extension ConsoleHeroView {
             .nxNoFocusRing()
             .nxGlassTransition(.identity)
             
+            // Contextual Action Beside Play: "Port" (to iOS) or "Send to iOS & iPadOS"
+            if let iosPort = viewModel.iosPort(for: g) {
+                let isDeployed = deploymentTracker.isGameDeployed(iosPort)
+                let record = deploymentTracker.deploymentRecord(for: iosPort)
+                let isExpired = record?.isExpired ?? false
+
+                heroSecondaryButton(
+                    icon: isDeployed ? (isExpired ? "exclamationmark.triangle.fill" : "iphone.badge.play") : "arrow.up.forward.app",
+                    title: isDeployed ? (isExpired ? viewModel.tr("console.renew_ios_expired") : viewModel.tr("console.renew_ios")) : viewModel.tr("console.send_ios"),
+                    index: 1
+                ) {
+                    SoundEffectService.shared.play(.click)
+                    viewModel.gameForSettingsSheet = iosPort
+                }
+            } else {
+                heroSecondaryButton(
+                    icon: "iphone.gen3",
+                    title: viewModel.tr("common.port"),
+                    index: 1
+                ) {
+                    SoundEffectService.shared.play(.click)
+                    viewModel.openPortModal(for: g, targetPlatform: .ios)
+                }
+            }
+
             // Options Button (Gamepad Menu Icon, Text Removed)
             heroIconButton(
                 icon: "line.3.horizontal",
-                index: 1,
+                index: 2,
                 helpText: viewModel.tr("console.options")
             ) {
                 SoundEffectService.shared.play(.click)
@@ -121,6 +146,26 @@ extension ConsoleHeroView {
             .nxNoFocusRing()
             .nxGlassTransition(.identity)
 
+            // Contextual Action Beside iOS Button: "Play" (if ported to Mac) or "Port" (to Mac)
+            if let macPort = viewModel.macPort(for: g) {
+                heroSecondaryButton(
+                    icon: "play.fill",
+                    title: viewModel.tr("common.play"),
+                    index: 1
+                ) {
+                    viewModel.launchGame(macPort)
+                }
+            } else {
+                heroSecondaryButton(
+                    icon: "laptopcomputer",
+                    title: viewModel.tr("common.port"),
+                    index: 1
+                ) {
+                    SoundEffectService.shared.play(.click)
+                    viewModel.openPortModal(for: g, targetPlatform: .macApp)
+                }
+            }
+
             // Options Button for iOS (Gamepad Menu Icon, Text Removed)
             heroIconButton(
                 icon: "line.3.horizontal",
@@ -129,16 +174,6 @@ extension ConsoleHeroView {
             ) {
                 SoundEffectService.shared.play(.click)
                 viewModel.gameForSettingsSheet = g
-            }
-
-            // Reveal in Finder Button for iOS
-            heroSecondaryButton(
-                icon: "folder.fill",
-                title: viewModel.tr("console.reveal_ipa"),
-                index: 3
-            ) {
-                SoundEffectService.shared.play(.click)
-                NSWorkspace.shared.activateFileViewerSelecting([g.url])
             }
             
             // Play Time Indicator for iOS ports

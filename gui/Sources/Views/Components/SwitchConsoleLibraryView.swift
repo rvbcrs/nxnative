@@ -59,15 +59,11 @@ public struct SwitchConsoleLibraryView: View {
                     .frame(maxWidth: .infinity, minHeight: heroHeight, maxHeight: heroHeight)
                     .clipped()
 
-                LibraryFilterSortBarView(viewModel: viewModel)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 2)
-                    .padding(.bottom, 4)
-
                 ScrollViewReader { verticalProxy in
                     ScrollView(.vertical, showsIndicators: true) {
                         catalogContent
                             .frame(maxWidth: .infinity, alignment: .topLeading)
+                            .padding(.top, 12)
                             .padding(.bottom, 36)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -124,51 +120,29 @@ public struct SwitchConsoleLibraryView: View {
     @ViewBuilder
     private func heroSection(height: CGFloat) -> some View {
         let (targetGame, targetUnported): (PortedGame?, SelectableGame?) = {
-            if viewModel.activeGroupFilter == .all {
-                let items = viewModel.unifiedItems(for: games)
-                if items.indices.contains(viewModel.focusedUnifiedIndex) {
-                    switch items[viewModel.focusedUnifiedIndex] {
-                    case .ported(let g):
-                        return (g, nil)
-                    case .unported(let u):
-                        return (nil, u)
-                    }
-                } else if let first = items.first {
-                    switch first {
-                    case .ported(let g):
-                        return (g, nil)
-                    case .unported(let u):
-                        return (nil, u)
-                    }
-                }
-                return (nil, nil)
-            }
-
-            switch viewModel.activeLibraryTab {
-            case .switch1And2:
-                if let selected = viewModel.currentFocusedGame, switch1And2Games.contains(where: { $0.id == selected.id }) {
-                    return (selected, nil)
-                }
-                if let fallbackGame = switch1And2Games.first {
-                    return (fallbackGame, nil)
-                }
-                return (nil, nil)
-
-            case .iosAndIpados:
-                if let selected = viewModel.currentFocusedGame, iosGames.contains(where: { $0.id == selected.id }) {
-                    return (selected, nil)
-                }
-                if let fallbackGame = iosGames.first {
-                    return (fallbackGame, nil)
-                }
-                return (nil, nil)
-
-            case .nonPorted:
-                if let u = viewModel.focusedUnportedGame ?? sortedUnportedGames.first {
+            let items = viewModel.unifiedItems(for: games)
+            if items.indices.contains(viewModel.focusedUnifiedIndex) {
+                switch items[viewModel.focusedUnifiedIndex] {
+                case .ported(let g):
+                    return (g, nil)
+                case .unported(let u):
                     return (nil, u)
                 }
-                return (nil, nil)
+            } else if let first = items.first {
+                switch first {
+                case .ported(let g):
+                    return (g, nil)
+                case .unported(let u):
+                    return (nil, u)
+                }
             }
+            if let g = viewModel.currentFocusedGame {
+                return (g, nil)
+            }
+            if let u = viewModel.focusedUnportedGame ?? sortedUnportedGames.first {
+                return (nil, u)
+            }
+            return (nil, nil)
         }()
 
         ConsoleHeroView(
@@ -187,121 +161,86 @@ public struct SwitchConsoleLibraryView: View {
             if viewModel.activeGroupFilter == .all {
                 let gridItems = viewModel.unifiedItems(for: games)
                 if gridItems.isEmpty {
-                    switch viewModel.activeLibraryTab {
-                    case .switch1And2:
-                        emptyTabStateView(
-                            icon: "gamecontroller.fill",
-                            title: viewModel.tr("library.empty_switch1_and_2"),
-                            buttonTitle: viewModel.tr("library.go_to_roms"),
-                            action: { viewModel.activeLibraryTab = .nonPorted }
-                        )
-                    case .iosAndIpados:
-                        emptyTabStateView(
-                            icon: "iphone.gen3",
-                            title: viewModel.tr("library.empty_ios"),
-                            buttonTitle: viewModel.tr("library.go_to_roms"),
-                            action: { viewModel.activeLibraryTab = .nonPorted }
-                        )
-                    case .nonPorted:
-                        emptyTabStateView(
-                            icon: "shippingbox.fill",
-                            title: viewModel.tr("library.empty_non_ported"),
-                            buttonTitle: viewModel.tr("library.manage_folders"),
-                            action: { viewModel.selectedTab = 4 }
-                        )
-                    }
+                    emptyTabStateView(
+                        icon: "shippingbox.fill",
+                        title: viewModel.tr("library.empty_non_ported"),
+                        buttonTitle: viewModel.tr("library.manage_folders"),
+                        action: { viewModel.selectedTab = 4 }
+                    )
                 } else {
                     UnifiedConsoleGridView(viewModel: viewModel, games: games)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         .id("unified_grid")
                 }
             } else {
-                switch viewModel.activeLibraryTab {
-                case .switch1And2:
-                    if macGames.isEmpty && switch2Games.isEmpty && nonSwitchGames.isEmpty {
-                        emptyTabStateView(
-                            icon: "gamecontroller.fill",
-                            title: viewModel.tr("library.empty_switch1_and_2"),
-                            buttonTitle: viewModel.tr("library.go_to_roms"),
-                            action: { viewModel.activeLibraryTab = .nonPorted }
-                        )
-                    } else {
-                        VStack(alignment: .leading, spacing: 18) {
-                            if !macGames.isEmpty {
-                                PortedCategoryShelfView(
-                                    viewModel: viewModel,
-                                    title: viewModel.tr("shelf.switch1_title"),
-                                    icon: "laptopcomputer",
-                                    shelf: .mac,
-                                    categoryColor: NXTheme.primary,
-                                    items: macGames,
-                                    hoveredTargetGamePath: $hoveredTargetGamePath
-                                )
-                                .id("shelf_mac")
-                            }
-
-                            if !switch2Games.isEmpty {
-                                PortedCategoryShelfView(
-                                    viewModel: viewModel,
-                                    title: viewModel.tr("shelf.switch2_title"),
-                                    icon: "sparkles.tv.fill",
-                                    shelf: .switch2,
-                                    categoryColor: Color(red: 0.95, green: 0.48, blue: 0.16),
-                                    items: switch2Games,
-                                    hoveredTargetGamePath: $hoveredTargetGamePath
-                                )
-                                .id("shelf_switch2")
-                            }
-
-                            if !nonSwitchGames.isEmpty {
-                                PortedCategoryShelfView(
-                                    viewModel: viewModel,
-                                    title: viewModel.tr("shelf.non_switch_title"),
-                                    icon: "gamecontroller.fill",
-                                    shelf: .nonSwitch,
-                                    categoryColor: Color(red: 0.20, green: 0.82, blue: 0.60),
-                                    items: nonSwitchGames,
-                                    hoveredTargetGamePath: $hoveredTargetGamePath
-                                )
-                                .id("shelf_non_switch")
-                            }
+                let hasAny = !macGames.isEmpty || !switch2Games.isEmpty || !nonSwitchGames.isEmpty || !iosGames.isEmpty || !sortedUnportedGames.isEmpty
+                if !hasAny {
+                    emptyTabStateView(
+                        icon: "shippingbox.fill",
+                        title: viewModel.tr("library.empty_non_ported"),
+                        buttonTitle: viewModel.tr("library.manage_folders"),
+                        action: { viewModel.selectedTab = 4 }
+                    )
+                } else {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if !macGames.isEmpty {
+                            PortedCategoryShelfView(
+                                viewModel: viewModel,
+                                title: viewModel.tr("shelf.switch1_title"),
+                                icon: "laptopcomputer",
+                                shelf: .mac,
+                                categoryColor: NXTheme.primary,
+                                items: macGames,
+                                hoveredTargetGamePath: $hoveredTargetGamePath
+                            )
+                            .id("shelf_mac")
                         }
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                    }
 
-                case .iosAndIpados:
-                    if iosGames.isEmpty {
-                        emptyTabStateView(
-                            icon: "iphone.gen3",
-                            title: viewModel.tr("library.empty_ios"),
-                            buttonTitle: viewModel.tr("library.go_to_roms"),
-                            action: { viewModel.activeLibraryTab = .nonPorted }
-                        )
-                    } else {
-                        PortedCategoryShelfView(
-                            viewModel: viewModel,
-                            title: viewModel.tr("shelf.ios_title"),
-                            icon: "iphone.gen3",
-                            shelf: .ios,
-                            categoryColor: NXTheme.secondary,
-                            items: iosGames,
-                            hoveredTargetGamePath: $hoveredTargetGamePath
-                        )
-                        .id("shelf_ios")
-                    }
+                        if !switch2Games.isEmpty {
+                            PortedCategoryShelfView(
+                                viewModel: viewModel,
+                                title: viewModel.tr("shelf.switch2_title"),
+                                icon: "sparkles.tv.fill",
+                                shelf: .switch2,
+                                categoryColor: Color(red: 0.95, green: 0.48, blue: 0.16),
+                                items: switch2Games,
+                                hoveredTargetGamePath: $hoveredTargetGamePath
+                            )
+                            .id("shelf_switch2")
+                        }
 
-                case .nonPorted:
-                    if sortedUnportedGames.isEmpty {
-                        emptyTabStateView(
-                            icon: "shippingbox.fill",
-                            title: viewModel.tr("library.empty_non_ported"),
-                            buttonTitle: viewModel.tr("library.manage_folders"),
-                            action: { viewModel.selectedTab = 4 }
-                        )
-                    } else {
-                        unportedShelf
-                            .id("shelf_unported")
+                        if !nonSwitchGames.isEmpty {
+                            PortedCategoryShelfView(
+                                viewModel: viewModel,
+                                title: viewModel.tr("shelf.non_switch_title"),
+                                icon: "gamecontroller.fill",
+                                shelf: .nonSwitch,
+                                categoryColor: Color(red: 0.20, green: 0.82, blue: 0.60),
+                                items: nonSwitchGames,
+                                hoveredTargetGamePath: $hoveredTargetGamePath
+                            )
+                            .id("shelf_non_switch")
+                        }
+
+                        if !iosGames.isEmpty {
+                            PortedCategoryShelfView(
+                                viewModel: viewModel,
+                                title: viewModel.tr("shelf.ios_title"),
+                                icon: "iphone.gen3",
+                                shelf: .ios,
+                                categoryColor: NXTheme.secondary,
+                                items: iosGames,
+                                hoveredTargetGamePath: $hoveredTargetGamePath
+                            )
+                            .id("shelf_ios")
+                        }
+
+                        if !sortedUnportedGames.isEmpty {
+                            unportedShelf
+                                .id("shelf_unported")
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             }
         }

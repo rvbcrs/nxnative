@@ -54,15 +54,24 @@ public struct MainView: View {
                         atmosphericGlows(in: currentSize)
 
                         VStack(spacing: 0) {
-                            ZStack(alignment: .top) {
-                                selectedTabContent(containerHeight: max(560, currentSize.height - 48))
-                                    .padding(.top, viewModel.selectedTab == 0 ? 0 : 58)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .clipped()
+                            HStack(spacing: 0) {
+                                leftNavigationRail
+                                    .padding(.leading, 14)
+                                    .padding(.trailing, 10)
+                                    .padding(.top, 14)
+                                    .zIndex(20)
 
-                                navigationHeader
-                                    .frame(maxWidth: .infinity)
-                                    .zIndex(10)
+                                ZStack(alignment: .topLeading) {
+                                    selectedTabContent(containerHeight: max(560, currentSize.height - 48))
+                                        .padding(.top, viewModel.selectedTab == 0 ? 0 : 54)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        .clipped()
+
+                                    navigationHeader
+                                        .frame(maxWidth: .infinity)
+                                        .zIndex(10)
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
 

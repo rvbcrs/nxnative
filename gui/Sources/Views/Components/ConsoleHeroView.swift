@@ -91,6 +91,48 @@ public struct ConsoleHeroView: View {
             )
             .allowsHitTesting(false)
 
+            // MARK: - Top Right Hero Search Bar & Status
+            VStack {
+                HStack(spacing: 8) {
+                    Spacer()
+                    if viewModel.isBuilding {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text(viewModel.tr("status.building"))
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .nxGlassBar(
+                            in: Capsule(),
+                            tint: NXTheme.primary.opacity(0.50),
+                            fallbackFill: NXTheme.primary.opacity(0.35),
+                            fallbackStroke: NXTheme.secondary.opacity(0.6)
+                        )
+                        .nxGlassTransition(.materialize)
+                    }
+
+                    NXLiquidGlassSearchField(
+                        viewModel.tr("library.search_placeholder"),
+                        text: $viewModel.librarySearchText
+                    )
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .frame(maxWidth: 220)
+                    .nxGlassBar(
+                        in: Capsule(),
+                        fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.85),
+                        fallbackStroke: NXTheme.borderSubtle
+                    )
+                }
+                .padding(.horizontal, 34)
+                .padding(.top, 10)
+                Spacer()
+            }
+            .zIndex(15)
+
             // MARK: - Game Metadata & Liquid Glass Console Action Buttons
             VStack(alignment: .leading, spacing: 8) {
                 Text(game?.name ?? unportedGame?.name ?? "")

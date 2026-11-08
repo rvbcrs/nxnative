@@ -98,10 +98,10 @@ public final class DeviceDeploymentService: ObservableObject {
     @Published public var isDetecting: Bool = false
     @Published public var deploymentStatus: String? = nil
     @Published public var activeDeployment: DeploymentProgressInfo = DeploymentProgressInfo()
+    @Published public var currentDeployingGame: PortedGame? = nil
 
     internal var currentRunningProcess: Process? = nil
     internal var currentDeployingAppURL: URL? = nil
-    internal var currentDeployingGame: PortedGame? = nil
     internal var completionCallback: ((Bool, String) -> Void)? = nil
     internal var elapsedTimer: Timer? = nil
 
@@ -154,6 +154,7 @@ public final class DeviceDeploymentService: ObservableObject {
         stopElapsedTimer()
         currentRunningProcess?.terminate()
         currentRunningProcess = nil
+        currentDeployingGame = nil
 
         activeDeployment.isRunning = false
         activeDeployment.phase = .cancelled

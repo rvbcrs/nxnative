@@ -5,23 +5,20 @@ extension MainView {
     internal var navigationHeader: some View {
         NXGlassContainer(spacing: 14) {
             HStack(spacing: 12) {
-                // Left Island: Brand Logo & Update Pill
+                // Left: Brand Logo & Title (without pill background)
                 brandIsland
                 
                 Spacer(minLength: 8)
                 
-                // Center Island: 7 Morphing Liquid Glass Navigation Tabs
-                navigationTabsIsland
-                
-                Spacer(minLength: 8)
-                
-                // Right Island: Build & Readiness Status Indicator
-                statusIsland
+                // Right: Build & Readiness Status Indicator (on non-hero tabs)
+                if viewModel.selectedTab != 0 {
+                    statusIsland
+                }
             }
-            .padding(.horizontal, useFloatingGlassBars ? 14 : 18)
-            .padding(.vertical, useFloatingGlassBars ? 8 : 10)
+            .padding(.horizontal, 34)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            .frame(minHeight: 54)
+            .frame(minHeight: 48)
             .background(
                 Group {
                     if viewModel.selectedTab == 0 {
@@ -97,15 +94,14 @@ extension MainView {
                 }
             }
         }
-        .padding(.leading, useFloatingGlassBars ? 4 : 0)
-        .padding(.trailing, useFloatingGlassBars ? 12 : 0)
-        .padding(.vertical, useFloatingGlassBars ? 3 : 0)
-        .modifier(BrandIslandCapsuleModifier(isEnabled: useFloatingGlassBars))
+        .padding(.leading, 0)
+        .padding(.trailing, 8)
+        .padding(.vertical, 3)
     }
     
-    private var navigationTabsIsland: some View {
+    internal var leftNavigationRail: some View {
         NXGlassContainer(spacing: 6) {
-            HStack(spacing: isCompactNav ? 3 : 4) {
+            VStack(spacing: 6) {
                 ForEach(tabs, id: \.tag) { item in
                     let isSelected = viewModel.selectedTab == item.tag
                     Button(action: {
@@ -114,20 +110,13 @@ extension MainView {
                         SoundEffectService.shared.play(.tabSwitch)
                         viewModel.selectedTab = item.tag
                     }) {
-                        HStack(spacing: 6) {
+                        ZStack {
                             Image(systemName: item.icon)
-                                .font(.system(size: isCompactNav ? 13 : 12, weight: isSelected ? .bold : .semibold))
-                            
-                            if !isCompactNav {
-                                Text(item.title)
-                                    .font(.system(size: 12, weight: isSelected ? .bold : .semibold, design: .rounded))
-                                    .lineLimit(1)
-                            }
+                                .font(.system(size: 15, weight: isSelected ? .bold : .semibold))
+                                .foregroundColor(isSelected ? .white : .white.opacity(0.78))
+                                .frame(width: 38, height: 38)
                         }
-                        .foregroundColor(isSelected ? .white : .white.opacity(0.86))
-                        .padding(.horizontal, isCompactNav ? 10 : 12)
-                        .padding(.vertical, 6.5)
-                        .contentShape(Capsule())
+                        .contentShape(Circle())
                     }
                     .buttonStyle(NXPressableButtonStyle())
                     .disabled(viewModel.isAnyModalPresented)
@@ -138,7 +127,7 @@ extension MainView {
             }
             .background {
                 NXLiquidSlidingPill(
-                    in: Capsule(),
+                    in: Circle(),
                     tint: NXTheme.primary.opacity(viewModel.liquidGlassEnvironment.mix(frosted: 0.86, liquid: 0.72))
                 )
                 .matchedGeometryEffect(
