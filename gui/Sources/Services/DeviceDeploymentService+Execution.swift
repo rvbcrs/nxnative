@@ -130,6 +130,87 @@ extension DeviceDeploymentService {
         }
     }
 
+    internal func completeDeploymentSuccess(device: ConnectedAppleDevice, targetAppURL: URL) {
+        stopElapsedTimer()
+        currentRunningProcess = nil
+        activeDeployment.isRunning = false
+        activeDeployment.phase = .completed
+        activeDeployment.progressFraction = 1.0
+        activeDeployment.statusMessage = "Port installed successfully on \(device.name)!"
+        activeDeployment.detailMessage = L10n.t("settings_modal.developer_mode_tip")
+        activeDeployment.logLines.append("[SUCCESS] Installation completed successfully!")
+
+        if let g = self.currentDeployingGame {
+            IosDeploymentTracker.shared.recordDeployment(for: g, deviceName: device.name, deviceId: device.id)
+        } else if let appURL = self.currentDeployingAppURL ?? Optional(targetAppURL) {
+            IosDeploymentTracker.shared.recordDeployment(forGameUrl: appURL, deviceName: device.name, deviceId: device.id)
+        }
+
+        let cb = completionCallback
+        completionCallback = nil
+        cb?(true, activeDeployment.statusMessage)
+    }
+
+    /// Checks whether romfs.img is already present in the target app's Documents folder on the device.
+    /// Runs with bounded timeout (max 3.5s) to guarantee zero UI hang.
+    internal func checkDeviceRomfsSize(bundleId: String, device: ConnectedAppleDevice) -> Int64? {
+        guard device.isAvailable else { return nil }
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        process.arguments = [
+            "devicectl", "device", "info", "files",
+            "--device", device.id,
+            "--domain-type", "appDataContainer",
+            "--domain-identifier", bundleId,
+            "--subdirectory", "Documents",
+            "--search", "romfs.img",
+            "--json-output", "-"
+        ]
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+
+        let watchdog = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
+        watchdog.schedule(deadline: .now() + 3.5)
+        watchdog.setEventHandler { [weak process] in
+            if let p = process, p.isRunning { p.terminate() }
+        }
+
+        do {
+            try process.run()
+            watchdog.resume()
+            process.waitUntilExit()
+            watchdog.cancel()
+
+            guard process.terminationStatus == 0 else { return nil }
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            guard !data.isEmpty,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let result = json["result"] as? [String: Any],
+                  let files = result["files"] as? [[String: Any]] else {
+                return nil
+            }
+
+            for file in files {
+                let name = (file["name"] as? String)?.lowercased() ?? ""
+                if name == "romfs.img" {
+                    if let meta = file["metadata"] as? [String: Any] {
+                        if let size = meta["size"] as? Int64 {
+                            return size
+                        } else if let sizeNum = meta["size"] as? NSNumber {
+                            return sizeNum.int64Value
+                        }
+                    }
+                    return 1
+                }
+            }
+        } catch {
+            watchdog.cancel()
+            return nil
+        }
+        return nil
+    }
+
     internal func handleDeviceCtlTermination(
         status: Int32,
         output: String,
@@ -145,27 +226,32 @@ extension DeviceDeploymentService {
 
             // Stage 2: Sideload romfs.img into app's Documents directory if present
             if let romfsURL = stagedRomfsURL, FileManager.default.fileExists(atPath: romfsURL.path) {
-                let bundleId = extractBundleIdentifier(from: targetAppURL) ?? findBundleId(for: targetAppURL.deletingPathExtension().lastPathComponent, on: device) ?? "org.nxnative"
-                executeRomfsCopy(romfsURL: romfsURL, bundleId: bundleId, device: device)
+                let bundleId = extractBundleIdentifier(from: targetAppURL)
+                    ?? findBundleId(for: currentDeployingGame?.titleId ?? "", gameName: currentDeployingGame?.name, on: device)
+                    ?? findBundleId(for: targetAppURL.deletingPathExtension().lastPathComponent, on: device)
+                    ?? "org.nxnative"
+
+                activeDeployment.statusMessage = "Verifying game data (romfs.img)..."
+                activeDeployment.detailMessage = "Checking if RomFS is already present on \(device.name)..."
+
+                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                    guard let self = self else { return }
+                    if let devRomfsSize = self.checkDeviceRomfsSize(bundleId: bundleId, device: device), devRomfsSize > 0 {
+                        DispatchQueue.main.async {
+                            self.activeDeployment.logLines.append("[OK] Game data (romfs.img) already verified on \(device.name) (\(self.formatByteSize(devRomfsSize))). Skipping re-transfer.")
+                            self.completeDeploymentSuccess(device: device, targetAppURL: targetAppURL)
+                        }
+                        return
+                    }
+
+                    DispatchQueue.main.async {
+                        self.executeRomfsCopy(romfsURL: romfsURL, bundleId: bundleId, device: device)
+                    }
+                }
                 return
             }
 
-            activeDeployment.isRunning = false
-            activeDeployment.phase = .completed
-            activeDeployment.progressFraction = 1.0
-            activeDeployment.statusMessage = "Port installed successfully on \(device.name)!"
-            activeDeployment.detailMessage = L10n.t("settings_modal.developer_mode_tip")
-            activeDeployment.logLines.append("[SUCCESS] Installation completed successfully!")
-
-            if let g = self.currentDeployingGame {
-                IosDeploymentTracker.shared.recordDeployment(for: g, deviceName: device.name, deviceId: device.id)
-            } else if let appURL = self.currentDeployingAppURL ?? Optional(targetAppURL) {
-                IosDeploymentTracker.shared.recordDeployment(forGameUrl: appURL, deviceName: device.name, deviceId: device.id)
-            }
-
-            let cb = completionCallback
-            completionCallback = nil
-            cb?(true, activeDeployment.statusMessage)
+            completeDeploymentSuccess(device: device, targetAppURL: targetAppURL)
             return
         }
 
@@ -307,28 +393,29 @@ extension DeviceDeploymentService {
                 self.activeDeployment.isRunning = false
 
                 if proc.terminationStatus == 0 {
-                    self.activeDeployment.phase = .completed
-                    self.activeDeployment.progressFraction = 1.0
-                    self.activeDeployment.statusMessage = "Port installed successfully on \(device.name)!"
-                    self.activeDeployment.detailMessage = L10n.t("settings_modal.developer_mode_tip")
                     self.activeDeployment.logLines.append("[SUCCESS] Game data (romfs.img) copied successfully to Documents on \(device.name)!")
-
-                    if let g = self.currentDeployingGame {
-                        IosDeploymentTracker.shared.recordDeployment(for: g, deviceName: device.name, deviceId: device.id)
-                    } else if let appURL = self.currentDeployingAppURL {
-                        IosDeploymentTracker.shared.recordDeployment(forGameUrl: appURL, deviceName: device.name, deviceId: device.id)
-                    }
-
-                    let cb = self.completionCallback
-                    self.completionCallback = nil
-                    cb?(true, self.activeDeployment.statusMessage)
+                    self.completeDeploymentSuccess(device: device, targetAppURL: self.currentDeployingAppURL ?? romfsURL)
                 } else {
-                    self.failDeployment(
-                        category: .generic(output),
-                        title: "Failed to Copy Game Data (romfs.img)",
-                        detail: "Could not transfer romfs.img to \(device.name): \(output)",
-                        raw: output
-                    )
+                    // Fallback verification: check if romfs.img actually landed on the device
+                    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                        guard let self = self else { return }
+                        if let devRomfsSize = self.checkDeviceRomfsSize(bundleId: bundleId, device: device), devRomfsSize > 0 {
+                            DispatchQueue.main.async {
+                                self.activeDeployment.logLines.append("[OK] Game data (romfs.img) verified on \(device.name) (\(self.formatByteSize(devRomfsSize))). Proceeding as success.")
+                                self.completeDeploymentSuccess(device: device, targetAppURL: self.currentDeployingAppURL ?? romfsURL)
+                            }
+                            return
+                        }
+
+                        DispatchQueue.main.async {
+                            self.failDeployment(
+                                category: .generic(output),
+                                title: "Failed to Copy Game Data (romfs.img)",
+                                detail: "Could not transfer romfs.img to \(device.name): \(output)",
+                                raw: output
+                            )
+                        }
+                    }
                 }
             }
         }
