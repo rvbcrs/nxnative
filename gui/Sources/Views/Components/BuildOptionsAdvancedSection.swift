@@ -102,7 +102,7 @@ public struct BuildOptionsAdvancedSection: View {
                                 .foregroundColor(NXTheme.textSecondary)
                             Spacer()
                         }
-                        Slider(
+                        NXLiquidGlassSlider(
                             value: Binding(
                                 get: { viewModel.autoRomfsSplitLimitGB },
                                 set: { val in
@@ -112,9 +112,9 @@ public struct BuildOptionsAdvancedSection: View {
                                 }
                             ),
                             in: 2.0...16.0,
-                            step: 1.0
+                            step: 1.0,
+                            accentColor: NXTheme.primary
                         )
-                        .accentColor(NXTheme.primary)
                     }
                 }
             }

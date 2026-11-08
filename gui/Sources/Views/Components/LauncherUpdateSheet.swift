@@ -342,7 +342,7 @@ public struct LauncherUpdateSheet: View {
                     }) {
                         HStack(spacing: 6) {
                             Image(systemName: viewModel.isBuilding ? "lock.fill" : "arrow.down.circle.fill")
-                            Text(viewModel.isBuilding ? viewModel.tr("build.update_locked_badge") : "Update Now")
+                            Text(viewModel.isBuilding ? viewModel.tr("build.update_locked_badge") : viewModel.tr("update_modal.install_relaunch"))
                         }
                     }
                     .buttonStyle(NXPrimaryButtonStyle())

@@ -6,8 +6,15 @@ public enum BoundedProcess {
     public struct Result {
         public let status: Int32?   // nil => timed out / failed to launch
         public let output: String
+        public let data: Data?
         public var success: Bool { status == 0 }
         public var timedOut: Bool { status == nil }
+
+        public init(status: Int32?, output: String, data: Data? = nil) {
+            self.status = status
+            self.output = output
+            self.data = data
+        }
     }
 
     @discardableResult
@@ -54,8 +61,9 @@ public enum BoundedProcess {
             if process.isRunning { kill(process.processIdentifier, SIGKILL) }
         }
         try? handle.close()
+        let rawData = try? Data(contentsOf: tmp)
         let out = (try? String(contentsOf: tmp, encoding: .utf8)) ?? ""
-        return Result(status: timedOut ? nil : process.terminationStatus, output: out)
+        return Result(status: timedOut ? nil : process.terminationStatus, output: out, data: rawData)
     }
 
     public static func gitPath() -> String {

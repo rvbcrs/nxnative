@@ -178,18 +178,10 @@ public final class ArtworkStore: ObservableObject {
         guard url.pathExtension.lowercased() == "ipa" else { return nil }
         
         // Fast listing of files inside the IPA archive (< 15ms)
-        let listProc = Process()
-        listProc.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        listProc.arguments = ["-Z1", url.path]
-        let listPipe = Pipe()
-        listProc.standardOutput = listPipe
-        listProc.standardError = Pipe()
-        guard (try? listProc.run()) != nil else { return nil }
-        let listData = listPipe.fileHandleForReading.readDataToEndOfFile()
-        listProc.waitUntilExit()
-        guard !listData.isEmpty, let listing = String(data: listData, encoding: .utf8) else { return nil }
+        let listRes = BoundedProcess.run("/usr/bin/unzip", ["-Z1", url.path], timeout: 2.0)
+        guard listRes.success, !listRes.output.isEmpty else { return nil }
         
-        let lines = listing.components(separatedBy: "\n")
+        let lines = listRes.output.components(separatedBy: "\n")
         let candidates = lines.filter { line in
             let l = line.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
             return (l.hasPrefix("payload/") && (l.hasSuffix(".png") || l.hasSuffix(".jpg")) && (l.contains("appicon") || l.contains("icon")))
@@ -210,21 +202,12 @@ public final class ArtworkStore: ObservableObject {
         }
         
         for iconPath in sorted {
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-            proc.arguments = ["-p", url.path, iconPath]
-            let pipe = Pipe()
-            proc.standardOutput = pipe
-            proc.standardError = Pipe()
-            if (try? proc.run()) != nil {
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                proc.waitUntilExit()
-                if !data.isEmpty,
-                   let img = ImageDownsampler.downsample(data: data, maxPixelSize: 1024) ?? NSImage(data: data),
-                   img.isValid {
-                    img.size = NSSize(width: 512, height: 512)
-                    return img
-                }
+            let res = BoundedProcess.run("/usr/bin/unzip", ["-p", url.path, iconPath], timeout: 2.0)
+            if res.success, let data = res.data, !data.isEmpty,
+               let img = ImageDownsampler.downsample(data: data, maxPixelSize: 1024) ?? NSImage(data: data),
+               img.isValid {
+                img.size = NSSize(width: 512, height: 512)
+                return img
             }
         }
         

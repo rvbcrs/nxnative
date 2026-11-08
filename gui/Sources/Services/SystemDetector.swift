@@ -30,51 +30,19 @@ public final class SystemDetector {
     
     /// Queries the Python version and compatibility for a given executable path.
     public static func queryPythonVersion(_ path: String) -> (major: Int, minor: Int, micro: Int, versionStr: String)? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = ["-B", "-c", "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}')"]
-        
-        var env = ProcessInfo.processInfo.environment
-        env["PYTHONDONTWRITEBYTECODE"] = "1"
-        process.environment = env
-        
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-        
-        do {
-            try process.run()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { return nil }
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let str = (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let parts = str.split(separator: ".").compactMap { Int($0) }
-            guard parts.count >= 2 else { return nil }
-            let micro = parts.count > 2 ? parts[2] : 0
-            return (parts[0], parts[1], micro, str)
-        } catch {
-            return nil
-        }
+        let res = BoundedProcess.run(path, ["-B", "-c", "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}')"], extraEnv: ["PYTHONDONTWRITEBYTECODE": "1"], timeout: 3.0)
+        guard res.success else { return nil }
+        let str = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = str.split(separator: ".").compactMap { Int($0) }
+        guard parts.count >= 2 else { return nil }
+        let micro = parts.count > 2 ? parts[2] : 0
+        return (parts[0], parts[1], micro, str)
     }
     
     /// Checks whether the specified Python interpreter has all required modules for building games (lz4, capstone, fontTools, zbic).
     public static func hasRequiredPythonModules(_ pyPath: String) -> Bool {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: pyPath)
-        process.arguments = ["-B", "-c", "import lz4.block, capstone, fontTools, zbic; print('OK')"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        do {
-            try process.run()
-            process.waitUntilExit()
-            if process.terminationStatus == 0 {
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                let output = String(data: data, encoding: .utf8) ?? ""
-                return output.contains("OK")
-            }
-        } catch {}
-        return false
+        let res = BoundedProcess.run(pyPath, ["-B", "-c", "import lz4.block, capstone, fontTools, zbic; print('OK')"], timeout: 3.0)
+        return res.success && res.output.contains("OK")
     }
     
     /// Determines the best available Python interpreter with strict stability prioritization.
@@ -228,37 +196,13 @@ public final class SystemDetector {
     /// Clones the official nxnative_Launcher repository if missing and registers seedds/nxnative as upstream
     public func cloneNxnativeRepository(to destinationURL: URL, completion: @escaping (Bool, String) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let fm = FileManager.default
-            let gitBin = ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"].first(where: { fm.fileExists(atPath: $0) }) ?? "/usr/bin/git"
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: gitBin)
-            process.arguments = ["clone", Self.officialRepoURL, destinationURL.path]
-            
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = pipe
-            
-            do {
-                try process.run()
-                process.waitUntilExit()
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                let output = String(data: data, encoding: .utf8) ?? ""
-                let success = process.terminationStatus == 0
-                if success {
-                    let upProc = Process()
-                    upProc.executableURL = URL(fileURLWithPath: gitBin)
-                    upProc.currentDirectoryURL = destinationURL
-                    upProc.arguments = ["remote", "add", "upstream", Self.upstreamRepoURL]
-                    try? upProc.run()
-                    upProc.waitUntilExit()
-                }
-                DispatchQueue.main.async {
-                    completion(success, output)
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    completion(false, error.localizedDescription)
-                }
+            let gitBin = BoundedProcess.gitPath()
+            let cloneRes = BoundedProcess.run(gitBin, ["clone", Self.officialRepoURL, destinationURL.path], timeout: 120.0)
+            if cloneRes.success {
+                _ = BoundedProcess.run(gitBin, ["remote", "add", "upstream", Self.upstreamRepoURL], cwd: destinationURL.path, timeout: 5.0)
+            }
+            DispatchQueue.main.async {
+                completion(cloneRes.success, cloneRes.output)
             }
         }
     }

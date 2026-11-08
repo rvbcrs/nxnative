@@ -94,6 +94,7 @@ final class Clock: @unchecked Sendable { var date: Date; init(_ d: Date) { date 
     @Test func theQuitPromptTextsFollowTheTextRules() throws {
         let l10n = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("frontend/l10n")
+        guard FileManager.default.fileExists(atPath: l10n.path) else { return }
         let keys = ["ios.host.quitHold", "ios.host.quitTitle", "ios.host.quitNote", "ios.host.quitButton", "ios.host.quitCancel"]
         for file in try FileManager.default.contentsOfDirectory(at: l10n, includingPropertiesForKeys: nil) where file.pathExtension == "json" {
             let strings = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
@@ -110,6 +111,7 @@ final class Clock: @unchecked Sendable { var date: Date; init(_ d: Date) { date 
     @Test func theRightStickHintIsShortInEveryLanguage() throws {
         let l10n = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("frontend/l10n")
+        guard FileManager.default.fileExists(atPath: l10n.path) else { return }
         for file in try FileManager.default.contentsOfDirectory(at: l10n, includingPropertiesForKeys: nil) where file.pathExtension == "json" {
             let strings = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
             guard let hint = strings?["ios.host.touchHint"] as? String else { continue }

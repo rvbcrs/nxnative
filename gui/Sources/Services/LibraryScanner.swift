@@ -339,27 +339,18 @@ public final class LibraryScanner {
         var titleId: String? = nil
         var version: String? = nil
         
-        // Fast inspect Payload/*/Info.plist from inside the IPA (zip archive)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        process.arguments = ["-p", url.path, "Payload/*/Info.plist"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-        if (try? process.run()) != nil {
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            if !data.isEmpty,
-               let plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any] {
-                if let dispName = plist["CFBundleDisplayName"] as? String, !dispName.isEmpty {
-                    name = dispName
-                } else if let bundleName = plist["CFBundleName"] as? String, !bundleName.isEmpty && bundleName != "DmIOS" {
-                    name = bundleName
-                }
-                bundleId = plist["CFBundleIdentifier"] as? String
-                titleId = plist["DMTitleID"] as? String
-                version = plist["CFBundleShortVersionString"] as? String
+        // Fast inspect Payload/*/Info.plist from inside the IPA (zip archive) with bounded timeout
+        let unzipRes = BoundedProcess.run("/usr/bin/unzip", ["-p", url.path, "Payload/*/Info.plist"], timeout: 2.0)
+        if unzipRes.success, let data = unzipRes.data, !data.isEmpty,
+           let plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any] {
+            if let dispName = plist["CFBundleDisplayName"] as? String, !dispName.isEmpty {
+                name = dispName
+            } else if let bundleName = plist["CFBundleName"] as? String, !bundleName.isEmpty && bundleName != "DmIOS" {
+                name = bundleName
             }
+            bundleId = plist["CFBundleIdentifier"] as? String
+            titleId = plist["DMTitleID"] as? String
+            version = plist["CFBundleShortVersionString"] as? String
         }
         
         // Extract TitleID from CFBundleIdentifier if needed

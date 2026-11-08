@@ -58,28 +58,19 @@ extension SaveSyncService {
             let stagedSave = tempDir.appendingPathComponent("save", isDirectory: true)
 
             // Step 2: Extract device save into temporary staging folder
-            let pullProcess = Process()
-            let pullPipe = Pipe()
-            pullProcess.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-            pullProcess.arguments = [
-                "devicectl", "device", "copy", "from",
-                "--device", device.id,
-                "--domain-type", "appDataContainer",
-                "--domain-identifier", realBundleId,
-                "--source", "Documents/save",
-                "--destination", stagedSave.path
-            ]
-            pullProcess.standardOutput = pullPipe
-            pullProcess.standardError = pullPipe
-
-            var deviceHasSave = false
-            do {
-                try pullProcess.run()
-                pullProcess.waitUntilExit()
-                deviceHasSave = (pullProcess.terminationStatus == 0)
-            } catch {
-                deviceHasSave = false
-            }
+            let pullRes = BoundedProcess.run(
+                "/usr/bin/xcrun",
+                [
+                    "devicectl", "device", "copy", "from",
+                    "--device", device.id,
+                    "--domain-type", "appDataContainer",
+                    "--domain-identifier", realBundleId,
+                    "--source", "Documents/save",
+                    "--destination", stagedSave.path
+                ],
+                timeout: 5.0
+            )
+            let deviceHasSave = pullRes.success
 
             var stagedFiles: [String] = []
             if deviceHasSave && self.fileManager.fileExists(atPath: stagedSave.path) {
@@ -265,39 +256,32 @@ extension SaveSyncService {
         let realBundleId = DeviceDeploymentService.shared.findBundleId(for: titleId, on: device) ?? bundleId
 
         DispatchQueue.global(qos: .userInitiated).async {
-            let process = Process()
-            let pipe = Pipe()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-            process.arguments = [
-                "devicectl", "device", "copy", "to",
-                "--device", device.id,
-                "--domain-type", "appDataContainer",
-                "--domain-identifier", realBundleId,
-                "--source", saveDir.path,
-                "--destination", "Documents/save"
-            ]
-            process.standardOutput = pipe
-            process.standardError = pipe
-
-            do {
-                try process.run()
-                process.waitUntilExit()
-                let success = process.terminationStatus == 0
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                let out = String(decoding: data, as: UTF8.self)
-                DispatchQueue.main.async {
-                    if success {
-                        completion(true, "Save synchronized successfully!")
+            let res = BoundedProcess.run(
+                "/usr/bin/xcrun",
+                [
+                    "devicectl", "device", "copy", "to",
+                    "--device", device.id,
+                    "--domain-type", "appDataContainer",
+                    "--domain-identifier", realBundleId,
+                    "--source", saveDir.path,
+                    "--destination", "Documents/save"
+                ],
+                timeout: 10.0
+            )
+            let success = res.success
+            let out = res.output
+            DispatchQueue.main.async {
+                if success {
+                    completion(true, "Save synchronized successfully!")
+                } else {
+                    if out.contains("not found") || out.contains("Bundle") {
+                        completion(false, "App not found on iPhone. Install the .ipa port first.")
+                    } else if res.timedOut {
+                        completion(false, "Device communication timed out.")
                     } else {
-                        if out.contains("not found") || out.contains("Bundle") {
-                            completion(false, "App not found on iPhone. Install the .ipa port first.")
-                        } else {
-                            completion(false, out.trimmingCharacters(in: .whitespacesAndNewlines))
-                        }
+                        completion(false, out.trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                 }
-            } catch {
-                DispatchQueue.main.async { completion(false, error.localizedDescription) }
             }
         }
     }
@@ -313,43 +297,36 @@ extension SaveSyncService {
         let realBundleId = DeviceDeploymentService.shared.findBundleId(for: titleId, on: device) ?? bundleId
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let process = Process()
-            let pipe = Pipe()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-            process.arguments = [
-                "devicectl", "device", "copy", "from",
-                "--device", device.id,
-                "--domain-type", "appDataContainer",
-                "--domain-identifier", realBundleId,
-                "--source", "Documents/save",
-                "--destination", saveDir.path
-            ]
-            process.standardOutput = pipe
-            process.standardError = pipe
-
-            do {
-                try process.run()
-                process.waitUntilExit()
-                let success = process.terminationStatus == 0
+            let res = BoundedProcess.run(
+                "/usr/bin/xcrun",
+                [
+                    "devicectl", "device", "copy", "from",
+                    "--device", device.id,
+                    "--domain-type", "appDataContainer",
+                    "--domain-identifier", realBundleId,
+                    "--source", "Documents/save",
+                    "--destination", saveDir.path
+                ],
+                timeout: 10.0
+            )
+            let success = res.success
+            if success {
+                self?.normalizeBackslashSaveFiles(in: saveDir)
+            }
+            let out = res.output
+            DispatchQueue.main.async {
+                self?.objectWillChange.send()
                 if success {
-                    self?.normalizeBackslashSaveFiles(in: saveDir)
-                }
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                let out = String(decoding: data, as: UTF8.self)
-                DispatchQueue.main.async {
-                    self?.objectWillChange.send()
-                    if success {
-                        completion(true, "Save imported successfully!")
+                    completion(true, "Save imported successfully!")
+                } else {
+                    if out.contains("not found") {
+                        completion(false, "Save data or app does not exist on device yet.")
+                    } else if res.timedOut {
+                        completion(false, "Device communication timed out.")
                     } else {
-                        if out.contains("not found") {
-                            completion(false, "Save data or app does not exist on device yet.")
-                        } else {
-                            completion(false, out.trimmingCharacters(in: .whitespacesAndNewlines))
-                        }
+                        completion(false, out.trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                 }
-            } catch {
-                DispatchQueue.main.async { completion(false, error.localizedDescription) }
             }
         }
     }

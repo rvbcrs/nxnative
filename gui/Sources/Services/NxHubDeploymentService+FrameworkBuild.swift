@@ -98,7 +98,8 @@ extension NxHubDeploymentService {
             guard let self = self else { return }
 
             let scriptURL = URL(fileURLWithPath: BundledTools.nxnativeRootPath).appendingPathComponent("scripts/build_ipa_from_nsp.py")
-            let keysPath = AppViewModel.shared?.prodKeysPath ?? SystemDetector.shared.detectProdKeys()?.path ?? "/Users/rennan/Library/Application Support/Ryujinx/system/prod.keys"
+            let defaultRyujinxKeys = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Ryujinx/system/prod.keys").path
+            let keysPath = AppViewModel.shared?.prodKeysPath ?? SystemDetector.shared.detectProdKeys()?.path ?? defaultRyujinxKeys
             let keysURL = URL(fileURLWithPath: keysPath)
 
             let proc = Process()

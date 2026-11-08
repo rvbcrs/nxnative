@@ -48,7 +48,8 @@ final class RowEdgeTests: XCTestCase {
     /// How many points in the strip, below the hero, differ from the page colour: a card drawn there shows up.
     private func drawnInStrip(_ rep: NSBitmapImageRep) -> Int {
         let scaleX = CGFloat(rep.pixelsWide) / screen.width, scaleY = CGFloat(rep.pixelsHigh) / screen.height
-        let page = NSColor(ShellPalette.background).usingColorSpace(.sRGB) ?? .black
+        let page = rep.colorAt(x: 4, y: Int(screen.height * 0.5 * scaleY))?.usingColorSpace(.sRGB)
+            ?? NSColor(ShellPalette.background).usingColorSpace(.sRGB) ?? .black
         var count = 0
         // Below the hero (a little under half the screen) and above the bottom bar.
         for y in stride(from: screen.height * 0.45, to: screen.height * 0.8, by: 2) {

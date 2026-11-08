@@ -37,13 +37,19 @@ extension AppViewModel {
                         self?.logs.append(LogEntry(level: .success, message: "Launched Mac native game: \(game.name)"))
                         if let app = runningApp {
                             let sessionStart = Date()
-                            NotificationCenter.default.addObserver(
+                            let targetPid = app.processIdentifier
+                            var observer: NSObjectProtocol?
+                            observer = NotificationCenter.default.addObserver(
                                 forName: NSWorkspace.didTerminateApplicationNotification,
                                 object: nil,
                                 queue: .main
                             ) { notif in
                                 if let termApp = notif.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                                   termApp.processIdentifier == app.processIdentifier {
+                                   termApp.processIdentifier == targetPid {
+                                    if let obs = observer {
+                                        NotificationCenter.default.removeObserver(obs)
+                                        observer = nil
+                                    }
                                     let elapsed = Date().timeIntervalSince(sessionStart)
                                     PlayTimeService.shared.recordSession(for: game, duration: elapsed)
                                 }
@@ -109,13 +115,19 @@ extension AppViewModel {
                         // Observe game termination to clear runningGameTitle, track playtime, and pack save.dmsync for iOS iCloud sync
                         if let runningApp = GameControllerService.shared.activeRunningGameApp {
                             let sessionStart = Date()
-                            NotificationCenter.default.addObserver(
+                            let targetPid = runningApp.processIdentifier
+                            var observer: NSObjectProtocol?
+                            observer = NotificationCenter.default.addObserver(
                                 forName: NSWorkspace.didTerminateApplicationNotification,
                                 object: nil,
                                 queue: .main
                             ) { [weak self] notif in
                                 if let termApp = notif.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                                   termApp.processIdentifier == runningApp.processIdentifier {
+                                   termApp.processIdentifier == targetPid {
+                                    if let obs = observer {
+                                        NotificationCenter.default.removeObserver(obs)
+                                        observer = nil
+                                    }
                                     self?.runningGameTitle = nil
                                     let elapsed = Date().timeIntervalSince(sessionStart)
                                     PlayTimeService.shared.recordSession(for: game, duration: elapsed)
