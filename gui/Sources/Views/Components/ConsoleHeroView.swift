@@ -150,17 +150,17 @@ public struct ConsoleGameDetailView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 10) {
             // Game Title (Large Heavy Typography with Ambient Shadow)
             Text(game?.name ?? unportedGame?.name ?? "")
-                .font(.system(size: 38, weight: .heavy, design: .rounded))
+                .font(.system(size: 30, weight: .heavy, design: .rounded))
                 .foregroundColor(.white)
-                .lineLimit(2)
+                .lineLimit(1)
                 .minimumScaleFactor(0.70)
-                .shadow(color: Color.black.opacity(0.90), radius: 12, x: 0, y: 4)
+                .shadow(color: Color.black.opacity(0.90), radius: 10, x: 0, y: 3)
 
             // MARK: - PS5-Style Metadata Statistics Columns (Played For | Storage | Platform | Performance)
-            HStack(spacing: 28) {
+            HStack(spacing: 22) {
                 // Column 1: Played For / Play Time
                 metadataStatColumn(
                     label: "PLAYED FOR",
@@ -222,40 +222,40 @@ public struct ConsoleGameDetailView: View {
                     icon: "speedometer"
                 )
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, 2)
 
             // MARK: - Action Buttons Deck (Start Game, Port, Options)
-            NXGlassContainer(spacing: 14) {
-                HStack(spacing: 14) {
+            NXGlassContainer(spacing: 10) {
+                HStack(spacing: 10) {
                     if let g = game {
                         portedActionBar(for: g)
                     } else if let u = unportedGame {
                         unportedActionBar(for: u)
                     }
                 }
-                .padding(.top, 4)
+                .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func metadataStatColumn(label: String, value: String, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 8, weight: .bold))
                     .foregroundColor(NXTheme.isNeonBlack ? .white.opacity(0.85) : NXTheme.secondary)
                 Text(label)
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
                     .foregroundColor(.white.opacity(0.65))
             }
 
             Text(value)
-                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                .font(.system(size: 13.5, weight: .heavy, design: .rounded))
                 .foregroundColor(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.80)
-                .shadow(color: Color.black.opacity(0.85), radius: 6, x: 0, y: 2)
+                .shadow(color: Color.black.opacity(0.85), radius: 5, x: 0, y: 1.5)
         }
     }
 

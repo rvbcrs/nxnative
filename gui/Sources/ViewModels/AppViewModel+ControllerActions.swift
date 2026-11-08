@@ -56,14 +56,6 @@ extension AppViewModel {
         }
         switch selectedTab {
         case 0:
-            if isViewingGameDetail {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                    isViewingGameDetail = false
-                    isFocusOnHeroBar = false
-                }
-                SoundEffectService.shared.play(.click)
-                return
-            }
             if isFocusOnHeroBar {
                 isFocusOnHeroBar = false
                 SoundEffectService.shared.play(.click)

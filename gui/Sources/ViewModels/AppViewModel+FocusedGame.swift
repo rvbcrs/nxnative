@@ -47,6 +47,19 @@ extension AppViewModel {
         }
     }
 
+    public var currentHeroTarget: (ported: PortedGame?, unported: SelectableGame?) {
+        let items = unifiedItems(for: libraryGames)
+        if items.indices.contains(focusedUnifiedIndex) {
+            switch items[focusedUnifiedIndex] {
+            case .ported(let g): return (g, nil)
+            case .unported(let u): return (nil, u)
+            }
+        }
+        if let g = currentFocusedGame { return (g, nil) }
+        if let u = focusedUnportedGame ?? unportedGames.first { return (nil, u) }
+        return (nil, nil)
+    }
+
     public func executeFocusedGameAction() {
         guard let game = currentFocusedGame else { return }
         isGameActionMenuPresented = false

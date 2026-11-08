@@ -70,54 +70,26 @@ public struct SwitchConsoleLibraryView: View {
     public var body: some View {
         let (targetGame, targetUnported) = currentTargetGameItem
 
-        ZStack(alignment: .bottomLeading) {
-            // MARK: - Layer 0: Full Screen Artwork with Black Fade Borders
-            ConsoleHeroBackgroundView(
-                game: targetGame,
-                unportedGame: targetUnported,
-                viewModel: viewModel
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea()
+        VStack(alignment: .leading, spacing: 14) {
+            Spacer(minLength: 0)
 
-            // MARK: - Layer 1: Main Interactive Content (Browse Cards or Detail Deck)
-            if viewModel.isViewingGameDetail {
-                // Game Detail View (Revealed on click, anchored to bottom-leading)
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-
-                    ConsoleGameDetailView(
-                        game: targetGame,
-                        unportedGame: targetUnported,
-                        viewModel: viewModel
-                    )
-                    .padding(.horizontal, 36)
-                    .padding(.bottom, 24)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .transition(.asymmetric(
-                    insertion: .opacity.combined(with: .move(edge: .bottom)),
-                    removal: .opacity.combined(with: .move(edge: .bottom))
-                ))
-                .zIndex(10)
-            } else {
-                // Games Gallery Carousel: Positioned firmly on bottom and on top of bottom bar
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-
-                    UnifiedConsoleGridView(viewModel: viewModel, games: games)
-                        .padding(.bottom, 10)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .transition(.asymmetric(
-                    insertion: .opacity.combined(with: .move(edge: .bottom)),
-                    removal: .opacity.combined(with: .move(edge: .bottom))
-                ))
-                .zIndex(10)
+            // MARK: - Game Info Deck (Title, Hour, Storage, Platform, Performance, Play, Port, Settings)
+            if targetGame != nil || targetUnported != nil {
+                ConsoleGameDetailView(
+                    game: targetGame,
+                    unportedGame: targetUnported,
+                    viewModel: viewModel
+                )
+                .padding(.horizontal, 36)
+                .transition(.opacity)
+                .id(targetGame?.stableId ?? targetUnported?.id ?? "hero_empty")
             }
+
+            // MARK: - Games Gallery Carousel (Directly below the Info Deck, on top of bottom bar)
+            UnifiedConsoleGridView(viewModel: viewModel, games: games)
+                .padding(.bottom, 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: viewModel.isViewingGameDetail)
         .onAppear {
             installScrollWheelForwarder()
         }

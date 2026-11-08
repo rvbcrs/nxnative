@@ -51,7 +51,18 @@ public struct MainView: View {
                         NXWindowGlassBackground(viewModel: viewModel)
                             .ignoresSafeArea()
 
-                        atmosphericGlows(in: currentSize)
+                        if viewModel.selectedTab == 0 {
+                            let heroTarget = viewModel.currentHeroTarget
+                            ConsoleHeroBackgroundView(
+                                game: heroTarget.ported,
+                                unportedGame: heroTarget.unported,
+                                viewModel: viewModel
+                            )
+                            .ignoresSafeArea()
+                            .transition(.opacity)
+                        } else {
+                            atmosphericGlows(in: currentSize)
+                        }
 
                         VStack(spacing: 0) {
                             HStack(spacing: 0) {

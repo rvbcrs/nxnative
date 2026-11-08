@@ -217,16 +217,12 @@ extension AppViewModel {
             if isGameActionMenuPresented {
                 SoundEffectService.shared.play(.click)
                 executeFocusedGameAction()
-            } else if isViewingGameDetail {
+            } else if isFocusOnHeroBar {
                 SoundEffectService.shared.play(.click)
                 executeFocusedHeroBarAction()
             } else {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                    isViewingGameDetail = true
-                    isFocusOnHeroBar = true
-                    heroActionFocusIndex = 0
-                }
                 SoundEffectService.shared.play(.click)
+                executeFocusedGameAction()
             }
         case 1:
             handleCompatibilityConfirm()

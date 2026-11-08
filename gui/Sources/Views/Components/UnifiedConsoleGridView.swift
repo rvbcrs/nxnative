@@ -50,14 +50,12 @@ public struct UnifiedConsoleGridView: View {
                                         viewModel.currentFocusedGame?.url.standardizedFileURL.path == targetPath
                                     viewModel.selectUnifiedItem(at: idx, items: items, playSound: !wasAlreadySelectedAndSynced)
                                     if wasAlreadySelectedAndSynced {
-                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                                            viewModel.isViewingGameDetail = true
-                                            viewModel.isFocusOnHeroBar = true
-                                            viewModel.heroActionFocusIndex = 0
+                                        if game.isPlayableLocally {
+                                            viewModel.launchGame(game)
+                                        } else {
+                                            SoundEffectService.shared.play(.click)
+                                            viewModel.gameForSettingsSheet = game
                                         }
-                                        SoundEffectService.shared.play(.click)
-                                    } else {
-                                        viewModel.isFocusOnHeroBar = false
                                     }
                                 }
                             )
@@ -96,14 +94,9 @@ public struct UnifiedConsoleGridView: View {
                                         viewModel.focusedUnportedGame?.id == unported.id
                                     viewModel.selectUnifiedItem(at: idx, items: items, playSound: !wasAlreadySelectedAndSynced)
                                     if wasAlreadySelectedAndSynced {
-                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                                            viewModel.isViewingGameDetail = true
-                                            viewModel.isFocusOnHeroBar = true
-                                            viewModel.heroActionFocusIndex = 0
-                                        }
                                         SoundEffectService.shared.play(.click)
-                                    } else {
-                                        viewModel.isFocusOnHeroBar = false
+                                        viewModel.selectedGame = unported
+                                        viewModel.gameForPortModal = unported
                                     }
                                 }
                             )

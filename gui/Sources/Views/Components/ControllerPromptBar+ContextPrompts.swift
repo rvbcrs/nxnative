@@ -28,14 +28,16 @@ extension ControllerPromptBar {
                 } else if viewModel.isBuilding && viewModel.activeLibraryShelf == .unportedSwitch && (viewModel.buildingGameId == viewModel.focusedUnportedGame?.id || viewModel.selectedGame?.id == viewModel.focusedUnportedGame?.id) {
                     controllerPill(glyph: cancelBtn, action: viewModel.tr("library.cancel_port"), color: Color.red)
                     dpadPill(glyph: "←/→", action: "Browse")
-                } else if viewModel.isViewingGameDetail {
+                } else if viewModel.isFocusOnHeroBar {
                     let isIOS = viewModel.currentFocusedGame?.platform == .ios
                     controllerPill(glyph: confirmBtn, action: isIOS ? "Deploy" : "Start Game", color: brandAColor)
-                    controllerPill(glyph: cancelBtn, action: "Back", color: brandBColor)
-                    optionsPill(glyph: optionsBtn, action: "Game Options")
+                    controllerPill(glyph: cancelBtn, action: "Cards", color: brandBColor)
+                    optionsPill(glyph: optionsBtn, action: "Options")
+                    dpadPill(glyph: "←/→", action: "Select Action")
                 } else {
-                    controllerPill(glyph: confirmBtn, action: "Details / Play", color: brandAColor)
-                    optionsPill(glyph: optionsBtn, action: "Game Options")
+                    controllerPill(glyph: confirmBtn, action: "Play", color: brandAColor)
+                    dpadPill(glyph: "↑", action: "Actions")
+                    optionsPill(glyph: optionsBtn, action: "Options")
                     dpadPill(glyph: "←/→", action: "Browse")
                 }
                 
