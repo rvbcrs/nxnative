@@ -35,6 +35,7 @@ extension ControllerPromptBar {
                     } else {
                         playPromptPill(aGlyph: confirmBtn, xGlyph: xBtn)
                     }
+                    optionsPill(glyph: isPS ? "L2/R2" : (controllerService.activeBrand == .xbox ? "LT/RT" : "ZL/ZR"), action: viewModel.tr("controller.prompt_subtab"))
                     optionsPill(glyph: optionsBtn, action: "Game Options")
                     dpadPill(glyph: "←/→", action: "Browse")
                 }

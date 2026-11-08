@@ -9,8 +9,36 @@ public struct LibraryFilterSortBarView: View {
     }
     
     public var body: some View {
-        HStack(spacing: 10) {
-            Spacer()
+        HStack(spacing: 12) {
+            // Left: 3 Dedicated Liquid Glass Library Tabs
+            NXLiquidSegmentedPicker(
+                selection: Binding(
+                    get: { viewModel.activeLibraryTab },
+                    set: { newTab in
+                        viewModel.activeLibraryTab = newTab
+                    }
+                ),
+                options: [
+                    NXSegmentOption(
+                        id: .switch1And2,
+                        title: viewModel.tr("library.tab_switch1_and_2"),
+                        icon: "gamecontroller.fill"
+                    ),
+                    NXSegmentOption(
+                        id: .iosAndIpados,
+                        title: viewModel.tr("library.tab_ios_and_ipados"),
+                        icon: "iphone.gen3"
+                    ),
+                    NXSegmentOption(
+                        id: .nonPorted,
+                        title: viewModel.tr("library.tab_non_ported"),
+                        icon: "shippingbox.fill"
+                    )
+                ]
+            )
+            .fixedSize()
+            
+            Spacer(minLength: 12)
             
             // Search Field Capsule (positioned on the right next to filters)
             NXLiquidGlassSearchField(
@@ -26,32 +54,22 @@ public struct LibraryFilterSortBarView: View {
                 fallbackStroke: NXTheme.borderSubtle
             )
             
-            // Group Filter Menu
-            Menu {
-                ForEach(LibraryGroupFilter.allCases) { filter in
-                    Button {
-                        SoundEffectService.shared.play(.click)
-                        viewModel.activeGroupFilter = filter
-                        viewModel.reconcileLibraryFocusState()
-                    } label: {
-                        HStack {
-                            Image(systemName: filter.iconName)
-                            Text(viewModel.tr(filter.translationKey))
-                            if viewModel.activeGroupFilter == filter {
-                                Image(systemName: "checkmark")
-                            }
-                        }
+            // View Mode Toggle (Shelves vs Grid)
+            Button {
+                SoundEffectService.shared.play(.click)
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                    if viewModel.activeGroupFilter == .all {
+                        viewModel.activeGroupFilter = .categories
+                    } else {
+                        viewModel.activeGroupFilter = .all
                     }
+                    viewModel.reconcileLibraryFocusState()
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: viewModel.activeGroupFilter.iconName)
+                    Image(systemName: viewModel.activeGroupFilter == .all ? "rectangle.stack.fill" : "square.grid.2x2.fill")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(NXTheme.primary)
-                    
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundColor(NXTheme.textSecondary.opacity(0.85))
                 }
                 .padding(.horizontal, 7)
                 .frame(height: 26)
@@ -61,11 +79,10 @@ public struct LibraryFilterSortBarView: View {
                     fallbackStroke: NXTheme.borderSubtle
                 )
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
+            .buttonStyle(PlainButtonStyle())
             .fixedSize()
             .nxNoFocusRing()
-            .help(viewModel.tr("library.tooltip_filter", viewModel.tr(viewModel.activeGroupFilter.translationKey)))
+            .help(viewModel.tr(viewModel.activeGroupFilter == .all ? "library.view_shelves" : "library.view_grid"))
             
             // Sort Option Menu
             Menu {

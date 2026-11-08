@@ -132,6 +132,17 @@ extension AppViewModel {
                 selectUnifiedItem(at: clamped, items: unified, playSound: false)
             }
         } else {
+            switch activeLibraryTab {
+            case .switch1And2:
+                if activeLibraryShelf != .mac && activeLibraryShelf != .switch2 && activeLibraryShelf != .nonSwitch {
+                    activeLibraryShelf = switch1LibraryGames.isEmpty && !switch2LibraryGames.isEmpty ? .switch2 : .mac
+                }
+            case .iosAndIpados:
+                activeLibraryShelf = .ios
+            case .nonPorted:
+                activeLibraryShelf = .unportedSwitch
+            }
+
             switch activeGroupFilter {
             case .mac:
                 activeLibraryShelf = .mac
@@ -154,15 +165,18 @@ extension AppViewModel {
                     }
                 }()
                 if isCurrentShelfEmpty {
-                    if !switch1LibraryGames.isEmpty {
-                        activeLibraryShelf = .mac
-                    } else if !switch2LibraryGames.isEmpty {
-                        activeLibraryShelf = .switch2
-                    } else if !iosLibraryGames.isEmpty {
+                    switch activeLibraryTab {
+                    case .switch1And2:
+                        if !switch1LibraryGames.isEmpty {
+                            activeLibraryShelf = .mac
+                        } else if !switch2LibraryGames.isEmpty {
+                            activeLibraryShelf = .switch2
+                        } else if !nonSwitchLibraryGames.isEmpty {
+                            activeLibraryShelf = .nonSwitch
+                        }
+                    case .iosAndIpados:
                         activeLibraryShelf = .ios
-                    } else if !nonSwitchLibraryGames.isEmpty {
-                        activeLibraryShelf = .nonSwitch
-                    } else if !unportedGames.isEmpty {
+                    case .nonPorted:
                         activeLibraryShelf = .unportedSwitch
                     }
                 }

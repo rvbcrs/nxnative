@@ -92,6 +92,8 @@ public enum GamepadAction: Hashable {
     case contextAction     // Y or Triangle
     case tabPrevious       // Left Shoulder (L / LB)
     case tabNext           // Right Shoulder (R / RB)
+    case subTabPrevious    // Left Trigger (ZL / LT)
+    case subTabNext        // Right Trigger (ZR / RT)
     case menu              // Plus / Start / Menu
     case options           // Minus / View / Options
 }

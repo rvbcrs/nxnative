@@ -316,19 +316,38 @@ extension AppViewModel {
     }
 
     public func unifiedItems(for games: [PortedGame]) -> [UnifiedLibraryItem] {
-        let portedItems = games.map { UnifiedLibraryItem.ported($0) }
         let query = librarySearchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let filteredUnported: [SelectableGame]
-        if query.isEmpty {
-            filteredUnported = unportedGames
-        } else {
-            filteredUnported = unportedGames.filter {
+        var combined: [UnifiedLibraryItem] = []
+
+        switch activeLibraryTab {
+        case .switch1And2:
+            let tabGames = games.filter { $0.platform == .macApp || $0.platform == .nonSwitch }
+            let filteredGames = query.isEmpty ? tabGames : tabGames.filter {
                 $0.name.localizedCaseInsensitiveContains(query) ||
                 ($0.titleId?.localizedCaseInsensitiveContains(query) == true)
             }
+            combined = filteredGames.map { UnifiedLibraryItem.ported($0) }
+
+        case .iosAndIpados:
+            let tabGames = games.filter { $0.platform == .ios }
+            let filteredGames = query.isEmpty ? tabGames : tabGames.filter {
+                $0.name.localizedCaseInsensitiveContains(query) ||
+                ($0.titleId?.localizedCaseInsensitiveContains(query) == true)
+            }
+            combined = filteredGames.map { UnifiedLibraryItem.ported($0) }
+
+        case .nonPorted:
+            let filteredUnported: [SelectableGame]
+            if query.isEmpty {
+                filteredUnported = unportedGames
+            } else {
+                filteredUnported = unportedGames.filter {
+                    $0.name.localizedCaseInsensitiveContains(query) ||
+                    ($0.titleId?.localizedCaseInsensitiveContains(query) == true)
+                }
+            }
+            combined = filteredUnported.map { UnifiedLibraryItem.unported($0) }
         }
-        let unportedItems = filteredUnported.map { UnifiedLibraryItem.unported($0) }
-        var combined = portedItems + unportedItems
 
         switch activeSortOption {
         case .name:

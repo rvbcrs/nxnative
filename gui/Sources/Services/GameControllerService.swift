@@ -18,6 +18,8 @@ public final class GameControllerService: ObservableObject {
     private let navCooldown: TimeInterval = 0.20
     private let stickDeadzone: Float = 0.35
     private var homeButtonHoldTimer: Timer?
+    private var isLeftTriggerEngaged: Bool = false
+    private var isRightTriggerEngaged: Bool = false
     
     private init() {
         GCController.shouldMonitorBackgroundEvents = true
@@ -182,13 +184,29 @@ public final class GameControllerService: ObservableObject {
         
         // Triggers (ZL / ZR)
         gamepad.leftTrigger.valueChangedHandler = { [weak self] _, val, pressed in
-            if pressed || val > 0.35 {
-                self?.triggerRawElement("leftTrigger")
+            guard let self = self else { return }
+            let isDown = pressed || val > 0.45
+            if isDown {
+                self.triggerRawElement("leftTrigger")
+                if !self.isLeftTriggerEngaged {
+                    self.isLeftTriggerEngaged = true
+                    self.triggerAction(.subTabPrevious)
+                }
+            } else if val < 0.20 {
+                self.isLeftTriggerEngaged = false
             }
         }
         gamepad.rightTrigger.valueChangedHandler = { [weak self] _, val, pressed in
-            if pressed || val > 0.35 {
-                self?.triggerRawElement("rightTrigger")
+            guard let self = self else { return }
+            let isDown = pressed || val > 0.45
+            if isDown {
+                self.triggerRawElement("rightTrigger")
+                if !self.isRightTriggerEngaged {
+                    self.isRightTriggerEngaged = true
+                    self.triggerAction(.subTabNext)
+                }
+            } else if val < 0.20 {
+                self.isRightTriggerEngaged = false
             }
         }
         

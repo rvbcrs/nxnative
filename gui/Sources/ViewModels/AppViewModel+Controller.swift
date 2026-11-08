@@ -71,6 +71,14 @@ extension AppViewModel {
         case .tabNext:
             SoundEffectService.shared.play(.tabSwitch)
             selectedTab = (selectedTab + 1) % tabCount
+        case .subTabPrevious:
+            if selectedTab == 0 {
+                previousLibrarySubTab()
+            }
+        case .subTabNext:
+            if selectedTab == 0 {
+                nextLibrarySubTab()
+            }
         case .navigateLeft, .navigateRight, .navigateDown, .navigateUp, .confirm, .contextAction, .secondaryAction:
             if selectedTab == 2 {
                 handleControlsGamepadAction(action)

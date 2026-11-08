@@ -56,6 +56,12 @@ public struct NXSegmentOption<Value: Hashable>: Identifiable {
         self.title = title
         self.icon = icon
     }
+
+    public init(id: Value, title: String, icon: String? = nil) {
+        self.id = id
+        self.title = title
+        self.icon = icon
+    }
 }
 
 /// Replaces flat system segmented pickers with an interactive sliding Liquid Glass capsule bar.

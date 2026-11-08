@@ -255,6 +255,12 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
             UserDefaults.standard.set(activeGroupFilter.rawValue, forKey: StorageKeys.savedActiveGroupFilter)
         }
     }
+    @Published public var activeLibraryTab: LibrarySubTab = .switch1And2 {
+        didSet {
+            UserDefaults.standard.set(activeLibraryTab.rawValue, forKey: "NXNative_SavedLibrarySubTab")
+            reconcileLibraryFocusState()
+        }
+    }
     @Published public var activeSortOption: LibrarySortOption = .lastPlayed {
         didSet {
             UserDefaults.standard.set(activeSortOption.rawValue, forKey: StorageKeys.savedActiveSortOption)
@@ -732,6 +738,10 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
            let sort = LibrarySortOption(rawValue: savedSort) {
             self.activeSortOption = sort
         }
+        if let savedTab = UserDefaults.standard.string(forKey: "NXNative_SavedLibrarySubTab"),
+           let tab = LibrarySubTab(rawValue: savedTab) {
+            self.activeLibraryTab = tab
+        }
         
         if let savedHidden = UserDefaults.standard.stringArray(forKey: StorageKeys.savedHiddenGamePaths) {
             self.hiddenGamePaths = Set(savedHidden)
@@ -797,5 +807,22 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         if panel.runModal() == .OK, let url = panel.url {
             self.customProvisioningProfilePath = url.path
         }
+    }
+
+    // MARK: - Library Sub-Tab Cycling
+    public func nextLibrarySubTab() {
+        let all = LibrarySubTab.allCases
+        guard let idx = all.firstIndex(of: activeLibraryTab) else { return }
+        let nextIdx = (idx + 1) % all.count
+        SoundEffectService.shared.play(.tabSwitch)
+        activeLibraryTab = all[nextIdx]
+    }
+
+    public func previousLibrarySubTab() {
+        let all = LibrarySubTab.allCases
+        guard let idx = all.firstIndex(of: activeLibraryTab) else { return }
+        let prevIdx = (idx - 1 + all.count) % all.count
+        SoundEffectService.shared.play(.tabSwitch)
+        activeLibraryTab = all[prevIdx]
     }
 }

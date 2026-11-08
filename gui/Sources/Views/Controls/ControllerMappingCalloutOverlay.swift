@@ -184,6 +184,8 @@ public struct ControllerMappingCalloutOverlay: View {
         case .contextAction: return "buttonY"
         case .tabPrevious: return "leftShoulder"
         case .tabNext: return "rightShoulder"
+        case .subTabPrevious: return "leftTrigger"
+        case .subTabNext: return "rightTrigger"
         case .navigateUp: return "dpad.up"
         case .navigateDown: return "dpad.down"
         case .navigateLeft: return "dpad.left"
