@@ -411,6 +411,73 @@ public final class LibraryScanner {
         return total
     }
     
+    // MARK: - Zelda OoT Engine Hot-Patching
+    public func isOcarinaOfTime(at url: URL) -> Bool {
+        let name = url.lastPathComponent
+        if name.localizedCaseInsensitiveContains("Ocarina") { return true }
+        if name.contains("0400486024DEC000") || name.contains("0400486024dec000") { return true }
+        
+        let plistURL = url.appendingPathComponent("Contents/Info.plist")
+        if let data = try? Data(contentsOf: plistURL),
+           let plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any] {
+            if let tid = plist["DMTitleID"] as? String, tid.uppercased() == "0400486024DEC000" {
+                return true
+            }
+            if let bid = plist["CFBundleIdentifier"] as? String, bid.localizedCaseInsensitiveContains("0400486024dec000") {
+                return true
+            }
+        }
+        
+        let envURL = url.appendingPathComponent("Contents/Resources/dm/env.txt")
+        if let envText = try? String(contentsOf: envURL, encoding: .utf8), envText.contains("0400486024DEC000") {
+            return true
+        }
+        return false
+    }
+
+    @discardableResult
+    public func hotPatchOoTEngineIfNeeded(at url: URL) -> Bool {
+        guard isOcarinaOfTime(at: url) else { return false }
+        
+        let fm = FileManager.default
+        let targetHost = url.appendingPathComponent("Contents/MacOS/dmhost")
+        guard fm.fileExists(atPath: targetHost.path) else { return false }
+        
+        var candidateSources: [URL] = []
+        if let resURL = Bundle.main.resourceURL {
+            candidateSources.append(resURL.appendingPathComponent("engine/0400486024DEC000/dmhost"))
+        }
+        candidateSources.append(Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/engine/0400486024DEC000/dmhost"))
+        candidateSources.append(URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/gui/Resources/engine/0400486024DEC000/dmhost"))
+        candidateSources.append(URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/NxNative_Launcher.app/Contents/Resources/engine/0400486024DEC000/dmhost"))
+        
+        guard let sourceHost = candidateSources.first(where: { fm.fileExists(atPath: $0.path) }) else {
+            return false
+        }
+        
+        let sourceAttrs = try? fm.attributesOfItem(atPath: sourceHost.path)
+        let targetAttrs = try? fm.attributesOfItem(atPath: targetHost.path)
+        let sourceSize = (sourceAttrs?[.size] as? NSNumber)?.int64Value ?? 0
+        let targetSize = (targetAttrs?[.size] as? NSNumber)?.int64Value ?? 0
+        
+        if sourceSize > 0 && targetSize == sourceSize {
+            let sourceDate = (sourceAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            let targetDate = (targetAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            if abs(sourceDate - targetDate) < 2.0 {
+                return false
+            }
+        }
+        
+        do {
+            try? fm.removeItem(at: targetHost)
+            try fm.copyItem(at: sourceHost, to: targetHost)
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: targetHost.path)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     public func launchGame(at url: URL, env: [String: String]? = nil, completion: @escaping (Bool, String?) -> Void) {
         guard url.pathExtension.lowercased() == "app" else {
             completion(false, "Cannot launch non-macOS application bundle locally.")
@@ -423,6 +490,11 @@ public final class LibraryScanner {
                     completion(false, "Internal error: LibraryScanner unavailable.")
                 }
                 return
+            }
+
+            // 0. Transparent hot-patch for Zelda Ocarina of Time (if needed)
+            if self.isOcarinaOfTime(at: url) {
+                _ = self.hotPatchOoTEngineIfNeeded(at: url)
             }
 
             // 1. Remove macOS quarantine attribute safely with timeout to satisfy Gatekeeper

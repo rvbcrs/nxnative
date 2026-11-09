@@ -10,6 +10,13 @@ public struct GameRuntimeConfig: Codable, Equatable {
     public var controllerProfileId: String? // nil = Global Active Profile; UUID string = Pinned Profile
     public var playerProfileIds: [String: String]? // [PlayerSlot: ProfileUUID] (ex: "0": "...", "1": "...")
     
+    // Zelda OoT Enhanced Mode (swordboiMacNative optimizations)
+    public var ootUpscalerMode: String // "off" = Ultra Boost (Bypass NDSR + AMD CAS), "metalfx" = MetalFX, "game" = Original NDSR
+    public var ootSharpen: Double // 0.0 to 1.0 (default 0.35)
+    public var ootFixedResolution: Bool // default true (lock internal render scale to 100% native)
+    public var ootFixedScale: Double // default 1.0
+    public var ootMicrophone: Bool // default true (microphone audio support)
+    
     public init(
         enable60FPS: Bool = true,
         enableMetalHUD: Bool = false,
@@ -18,7 +25,12 @@ public struct GameRuntimeConfig: Codable, Equatable {
         enableMetalFXUpscale: Bool = false,
         enableGameMode: Bool = true,
         controllerProfileId: String? = nil,
-        playerProfileIds: [String: String]? = nil
+        playerProfileIds: [String: String]? = nil,
+        ootUpscalerMode: String = "off",
+        ootSharpen: Double = 0.35,
+        ootFixedResolution: Bool = true,
+        ootFixedScale: Double = 1.0,
+        ootMicrophone: Bool = true
     ) {
         self.enable60FPS = enable60FPS
         self.enableMetalHUD = enableMetalHUD
@@ -28,9 +40,31 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.enableGameMode = enableGameMode
         self.controllerProfileId = controllerProfileId
         self.playerProfileIds = playerProfileIds
+        self.ootUpscalerMode = ootUpscalerMode
+        self.ootSharpen = ootSharpen
+        self.ootFixedResolution = ootFixedResolution
+        self.ootFixedScale = ootFixedScale
+        self.ootMicrophone = ootMicrophone
     }
     
-    public func toEnvironmentDict(savePath: String? = nil) -> [String: String] {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.enable60FPS = try container.decodeIfPresent(Bool.self, forKey: .enable60FPS) ?? true
+        self.enableMetalHUD = try container.decodeIfPresent(Bool.self, forKey: .enableMetalHUD) ?? false
+        self.isDockedMode = try container.decodeIfPresent(Bool.self, forKey: .isDockedMode) ?? true
+        self.renderScale = try container.decodeIfPresent(Double.self, forKey: .renderScale) ?? 1.0
+        self.enableMetalFXUpscale = try container.decodeIfPresent(Bool.self, forKey: .enableMetalFXUpscale) ?? false
+        self.enableGameMode = try container.decodeIfPresent(Bool.self, forKey: .enableGameMode) ?? true
+        self.controllerProfileId = try container.decodeIfPresent(String.self, forKey: .controllerProfileId)
+        self.playerProfileIds = try container.decodeIfPresent([String: String].self, forKey: .playerProfileIds)
+        self.ootUpscalerMode = try container.decodeIfPresent(String.self, forKey: .ootUpscalerMode) ?? "off"
+        self.ootSharpen = try container.decodeIfPresent(Double.self, forKey: .ootSharpen) ?? 0.35
+        self.ootFixedResolution = try container.decodeIfPresent(Bool.self, forKey: .ootFixedResolution) ?? true
+        self.ootFixedScale = try container.decodeIfPresent(Double.self, forKey: .ootFixedScale) ?? 1.0
+        self.ootMicrophone = try container.decodeIfPresent(Bool.self, forKey: .ootMicrophone) ?? true
+    }
+    
+    public func toEnvironmentDict(for game: PortedGame? = nil, savePath: String? = nil) -> [String: String] {
         let posixLocale = Locale(identifier: "en_US_POSIX")
         var dict: [String: String] = [
             "DM_FPS_TARGET": enable60FPS ? "60" : "30",
@@ -43,6 +77,20 @@ public struct GameRuntimeConfig: Codable, Equatable {
         ]
         if let sp = savePath, !sp.isEmpty {
             dict["DM_SAVE"] = sp
+        }
+        
+        let resolvedTitleId = (game?.titleId?.isEmpty == false) ? game?.titleId : (game != nil ? CompatibilityService.shared.findTitleId(forGameTitle: game!.name) : nil)
+        let isOot = resolvedTitleId?.uppercased() == "0400486024DEC000" || (game?.name.localizedCaseInsensitiveContains("Ocarina of Time") == true)
+        if isOot {
+            dict["DM_UPSCALER"] = ootUpscalerMode
+            dict["DM_SHARPEN"] = String(format: "%.2f", locale: posixLocale, ootSharpen)
+            dict["DM_FIXED_RESOLUTION"] = ootFixedResolution ? "1" : "0"
+            dict["DM_FIXED_SCALE"] = String(format: "%.2f", locale: posixLocale, ootFixedScale)
+            dict["DM_MIC"] = ootMicrophone ? "1" : "0"
+            dict["DM_NVN_COND_CONSERVATIVE"] = "1"
+            dict["DM_TEX_RELEASE"] = "1"
+            dict["DM_FPS_HOLD"] = "off"
+            dict["DM_THERMAL_CAP"] = "0"
         }
         return dict
     }
@@ -138,7 +186,9 @@ public struct GameRuntimeConfig: Codable, Equatable {
     }
 
     private func mergedEnvContent(existing: String?, isOot: Bool = false) -> String {
-        let managedKeys = ["DM_FPS_TARGET", "DM_METAL_HUD", "DM_OPMODE", "DM_RENDER_SCALE", "DM_PRESENT_UPSCALE", "DM_FULLSCREEN", "DM_LAUNCHER", "DM_CONTROLLER_PROFILE_ID"]
+        let baseManagedKeys = ["DM_FPS_TARGET", "DM_METAL_HUD", "DM_OPMODE", "DM_RENDER_SCALE", "DM_PRESENT_UPSCALE", "DM_FULLSCREEN", "DM_LAUNCHER", "DM_CONTROLLER_PROFILE_ID"]
+        let ootManagedKeys = ["DM_UPSCALER", "DM_SHARPEN", "DM_FIXED_RESOLUTION", "DM_FIXED_SCALE", "DM_MIC", "DM_NVN_COND_CONSERVATIVE", "DM_TEX_RELEASE", "DM_FPS_HOLD", "DM_THERMAL_CAP"]
+        let managedKeys = isOot ? (baseManagedKeys + ootManagedKeys) : baseManagedKeys
         var preservedLines: [String] = []
         if let existing = existing {
             for line in existing.components(separatedBy: .newlines) {
@@ -154,24 +204,19 @@ public struct GameRuntimeConfig: Codable, Equatable {
                 }
             }
         }
-        if isOot {
-            let ootDefaults = [
-                ("DM_UPSCALER", "metalfx"),
-                ("DM_FPS_HOLD", "off"),
-                ("DM_THERMAL_CAP", "0"),
-                ("DM_TEX_RELEASE", "1")
-            ]
-            for (k, v) in ootDefaults {
-                if let idx = preservedLines.firstIndex(where: { $0.hasPrefix("\(k)=") }) {
-                    if k == "DM_TEX_RELEASE" && preservedLines[idx] == "DM_TEX_RELEASE=2" {
-                        preservedLines[idx] = "DM_TEX_RELEASE=1"
-                    }
-                } else {
-                    preservedLines.append("\(k)=\(v)")
-                }
-            }
-        }
+        let posixLocale = Locale(identifier: "en_US_POSIX")
         var outputLines = envFileContent().components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        if isOot {
+            outputLines.append("DM_UPSCALER=\(ootUpscalerMode)")
+            outputLines.append("DM_SHARPEN=\(String(format: "%.2f", locale: posixLocale, ootSharpen))")
+            outputLines.append("DM_FIXED_RESOLUTION=\(ootFixedResolution ? "1" : "0")")
+            outputLines.append("DM_FIXED_SCALE=\(String(format: "%.2f", locale: posixLocale, ootFixedScale))")
+            outputLines.append("DM_MIC=\(ootMicrophone ? "1" : "0")")
+            outputLines.append("DM_NVN_COND_CONSERVATIVE=1")
+            outputLines.append("DM_TEX_RELEASE=1")
+            outputLines.append("DM_FPS_HOLD=off")
+            outputLines.append("DM_THERMAL_CAP=0")
+        }
         for preserved in preservedLines {
             outputLines.append(preserved)
         }
@@ -206,6 +251,20 @@ public struct GameRuntimeConfig: Codable, Equatable {
                 config.enableGameMode = (val != "0")
             case "DM_CONTROLLER_PROFILE_ID":
                 config.controllerProfileId = val.isEmpty ? nil : val
+            case "DM_UPSCALER":
+                config.ootUpscalerMode = val.lowercased()
+            case "DM_SHARPEN":
+                if let s = Double(val), s >= 0.0 && s <= 1.0 {
+                    config.ootSharpen = s
+                }
+            case "DM_FIXED_RESOLUTION":
+                config.ootFixedResolution = (val == "1")
+            case "DM_FIXED_SCALE":
+                if let s = Double(val), s >= 0.5 && s <= 1.0 {
+                    config.ootFixedScale = s
+                }
+            case "DM_MIC":
+                config.ootMicrophone = (val == "1")
             default:
                 break
             }

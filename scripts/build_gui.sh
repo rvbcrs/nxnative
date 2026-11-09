@@ -74,6 +74,10 @@ build_app_bundle() {
             echo "==> Copiando ferramentas standalone embutidas..."
             cp -R "$GUI_DIR/Resources/tools" "$APP_BUNDLE/Contents/Resources/"
         fi
+        if [ -d "$GUI_DIR/Resources/engine" ]; then
+            echo "==> Copiando motores nativos otimizados (engine)..."
+            cp -R "$GUI_DIR/Resources/engine" "$APP_BUNDLE/Contents/Resources/"
+        fi
         if [ -d "$REPO_ROOT/dm/ios/DmIOS.xcodeproj" ]; then
             echo "==> Copiando projeto DmIOS.xcodeproj para provisionamento nativo..."
             mkdir -p "$APP_BUNDLE/Contents/Resources/dm/ios"

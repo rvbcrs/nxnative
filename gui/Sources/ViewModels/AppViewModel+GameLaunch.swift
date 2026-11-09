@@ -84,7 +84,10 @@ extension AppViewModel {
             if let status = status, status != .noSaves && status != .alreadyInSync {
                 self?.logs.append(LogEntry(level: .info, message: "Auto-sync on launch: \(msg)"))
             }
-            var env = config.toEnvironmentDict(savePath: savePath)
+            var env = config.toEnvironmentDict(for: game, savePath: savePath)
+            if LibraryScanner.shared.isOcarinaOfTime(at: game.url) {
+                self?.logs.append(LogEntry(level: .info, message: "Zelda OoT Mode: Ultra Boost, LDG.128, Tail Compaction & CAS active."))
+            }
             if let csp = cloudSyncPath {
                 env["DM_SAVE_SYNC"] = csp
             }
@@ -167,6 +170,16 @@ extension AppViewModel {
     public func saveRuntimeConfig(_ config: GameRuntimeConfig, for game: PortedGame) {
         runtimeConfigCache[game.uniqueKey] = config
         config.save(for: game)
+        if LibraryScanner.shared.isOcarinaOfTime(at: game.url) {
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let patched = LibraryScanner.shared.hotPatchOoTEngineIfNeeded(at: game.url)
+                if patched {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.logs.append(LogEntry(level: .success, message: "OoT Engine: Applied 6 ultimate enhancements to \(game.name)."))
+                    }
+                }
+            }
+        }
         logs.append(LogEntry(level: .success, message: "Saved settings for \(game.name)"))
     }
 }

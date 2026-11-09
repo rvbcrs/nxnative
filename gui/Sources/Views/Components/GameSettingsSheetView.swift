@@ -20,6 +20,11 @@ public struct GameSettingsSheetView: View {
         glassEnv.isSupportedAndEnabled && !reduceTransparency
     }
     
+    private var isOot: Bool {
+        let resolvedTitleId = (game.titleId?.isEmpty == false) ? game.titleId : CompatibilityService.shared.findTitleId(forGameTitle: game.name)
+        return resolvedTitleId?.uppercased() == "0400486024DEC000" || game.name.localizedCaseInsensitiveContains("Ocarina of Time")
+    }
+    
     public var body: some View {
         ScrollViewReader { scrollProxy in
             ScrollView {
@@ -177,30 +182,35 @@ public struct GameSettingsSheetView: View {
                     }
                     .id("setting_row_4")
                     
-                    // Section 5: MetalFX Upscaling
-                    settingCard(
-                        rowIndex: 5,
-                        title: viewModel.tr("settings_modal.metalfx_title"),
-                        icon: "sparkles.tv.fill",
-                        iconColor: NXTheme.secondary
-                    ) {
-                        let isRowFocused = viewModel.settingsModalFocusIndex == 5
-                        HStack(alignment: .center, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(viewModel.activeSettingsConfig.enableMetalFXUpscale ? viewModel.tr("settings_modal.metalfx_enabled") : viewModel.tr("settings_modal.metalfx_disabled"))
-                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                    .foregroundColor(.white)
-                                Text(viewModel.tr("settings_modal.metalfx_desc"))
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                    // Section 5: MetalFX Upscaling / OoT Ultra Boost
+                    if isOot {
+                        ootEnhancedSection(rowIndex: 5)
+                            .id("setting_row_5")
+                    } else {
+                        settingCard(
+                            rowIndex: 5,
+                            title: viewModel.tr("settings_modal.metalfx_title"),
+                            icon: "sparkles.tv.fill",
+                            iconColor: NXTheme.secondary
+                        ) {
+                            let isRowFocused = viewModel.settingsModalFocusIndex == 5
+                            HStack(alignment: .center, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(viewModel.activeSettingsConfig.enableMetalFXUpscale ? viewModel.tr("settings_modal.metalfx_enabled") : viewModel.tr("settings_modal.metalfx_disabled"))
+                                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                        .foregroundColor(.white)
+                                    Text(viewModel.tr("settings_modal.metalfx_desc"))
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                                }
+                                Spacer(minLength: 12)
+                                Toggle("", isOn: $viewModel.activeSettingsConfig.enableMetalFXUpscale)
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
                             }
-                            Spacer(minLength: 12)
-                            Toggle("", isOn: $viewModel.activeSettingsConfig.enableMetalFXUpscale)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
                         }
+                        .id("setting_row_5")
                     }
-                    .id("setting_row_5")
                     
                     // Section 6: Controller Profile Override (Liquid Glass Dropdown)
                     controllerProfileSection(rowIndex: 6)
@@ -245,5 +255,145 @@ public struct GameSettingsSheetView: View {
         }
         .nxSheetSurface()
         .frame(minWidth: 640, idealWidth: 700, maxWidth: 780, minHeight: 580, idealHeight: 660, maxHeight: 780)
+    }
+    
+    @ViewBuilder
+    private func ootEnhancedSection(rowIndex: Int) -> some View {
+        let isRowFocused = viewModel.settingsModalFocusIndex == rowIndex
+        settingCard(
+            rowIndex: rowIndex,
+            title: viewModel.tr("settings_modal.oot_upscaler_title"),
+            icon: "bolt.badge.automatic.fill",
+            iconColor: NXTheme.primary
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
+                // Upscaler Mode Segmented Picker
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(viewModel.tr("settings_modal.oot_mode_label"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                    
+                    NXLiquidSegmentedPicker(
+                        selection: $viewModel.activeSettingsConfig.ootUpscalerMode,
+                        options: [
+                            NXSegmentOption(value: "off", title: viewModel.tr("settings_modal.oot_mode_ultraboost"), icon: "bolt.fill"),
+                            NXSegmentOption(value: "metalfx", title: viewModel.tr("settings_modal.oot_mode_metalfx"), icon: "sparkles"),
+                            NXSegmentOption(value: "game", title: viewModel.tr("settings_modal.oot_mode_original"), icon: "gamecontroller")
+                        ]
+                    )
+                    
+                    Text(ootUpscalerDescription)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.white.opacity(0.82))
+                }
+                
+                // CAS Sharpening Slider (when not game original)
+                if viewModel.activeSettingsConfig.ootUpscalerMode != "game" {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(viewModel.tr("settings_modal.oot_cas_label"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                            Spacer()
+                            Text("\(Int(round(viewModel.activeSettingsConfig.ootSharpen * 100)))%")
+                                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                .foregroundColor(.white)
+                        }
+                        
+                        NXLiquidGlassSlider(
+                            value: $viewModel.activeSettingsConfig.ootSharpen,
+                            in: 0.00...1.00,
+                            step: 0.05,
+                            accentColor: NXTheme.secondary
+                        )
+                        
+                        NXGlassContainer(spacing: 8) {
+                            HStack(spacing: 8) {
+                                Button(viewModel.tr("settings_modal.oot_cas_subtle")) {
+                                    viewModel.activeSettingsConfig.ootSharpen = 0.20
+                                }
+                                .buttonStyle(NXSecondaryButtonStyle())
+                                .controlSize(.mini)
+                                
+                                Button(viewModel.tr("settings_modal.oot_cas_recommended")) {
+                                    viewModel.activeSettingsConfig.ootSharpen = 0.35
+                                }
+                                .buttonStyle(NXSecondaryButtonStyle())
+                                .controlSize(.mini)
+                                
+                                Button(viewModel.tr("settings_modal.oot_cas_crisp")) {
+                                    viewModel.activeSettingsConfig.ootSharpen = 0.50
+                                }
+                                .buttonStyle(NXSecondaryButtonStyle())
+                                .controlSize(.mini)
+                            }
+                        }
+                    }
+                }
+                
+                Divider().background(Color.white.opacity(0.12))
+                
+                // Fixed Resolution Native
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(viewModel.tr("settings_modal.oot_fixed_res_title"))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundColor(.white)
+                        Text(viewModel.tr("settings_modal.oot_fixed_res_desc"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                    }
+                    Spacer(minLength: 12)
+                    Toggle("", isOn: $viewModel.activeSettingsConfig.ootFixedResolution)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                
+                Divider().background(Color.white.opacity(0.12))
+                
+                // Microphone Support
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(viewModel.tr("settings_modal.oot_mic_title"))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundColor(.white)
+                        Text(viewModel.tr("settings_modal.oot_mic_desc"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                    }
+                    Spacer(minLength: 12)
+                    Toggle("", isOn: $viewModel.activeSettingsConfig.ootMicrophone)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                
+                // Badge indicating the 6 enhancements
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(Color(red: 0.13, green: 0.77, blue: 0.37))
+                    Text(viewModel.tr("settings_modal.oot_status_active"))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.92))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.black.opacity(0.28))
+                )
+            }
+        }
+    }
+    
+    private var ootUpscalerDescription: String {
+        switch viewModel.activeSettingsConfig.ootUpscalerMode {
+        case "off":
+            return viewModel.tr("settings_modal.oot_desc_ultraboost")
+        case "metalfx":
+            return viewModel.tr("settings_modal.oot_desc_metalfx")
+        default:
+            return viewModel.tr("settings_modal.oot_desc_original")
+        }
     }
 }

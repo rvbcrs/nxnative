@@ -6,6 +6,7 @@ extension AppViewModel {
     // MARK: - Gamepad Settings Modal Navigation
     public func handleSettingsModalGamepadAction(_ action: GamepadAction) {
         guard let game = gameForSettingsSheet else { return }
+        let isOot = (game.titleId?.uppercased() == "0400486024DEC000") || game.name.localizedCaseInsensitiveContains("Ocarina")
         let totalFocusCount = 10
         
         switch action {
@@ -38,7 +39,14 @@ extension AppViewModel {
                     let updated = max(0.50, round((current - 0.05) * 100) / 100)
                     activeSettingsConfig.renderScale = updated
                 case 5:
-                    activeSettingsConfig.enableMetalFXUpscale.toggle()
+                    if isOot {
+                        let modes = ["off", "metalfx", "game"]
+                        let curIdx = modes.firstIndex(of: activeSettingsConfig.ootUpscalerMode) ?? 0
+                        let nextIdx = (curIdx - 1 + modes.count) % modes.count
+                        activeSettingsConfig.ootUpscalerMode = modes[nextIdx]
+                    } else {
+                        activeSettingsConfig.enableMetalFXUpscale.toggle()
+                    }
                 case 6:
                     cycleGameControllerProfile(step: -1)
                 case 7:
@@ -69,7 +77,14 @@ extension AppViewModel {
                     let updated = min(1.00, round((current + 0.05) * 100) / 100)
                     activeSettingsConfig.renderScale = updated
                 case 5:
-                    activeSettingsConfig.enableMetalFXUpscale.toggle()
+                    if isOot {
+                        let modes = ["off", "metalfx", "game"]
+                        let curIdx = modes.firstIndex(of: activeSettingsConfig.ootUpscalerMode) ?? 0
+                        let nextIdx = (curIdx + 1) % modes.count
+                        activeSettingsConfig.ootUpscalerMode = modes[nextIdx]
+                    } else {
+                        activeSettingsConfig.enableMetalFXUpscale.toggle()
+                    }
                 case 6:
                     cycleGameControllerProfile(step: 1)
                 case 7:
@@ -104,7 +119,14 @@ extension AppViewModel {
                         activeSettingsConfig.renderScale = 0.50
                     }
                 case 5:
-                    activeSettingsConfig.enableMetalFXUpscale.toggle()
+                    if isOot {
+                        let modes = ["off", "metalfx", "game"]
+                        let curIdx = modes.firstIndex(of: activeSettingsConfig.ootUpscalerMode) ?? 0
+                        let nextIdx = (curIdx + 1) % modes.count
+                        activeSettingsConfig.ootUpscalerMode = modes[nextIdx]
+                    } else {
+                        activeSettingsConfig.enableMetalFXUpscale.toggle()
+                    }
                 case 6:
                     cycleGameControllerProfile(step: 1)
                 case 7:
