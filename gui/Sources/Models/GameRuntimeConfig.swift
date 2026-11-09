@@ -7,6 +7,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
     public var renderScale: Double // 0.5 to 1.0
     public var enableMetalFXUpscale: Bool // true = MetalFX, false = off
     public var enableGameMode: Bool // true = Full Screen (macOS Game Mode ON), false = Windowed
+    public var enableGamepadProfile: Bool // true = Apply custom gamepad profile remapping, false = Native 1:1 controller input
     public var controllerProfileId: String? // nil = Global Active Profile; UUID string = Pinned Profile
     public var playerProfileIds: [String: String]? // [PlayerSlot: ProfileUUID] (ex: "0": "...", "1": "...")
     
@@ -24,6 +25,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         renderScale: Double = 1.0,
         enableMetalFXUpscale: Bool = false,
         enableGameMode: Bool = true,
+        enableGamepadProfile: Bool = true,
         controllerProfileId: String? = nil,
         playerProfileIds: [String: String]? = nil,
         ootUpscalerMode: String = "off",
@@ -38,6 +40,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.renderScale = renderScale
         self.enableMetalFXUpscale = enableMetalFXUpscale
         self.enableGameMode = enableGameMode
+        self.enableGamepadProfile = enableGamepadProfile
         self.controllerProfileId = controllerProfileId
         self.playerProfileIds = playerProfileIds
         self.ootUpscalerMode = ootUpscalerMode
@@ -55,6 +58,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.renderScale = try container.decodeIfPresent(Double.self, forKey: .renderScale) ?? 1.0
         self.enableMetalFXUpscale = try container.decodeIfPresent(Bool.self, forKey: .enableMetalFXUpscale) ?? false
         self.enableGameMode = try container.decodeIfPresent(Bool.self, forKey: .enableGameMode) ?? true
+        self.enableGamepadProfile = try container.decodeIfPresent(Bool.self, forKey: .enableGamepadProfile) ?? true
         self.controllerProfileId = try container.decodeIfPresent(String.self, forKey: .controllerProfileId)
         self.playerProfileIds = try container.decodeIfPresent([String: String].self, forKey: .playerProfileIds)
         self.ootUpscalerMode = try container.decodeIfPresent(String.self, forKey: .ootUpscalerMode) ?? "off"
@@ -73,6 +77,8 @@ public struct GameRuntimeConfig: Codable, Equatable {
             "DM_RENDER_SCALE": String(format: "%.2f", locale: posixLocale, renderScale),
             "DM_PRESENT_UPSCALE": enableMetalFXUpscale ? "metalfx" : "off",
             "DM_FULLSCREEN": enableGameMode ? "1" : "0",
+            "DM_ENABLE_GAMEPAD_PROFILE": enableGamepadProfile ? "1" : "0",
+            "DM_DISABLE_GAMEPAD_REMAP": enableGamepadProfile ? "0" : "1",
             "DM_LAUNCHER": "0"
         ]
         if let sp = savePath, !sp.isEmpty {
@@ -105,6 +111,8 @@ public struct GameRuntimeConfig: Codable, Equatable {
         DM_RENDER_SCALE=\(String(format: "%.2f", locale: posixLocale, renderScale))
         DM_PRESENT_UPSCALE=\(enableMetalFXUpscale ? "metalfx" : "off")
         DM_FULLSCREEN=\(enableGameMode ? "1" : "0")
+        DM_ENABLE_GAMEPAD_PROFILE=\(enableGamepadProfile ? "1" : "0")
+        DM_DISABLE_GAMEPAD_REMAP=\(enableGamepadProfile ? "0" : "1")
         DM_LAUNCHER=0
         """
         if let pid = controllerProfileId, !pid.isEmpty {
@@ -186,7 +194,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
     }
 
     private func mergedEnvContent(existing: String?, isOot: Bool = false) -> String {
-        let baseManagedKeys = ["DM_FPS_TARGET", "DM_METAL_HUD", "DM_OPMODE", "DM_RENDER_SCALE", "DM_PRESENT_UPSCALE", "DM_FULLSCREEN", "DM_LAUNCHER", "DM_CONTROLLER_PROFILE_ID"]
+        let baseManagedKeys = ["DM_FPS_TARGET", "DM_METAL_HUD", "DM_OPMODE", "DM_RENDER_SCALE", "DM_PRESENT_UPSCALE", "DM_FULLSCREEN", "DM_ENABLE_GAMEPAD_PROFILE", "DM_DISABLE_GAMEPAD_REMAP", "DM_LAUNCHER", "DM_CONTROLLER_PROFILE_ID"]
         let ootManagedKeys = ["DM_UPSCALER", "DM_SHARPEN", "DM_FIXED_RESOLUTION", "DM_FIXED_SCALE", "DM_MIC", "DM_NVN_COND_CONSERVATIVE", "DM_TEX_RELEASE", "DM_FPS_HOLD", "DM_THERMAL_CAP"]
         let managedKeys = isOot ? (baseManagedKeys + ootManagedKeys) : baseManagedKeys
         var preservedLines: [String] = []
@@ -249,6 +257,10 @@ public struct GameRuntimeConfig: Codable, Equatable {
                 config.enableMetalFXUpscale = (val.lowercased() == "metalfx" || val == "1")
             case "DM_FULLSCREEN":
                 config.enableGameMode = (val != "0")
+            case "DM_ENABLE_GAMEPAD_PROFILE":
+                config.enableGamepadProfile = (val != "0")
+            case "DM_DISABLE_GAMEPAD_REMAP":
+                config.enableGamepadProfile = (val != "1")
             case "DM_CONTROLLER_PROFILE_ID":
                 config.controllerProfileId = val.isEmpty ? nil : val
             case "DM_UPSCALER":

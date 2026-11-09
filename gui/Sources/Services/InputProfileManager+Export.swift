@@ -36,6 +36,11 @@ extension InputProfileManager {
     public func exportCompositeDictionary(baseProfile: ControllerProfile? = nil, config: GameRuntimeConfig? = nil) -> [String: Any] {
         let base = baseProfile ?? activeProfile
         var dict = base.exportDictionary()
+        let isGamepadProfileEnabled = config?.enableGamepadProfile ?? true
+        dict["enableGamepadProfile"] = isGamepadProfileEnabled
+        if !isGamepadProfileEnabled {
+            dict["gamepad"] = [:]
+        }
 
         var playersDict: [String: Any] = [:]
         for pIdx in 0..<8 {
@@ -52,7 +57,12 @@ extension InputProfileManager {
             } else {
                 pProfile = profile(forPlayer: pIdx)
             }
-            playersDict[String(pIdx)] = pProfile.exportDictionary()
+            var pDict = pProfile.exportDictionary()
+            pDict["enableGamepadProfile"] = isGamepadProfileEnabled
+            if !isGamepadProfileEnabled {
+                pDict["gamepad"] = [:]
+            }
+            playersDict[String(pIdx)] = pDict
         }
         dict["players"] = playersDict
         return dict

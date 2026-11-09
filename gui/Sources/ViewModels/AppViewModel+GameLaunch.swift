@@ -96,6 +96,9 @@ extension AppViewModel {
             if FileManager.default.fileExists(atPath: bundleMapping.path) {
                 env["DM_INPUT_MAPPING"] = bundleMapping.path
             }
+            if !config.enableGamepadProfile {
+                env["DM_DISABLE_GAMEPAD_REMAP"] = "1"
+            }
             env["DM_MOUSE_RIGHT_STICK"] = prof.mouseAsRightStick ? "1" : "0"
             env["DM_MOUSE_SENSITIVITY"] = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), prof.mouseSensitivity)
             env["DM_MOUSE_INVERT_X"] = prof.mouseInvertX ? "1" : "0"

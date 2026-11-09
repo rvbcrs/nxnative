@@ -368,8 +368,11 @@ static void load_custom_input_mapping(void) {
             }
         }
     }
+    const char *env_dgr = getenv("DM_DISABLE_GAMEPAD_REMAP");
+    BOOL disable_gamepad_remap = (env_dgr && atoi(env_dgr) == 1) || (dict[@"enableGamepadProfile"] && ![dict[@"enableGamepadProfile"] boolValue]);
+
     NSDictionary *gp = dict[@"gamepad"];
-    if ([gp isKindOfClass:[NSDictionary class]] && [gp count] > 0) {
+    if (!disable_gamepad_remap && [gp isKindOfClass:[NSDictionary class]] && [gp count] > 0) {
         g_has_custom_gamepad_map = 1;
         if (gp[@"buttonA"]) g_elem_a = parse_switch_btn(gp[@"buttonA"]);
         if (gp[@"buttonB"]) g_elem_b = parse_switch_btn(gp[@"buttonB"]);
@@ -411,7 +414,7 @@ static void load_custom_input_mapping(void) {
                 g_player_maps[p].deadzone = [pDict[@"analogDeadzone"] floatValue];
             }
             NSDictionary *pGp = pDict[@"gamepad"];
-            if ([pGp isKindOfClass:[NSDictionary class]] && [pGp count] > 0) {
+            if (!disable_gamepad_remap && [pGp isKindOfClass:[NSDictionary class]] && [pGp count] > 0) {
                 g_player_maps[p].has_custom = 1;
                 if (pGp[@"buttonA"]) g_player_maps[p].a = parse_switch_btn(pGp[@"buttonA"]);
                 if (pGp[@"buttonB"]) g_player_maps[p].b = parse_switch_btn(pGp[@"buttonB"]);
@@ -431,6 +434,11 @@ static void load_custom_input_mapping(void) {
                 if (pGp[@"dpad.right"]) g_player_maps[p].dright = parse_switch_btn(pGp[@"dpad.right"]);
             }
         }
+    }
+    if (disable_gamepad_remap) {
+        g_has_custom_gamepad_map = 0;
+        for (int p = 0; p < DM_PLAYERS; p++) g_player_maps[p].has_custom = 0;
+        LOG("gamepad profile remapping disabled (native 1:1 controller input active)");
     }
     LOG("custom input mapping loaded from %s (profile: %s, deadzone: %.2f)", [targetPath UTF8String], [dict[@"name"] UTF8String] ?: "default", g_deadzone);
 }

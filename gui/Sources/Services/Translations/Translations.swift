@@ -171,20 +171,35 @@ public enum Translations {
     ]
 
     private static let controllerProfileEn: [String: String] = [
-        "settings_modal.controller_profile_title": "Controller Profile",
-        "settings_modal.controller_profile_desc": "Choose a specific controller profile to always use for this game, or follow the global active profile.",
-        "settings_modal.controller_profile_global": "Global Default (%@)"
+        "settings_modal.controller_profile_title": "Gamepad Profile & Remapping",
+        "settings_modal.controller_profile_desc": "Choose a specific controller profile for this game, or follow the global profile.",
+        "settings_modal.controller_profile_global": "Global Default (%@)",
+        "settings_modal.gamepad_profile_enabled": "Gamepad Profile Remapping Active",
+        "settings_modal.gamepad_profile_disabled": "Native Controller Input (Remapping Disabled)",
+        "settings_modal.gamepad_profile_desc_on": "Applies custom button mappings, curves, and selected profiles to this game.",
+        "settings_modal.gamepad_profile_desc_off": "Passes raw 1:1 controller signals to prevent conflicts with in-game button mapping.",
+        "settings_modal.gamepad_profile_native_notice": "Native Controller Input: Auto-remapping is bypassed to prevent conflicts with in-game button mapping."
     ]
 
     private static let controllerProfilePtBR: [String: String] = [
-        "settings_modal.controller_profile_title": "Perfil de Controle",
-        "settings_modal.controller_profile_desc": "Escolha qual perfil de controle criado utilizar sempre neste jogo em específico, ou siga o perfil global ativo.",
-        "settings_modal.controller_profile_global": "Padrão Global (%@)"
+        "settings_modal.controller_profile_title": "Perfil de Controle e Remapeamento",
+        "settings_modal.controller_profile_desc": "Escolha um perfil de controle para este jogo ou siga o perfil global ativo.",
+        "settings_modal.controller_profile_global": "Padrão Global (%@)",
+        "settings_modal.gamepad_profile_enabled": "Remapeamento de Controle Ativo",
+        "settings_modal.gamepad_profile_disabled": "Entrada Nativa de Controle (Remapeamento Desativado)",
+        "settings_modal.gamepad_profile_desc_on": "Aplica remapeamento de botões, curvas e perfis selecionados a este jogo.",
+        "settings_modal.gamepad_profile_desc_off": "Envia comandos 1:1 diretos para evitar conflitos com o remapeamento próprio do jogo.",
+        "settings_modal.gamepad_profile_native_notice": "Entrada Nativa de Controle: Auto-remapeamento desativado para evitar conflito com os controles do jogo."
     ]
 
     private static let controllerProfilePtPT: [String: String] = [
-        "settings_modal.controller_profile_title": "Perfil de Comando",
-        "settings_modal.controller_profile_desc": "Escolhe qual perfil de comando criado utilizar sempre neste jogo em específico, ou segue o perfil global ativo.",
-        "settings_modal.controller_profile_global": "Padrão Global (%@)"
+        "settings_modal.controller_profile_title": "Perfil de Comando e Remapeamento",
+        "settings_modal.controller_profile_desc": "Escolhe um perfil de comando para este jogo ou segue o perfil global ativo.",
+        "settings_modal.controller_profile_global": "Padrão Global (%@)",
+        "settings_modal.gamepad_profile_enabled": "Remapeamento de Comando Ativo",
+        "settings_modal.gamepad_profile_disabled": "Entrada Nativa de Comando (Remapeamento Desativado)",
+        "settings_modal.gamepad_profile_desc_on": "Aplica remapeamento de botões, curvas e perfis selecionados a este jogo.",
+        "settings_modal.gamepad_profile_desc_off": "Envia comandos 1:1 diretos para evitar conflitos com o remapeamento próprio do jogo.",
+        "settings_modal.gamepad_profile_native_notice": "Entrada Nativa de Comando: Auto-remapeamento desativado para evitar conflito com os controlos do jogo."
     ]
 }
