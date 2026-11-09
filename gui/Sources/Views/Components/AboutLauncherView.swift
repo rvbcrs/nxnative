@@ -62,7 +62,7 @@ public struct AboutLauncherView: View {
                     
                     Text(viewModel.tr("about.subtitle"))
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundColor(NXTheme.textSecondary)
+                        .foregroundColor(NXTheme.modalDescription)
                 }
                 
                 Spacer()
@@ -98,7 +98,7 @@ public struct AboutLauncherView: View {
                     
                     Text(viewModel.tr("about.desc"))
                         .font(.system(size: 10.5))
-                        .foregroundColor(NXTheme.textSecondary)
+                        .foregroundColor(NXTheme.modalDescription)
                 }
                 
                 Spacer()
@@ -160,7 +160,7 @@ public struct AboutLauncherView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(viewModel.tr("about.core_ack"))
                     .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                    .foregroundColor(.white.opacity(0.75))
+                    .foregroundColor(NXTheme.modalDescription)
                     .tracking(0.6)
                 
                 NXGlassContainer(spacing: 8) {
@@ -223,7 +223,7 @@ public struct AboutLauncherView: View {
                         .foregroundColor(.white)
                     Text(role)
                         .font(.system(size: 9.5))
-                        .foregroundColor(.white.opacity(0.85))
+                        .foregroundColor(NXTheme.modalDescription)
                         .lineLimit(1)
                 }
                 Spacer()

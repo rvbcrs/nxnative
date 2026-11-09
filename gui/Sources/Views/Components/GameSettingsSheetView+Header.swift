@@ -134,7 +134,7 @@ extension GameSettingsSheetView {
                          ? viewModel.tr("settings_modal.cover_custom_desc")
                          : viewModel.tr("settings_modal.cover_auto_desc"))
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.white.opacity(0.88))
+                        .foregroundColor(NXTheme.modalDescription)
                         .fixedSize(horizontal: false, vertical: true)
                     
                     NXGlassContainer(spacing: 8) {
@@ -183,7 +183,7 @@ extension GameSettingsSheetView {
                 
                 Text(viewModel.tr("settings_modal.management_desc"))
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.white.opacity(0.88))
+                    .foregroundColor(NXTheme.modalDescription)
                 
                 HStack(spacing: 12) {
                     Spacer()

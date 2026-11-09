@@ -34,7 +34,6 @@ extension PersonalizationView {
                 if soundService.isSoundEnabled {
                     HStack(spacing: 8) {
                         soundPreviewButton(title: "Click", type: .click)
-                        soundPreviewButton(title: "Focus", type: .focus)
                         soundPreviewButton(title: "Tab", type: .tabSwitch)
                         soundPreviewButton(title: "Launch", type: .launch)
                     }

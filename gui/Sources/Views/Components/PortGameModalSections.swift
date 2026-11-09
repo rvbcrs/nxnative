@@ -60,7 +60,7 @@ public struct PortPlatformSelectorView: View {
                     }
                     Text(desc)
                         .font(.system(size: 10))
-                        .foregroundColor(NXTheme.textSecondary)
+                        .foregroundColor(NXTheme.modalDescription)
                         .lineLimit(2)
                 }
                 .opacity(isIosDisabled ? 0.35 : 1.0)
@@ -176,7 +176,7 @@ public struct PortIosDeployChoiceView: View {
                             if deviceService.connectedDevices.isEmpty {
                                 Text(L10n.t("settings_modal.no_devices"))
                                     .font(.system(size: 10))
-                                    .foregroundColor(NXTheme.textSecondary)
+                                    .foregroundColor(NXTheme.modalDescription)
                             } else {
                                 Picker("", selection: $deviceService.selectedDevice) {
                                     ForEach(deviceService.connectedDevices) { dev in
@@ -209,7 +209,7 @@ public struct PortIosDeployChoiceView: View {
                             if deviceService.signingTeams.isEmpty {
                                 Text(L10n.t("settings_modal.no_teams_found"))
                                     .font(.system(size: 10))
-                                    .foregroundColor(NXTheme.textSecondary)
+                                    .foregroundColor(NXTheme.modalDescription)
                             } else {
                                 Picker("", selection: $deviceService.selectedSigningTeam) {
                                     Text(L10n.t("settings.ios_unsigned_sideloading")).tag(Optional<DeveloperSigningTeam>.none)
@@ -256,7 +256,7 @@ public struct PortIosDeployChoiceView: View {
                     if let sub = subtitle, !sub.isEmpty {
                         Text(sub)
                             .font(.system(size: 9.5))
-                            .foregroundColor(NXTheme.textSecondary)
+                            .foregroundColor(NXTheme.modalDescription)
                     }
                 }
                 Spacer()
@@ -299,7 +299,7 @@ public struct PortAdvancedSettingsView: View {
                         .foregroundColor(NXTheme.secondary)
                     Text(viewModel.tr("port_modal.advanced_settings"))
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundColor(NXTheme.textSecondary)
+                        .foregroundColor(NXTheme.modalDescription)
                     Spacer()
                 }
                 .padding(6)
@@ -330,7 +330,7 @@ public struct PortAdvancedSettingsView: View {
                         }
                         Text(viewModel.tr("port_modal.romfs_split_desc"))
                             .font(.system(size: 10))
-                            .foregroundColor(NXTheme.textSecondary)
+                            .foregroundColor(NXTheme.modalDescription)
                         
                         NXLiquidGlassSlider(
                             value: $viewModel.autoRomfsSplitLimitGB,

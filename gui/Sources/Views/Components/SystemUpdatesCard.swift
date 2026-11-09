@@ -53,9 +53,9 @@ public struct SystemUpdatesCard: View {
                                 .clipShape(Capsule())
                             }
                             
-                            Text("GitLab: rennan-group2/nxnative_Launcher · Upstream: seedds/nxnative")
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundColor(NXTheme.textSecondary)
+                            Text("Official Distribution & Upstream Engine Sync")
+                                .font(.system(size: 12))
+                                .foregroundColor(NXTheme.modalDescription)
                         }
                         
                         Spacer()
@@ -80,7 +80,7 @@ public struct SystemUpdatesCard: View {
                             ProgressView().controlSize(.small)
                             Text(viewModel.tr("updates.checking_desc"))
                                 .font(.system(size: 12))
-                                .foregroundColor(NXTheme.textSecondary)
+                                .foregroundColor(NXTheme.modalDescription)
                             Spacer()
                         }
                         .padding(.vertical, 4)
@@ -95,7 +95,7 @@ public struct SystemUpdatesCard: View {
                                     .foregroundColor(.white)
                                 Text(viewModel.updateSuccessBanner ?? viewModel.tr("updates.completed_desc"))
                                     .font(.system(size: 11))
-                                    .foregroundColor(NXTheme.textSecondary)
+                                    .foregroundColor(NXTheme.modalDescription)
                             }
                             Spacer()
                             Button(viewModel.tr("updates.relaunch_now")) {
@@ -117,7 +117,7 @@ public struct SystemUpdatesCard: View {
                                     .foregroundColor(.white)
                                 Text(err)
                                     .font(.system(size: 11))
-                                    .foregroundColor(NXTheme.textSecondary)
+                                    .foregroundColor(NXTheme.modalDescription)
                             }
                             Spacer()
                             Button(viewModel.tr("updates.try_again")) {
@@ -139,14 +139,9 @@ public struct SystemUpdatesCard: View {
                                     .foregroundColor(.white)
                                 Text(viewModel.tr("updates.found_desc", info.localCommit, info.remoteCommit, info.commitMessages.count))
                                     .font(.system(size: 11, design: .monospaced))
-                                    .foregroundColor(NXTheme.textSecondary)
+                                    .foregroundColor(NXTheme.modalDescription)
                             }
                             Spacer()
-                            Button(viewModel.tr("updates.update_to_new_version")) {
-                                SoundEffectService.shared.play(.click)
-                                viewModel.applyUpdate(autoRelaunch: true)
-                            }
-                            .buttonStyle(NXPrimaryButtonStyle())
                         }
                         .padding(12)
                         .nxGlassCard(cornerRadius: 12, tint: NXTheme.primary.opacity(0.25))
@@ -157,7 +152,7 @@ public struct SystemUpdatesCard: View {
                                 .foregroundColor(Color(red: 0.13, green: 0.77, blue: 0.37))
                             Text(viewModel.tr("updates.already_latest_desc"))
                                 .font(.system(size: 12))
-                                .foregroundColor(NXTheme.textSecondary)
+                                .foregroundColor(NXTheme.modalDescription)
                             Spacer()
                         }
                     }

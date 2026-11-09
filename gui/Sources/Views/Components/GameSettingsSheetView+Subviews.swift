@@ -128,7 +128,7 @@ extension GameSettingsSheetView {
             }
             Text(text)
                 .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundColor(NXTheme.textSecondary)
+                .foregroundColor(NXTheme.modalDescription)
         }
     }
     

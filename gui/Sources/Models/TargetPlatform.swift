@@ -1,6 +1,6 @@
 import Foundation
 
-public enum TargetPlatform: String, CaseIterable, Identifiable {
+public enum TargetPlatform: String, CaseIterable, Identifiable, Codable {
     case macApp = "mac-app"
     case ios = "ios"
     case nonSwitch = "non-switch"

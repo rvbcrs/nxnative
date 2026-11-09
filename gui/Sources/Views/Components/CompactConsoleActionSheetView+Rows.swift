@@ -128,7 +128,7 @@ private struct CompactConsoleActionRowButton: View {
                     
                     Text(subtitle)
                         .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                        .foregroundColor(isHighlighted ? .white.opacity(0.96) : .white.opacity(0.82))
+                        .foregroundColor(isHighlighted ? .white.opacity(0.96) : NXTheme.modalDescription)
                 }
                 
                 Spacer()

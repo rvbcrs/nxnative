@@ -106,7 +106,7 @@ public struct NxDeploymentBatchModalView: View {
                     .foregroundColor(NXTheme.textPrimary)
                 Text(L10n.t("nxn_launcher.batch_modal_subtitle"))
                     .font(.system(size: 11))
-                    .foregroundColor(NXTheme.textSecondary)
+                    .foregroundColor(NXTheme.modalDescription)
             }
 
             Spacer()
@@ -158,7 +158,7 @@ public struct NxDeploymentBatchModalView: View {
                     .foregroundColor(NXTheme.textPrimary)
                 Text("ID: \(game.titleId ?? "N/A")  ·  Versão: \(game.versionString ?? "1.0.0")")
                     .font(.system(size: 10, design: .monospaced))
-                    .foregroundColor(NXTheme.textSecondary)
+                    .foregroundColor(NXTheme.modalDescription)
             }
 
             Spacer()
@@ -195,7 +195,7 @@ public struct NxDeploymentBatchModalView: View {
                     .foregroundColor(NXTheme.textPrimary)
                 Text("Tamanho total estimado: \(totalSelectedSizeFormatted)")
                     .font(.system(size: 10))
-                    .foregroundColor(NXTheme.textSecondary)
+                    .foregroundColor(NXTheme.modalDescription)
             }
 
             Spacer()

@@ -1,8 +1,8 @@
 import Foundation
 import AppKit
 
-public struct PortedGame: Identifiable, Hashable {
-    public let id = UUID()
+public struct PortedGame: Identifiable, Hashable, Codable {
+    public let id: UUID
     public let name: String
     public let url: URL
     public let platform: TargetPlatform
@@ -11,6 +11,10 @@ public struct PortedGame: Identifiable, Hashable {
     public let bundleId: String?
     public let titleId: String?
     public let versionString: String?
+    
+    enum CodingKeys: String, CodingKey {
+        case name, url, platform, sizeBytes, modificationDate, bundleId, titleId, versionString
+    }
     
     public init(
         name: String,
@@ -22,6 +26,7 @@ public struct PortedGame: Identifiable, Hashable {
         titleId: String? = nil,
         versionString: String? = nil
     ) {
+        self.id = UUID()
         self.name = name
         self.url = url
         self.platform = platform
@@ -30,6 +35,31 @@ public struct PortedGame: Identifiable, Hashable {
         self.bundleId = bundleId
         self.titleId = titleId
         self.versionString = versionString
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = UUID()
+        self.name = try container.decode(String.self, forKey: .name)
+        self.url = try container.decode(URL.self, forKey: .url)
+        self.platform = try container.decode(TargetPlatform.self, forKey: .platform)
+        self.sizeBytes = try container.decode(Int64.self, forKey: .sizeBytes)
+        self.modificationDate = try container.decode(Date.self, forKey: .modificationDate)
+        self.bundleId = try container.decodeIfPresent(String.self, forKey: .bundleId)
+        self.titleId = try container.decodeIfPresent(String.self, forKey: .titleId)
+        self.versionString = try container.decodeIfPresent(String.self, forKey: .versionString)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(name, forKey: .name)
+        try container.encode(url, forKey: .url)
+        try container.encode(platform, forKey: .platform)
+        try container.encode(sizeBytes, forKey: .sizeBytes)
+        try container.encode(modificationDate, forKey: .modificationDate)
+        try container.encodeIfPresent(bundleId, forKey: .bundleId)
+        try container.encodeIfPresent(titleId, forKey: .titleId)
+        try container.encodeIfPresent(versionString, forKey: .versionString)
     }
     
     public var uniqueKey: String {

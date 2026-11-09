@@ -132,7 +132,7 @@ public struct PortGameModalView: View {
                     if let tid = game.titleId, !tid.isEmpty {
                         Text(tid)
                             .font(.system(size: 10, design: .monospaced))
-                            .foregroundColor(NXTheme.textSecondary)
+                            .foregroundColor(NXTheme.modalDescription)
                     }
                     
                     if game.isSwitch2 || game.isNup {
@@ -218,7 +218,7 @@ public struct PortGameModalView: View {
                         Spacer()
                         Text("\(estimate.shaderCount.formatted()) shaders")
                             .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .foregroundColor(NXTheme.textSecondary)
+                            .foregroundColor(NXTheme.modalDescription)
                     }
                 }
                 
@@ -226,11 +226,11 @@ public struct PortGameModalView: View {
                 HStack(spacing: 6) {
                     Image(systemName: estimate.isCached ? "bolt.shield.fill" : "info.circle")
                         .font(.system(size: 10))
-                        .foregroundColor(estimate.isCached ? Color(red: 0.15, green: 0.85, blue: 0.50) : NXTheme.textSecondary)
+                        .foregroundColor(estimate.isCached ? Color(red: 0.15, green: 0.85, blue: 0.50) : NXTheme.modalDescription)
                     
                     Text(estimate.isCached ? viewModel.tr("port_modal.estimate_cached_note") : viewModel.tr("port_modal.estimate_cold_build_note"))
                         .font(.system(size: 10, weight: .regular))
-                        .foregroundColor(NXTheme.textSecondary)
+                        .foregroundColor(NXTheme.modalDescription)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -248,7 +248,7 @@ public struct PortGameModalView: View {
                 if game.updateCount == 0 && game.dlcCount == 0 {
                     Text(viewModel.tr("port_modal.no_updates_dlcs"))
                         .font(.system(size: 11))
-                        .foregroundColor(NXTheme.textSecondary)
+                        .foregroundColor(NXTheme.modalDescription)
                 } else {
                     HStack(spacing: 8) {
                         if game.updateCount > 0 {
@@ -309,7 +309,7 @@ public struct PortGameModalView: View {
                                 .foregroundColor(NXTheme.textPrimary)
                             Text(viewModel.tr("build.core_repo_missing_desc"))
                                 .font(.system(size: 10))
-                                .foregroundColor(NXTheme.textSecondary)
+                                .foregroundColor(NXTheme.modalDescription)
                         }
                         Spacer()
                     }
@@ -329,7 +329,7 @@ public struct PortGameModalView: View {
                                 .foregroundColor(NXTheme.textPrimary)
                             Text(viewModel.tr("system.keys_missing_desc"))
                                 .font(.system(size: 10))
-                                .foregroundColor(NXTheme.textSecondary)
+                                .foregroundColor(NXTheme.modalDescription)
                         }
                         Spacer()
                         Button(action: {

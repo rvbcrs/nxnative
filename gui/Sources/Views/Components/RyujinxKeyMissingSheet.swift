@@ -25,7 +25,7 @@ public struct RyujinxKeyMissingSheet: View {
                     
                     Text(viewModel.tr("system.ryujinx_not_found_desc"))
                         .font(.system(size: 11))
-                        .foregroundColor(NXTheme.textSecondary)
+                        .foregroundColor(NXTheme.modalDescription)
                 }
                 Spacer()
             }
@@ -45,7 +45,7 @@ public struct RyujinxKeyMissingSheet: View {
                 
                 Text(viewModel.tr("system.drop_keys_subtitle"))
                     .font(.system(size: 10))
-                    .foregroundColor(NXTheme.textMuted)
+                    .foregroundColor(NXTheme.modalDescription)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 120)

@@ -10,7 +10,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
     public var controllerProfileId: String? // nil = Global Active Profile; UUID string = Pinned Profile
     public var playerProfileIds: [String: String]? // [PlayerSlot: ProfileUUID] (ex: "0": "...", "1": "...")
     
-    // Zelda OoT Enhanced Mode (swordboiMacNative optimizations)
+    // Zelda OoT Enhanced Mode optimizations
     public var ootUpscalerMode: String // "off" = Ultra Boost (Bypass NDSR + AMD CAS), "metalfx" = MetalFX, "game" = Original NDSR
     public var ootSharpen: Double // 0.0 to 1.0 (default 0.35)
     public var ootFixedResolution: Bool // default true (lock internal render scale to 100% native)

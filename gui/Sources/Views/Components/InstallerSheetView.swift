@@ -24,7 +24,7 @@ public struct InstallerSheetView: View {
                     if let item = viewModel.installerCurrentItem {
                         Text(viewModel.tr("installer_modal.installing_item", item))
                             .font(.system(size: 12))
-                            .foregroundColor(NXTheme.textSecondary)
+                            .foregroundColor(NXTheme.modalDescription)
                     } else if !viewModel.isInstallingDependency {
                         Text(viewModel.tr("installer_modal.finished"))
                             .font(.system(size: 12, weight: .semibold))

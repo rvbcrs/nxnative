@@ -70,7 +70,7 @@ public struct GameSettingsSheetView: View {
                                     .foregroundColor(.white)
                                 Text(viewModel.tr("settings_modal.game_mode_desc"))
                                     .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                                    .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
                             }
                             Spacer(minLength: 12)
                             Toggle("", isOn: $viewModel.activeSettingsConfig.enableGameMode)
@@ -95,7 +95,7 @@ public struct GameSettingsSheetView: View {
                                     .foregroundColor(.white)
                                 Text(viewModel.tr("settings_modal.metal_hud_desc"))
                                     .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                                    .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
                             }
                             Spacer(minLength: 12)
                             Toggle("", isOn: $viewModel.activeSettingsConfig.enableMetalHUD)
@@ -126,7 +126,7 @@ public struct GameSettingsSheetView: View {
                                  ? viewModel.tr("settings_modal.docked_desc")
                                  : viewModel.tr("settings_modal.handheld_desc"))
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                                .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
                         }
                     }
                     .id("setting_row_3")
@@ -143,7 +143,7 @@ public struct GameSettingsSheetView: View {
                             HStack {
                                 Text(viewModel.tr("settings_modal.render_scale_label"))
                                     .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                                    .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
                                 Spacer()
                                 Text("\(Int(round(viewModel.activeSettingsConfig.renderScale * 100)))%")
                                     .font(.system(size: 13, weight: .bold, design: .monospaced))
@@ -201,7 +201,7 @@ public struct GameSettingsSheetView: View {
                                         .foregroundColor(.white)
                                     Text(viewModel.tr("settings_modal.metalfx_desc"))
                                         .font(.system(size: 11, weight: .medium))
-                                        .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                                        .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
                                 }
                                 Spacer(minLength: 12)
                                 Toggle("", isOn: $viewModel.activeSettingsConfig.enableMetalFXUpscale)
@@ -271,7 +271,7 @@ public struct GameSettingsSheetView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(viewModel.tr("settings_modal.oot_mode_label"))
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                        .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
                     
                     NXLiquidSegmentedPicker(
                         selection: $viewModel.activeSettingsConfig.ootUpscalerMode,
@@ -284,7 +284,7 @@ public struct GameSettingsSheetView: View {
                     
                     Text(ootUpscalerDescription)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.white.opacity(0.82))
+                        .foregroundColor(NXTheme.modalDescription)
                 }
                 
                 // CAS Sharpening Slider (when not game original)
@@ -293,7 +293,7 @@ public struct GameSettingsSheetView: View {
                         HStack {
                             Text(viewModel.tr("settings_modal.oot_cas_label"))
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                                .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
                             Spacer()
                             Text("\(Int(round(viewModel.activeSettingsConfig.ootSharpen * 100)))%")
                                 .font(.system(size: 13, weight: .bold, design: .monospaced))
@@ -341,7 +341,7 @@ public struct GameSettingsSheetView: View {
                             .foregroundColor(.white)
                         Text(viewModel.tr("settings_modal.oot_fixed_res_desc"))
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                            .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
                     }
                     Spacer(minLength: 12)
                     Toggle("", isOn: $viewModel.activeSettingsConfig.ootFixedResolution)
@@ -359,7 +359,7 @@ public struct GameSettingsSheetView: View {
                             .foregroundColor(.white)
                         Text(viewModel.tr("settings_modal.oot_mic_desc"))
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                            .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
                     }
                     Spacer(minLength: 12)
                     Toggle("", isOn: $viewModel.activeSettingsConfig.ootMicrophone)

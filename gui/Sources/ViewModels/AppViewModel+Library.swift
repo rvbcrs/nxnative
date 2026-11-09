@@ -13,6 +13,31 @@ extension AppViewModel {
     }
 
     // MARK: - Library Operations (Privacy-guarded)
+    private var libraryCacheURL: URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("nxnative")
+        try? FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
+        return appSupport.appendingPathComponent("library_cache.json")
+    }
+
+    public func loadLibraryCache() {
+        guard let data = try? Data(contentsOf: libraryCacheURL),
+              let cached = try? JSONDecoder().decode([PortedGame].self, from: data),
+              !cached.isEmpty else {
+            return
+        }
+        let visible = LibraryOrder.apply(to: cached.filter { !self.hiddenGamePaths.contains($0.url.standardized.path) })
+        self.libraryGames = visible
+        self.reconcileLibraryFocusState()
+    }
+
+    public func saveLibraryCache(games: [PortedGame]) {
+        DispatchQueue.global(qos: .utility).async {
+            guard let data = try? JSONEncoder().encode(games) else { return }
+            try? data.write(to: self.libraryCacheURL, options: .atomic)
+        }
+    }
+
     public func refreshLibrary(focusOnOutputURL: URL? = nil) {
         isScanningLibrary = true
         var searchDirs: [URL] = []
@@ -44,6 +69,7 @@ extension AppViewModel {
             DispatchQueue.main.async {
                 let visible = LibraryOrder.apply(to: games.filter { !self.hiddenGamePaths.contains($0.url.standardized.path) })
                 self.libraryGames = visible
+                self.saveLibraryCache(games: visible)
                 self.reconcileLibraryFocusState(preferredPortedURL: focusOnOutputURL)
                 self.isScanningLibrary = false
                 

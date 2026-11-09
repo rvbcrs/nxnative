@@ -52,6 +52,7 @@ public enum NXTheme {
     public static let textPrimary = Color.white
     public static let textSecondary = Color(red: 0xEE / 255.0, green: 0xF0 / 255.0, blue: 0xF8 / 255.0)
     public static let textMuted = Color(red: 0xCD / 255.0, green: 0xD1 / 255.0, blue: 0xE2 / 255.0)
+    public static let modalDescription = Color(white: 0.76)
     
     // MARK: - Gradients
     public static var primaryGradient: LinearGradient {

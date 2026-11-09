@@ -227,6 +227,10 @@ public struct SystemDirectoriesCard: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(NXTheme.textPrimary)
                     
+                    Text(viewModel.tr("system.ported_library_folder_desc"))
+                        .font(.system(size: 11))
+                        .foregroundColor(NXTheme.modalDescription)
+                    
                     HStack(spacing: 8) {
                         HStack {
                             if let lib = viewModel.libraryFolder {
@@ -238,7 +242,7 @@ public struct SystemDirectoriesCard: View {
                             } else {
                                 Text(viewModel.tr("system.default_games_folder"))
                                     .font(.system(size: 12))
-                                    .foregroundColor(NXTheme.textSecondary)
+                                    .foregroundColor(NXTheme.modalDescription)
                             }
                             Spacer()
                         }
@@ -250,6 +254,17 @@ public struct SystemDirectoriesCard: View {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .stroke(NXTheme.specularRim, lineWidth: 0.8)
                         )
+                        
+                        Button(action: {
+                            SoundEffectService.shared.play(.click)
+                            let target = viewModel.libraryFolder ?? URL(fileURLWithPath: viewModel.defaultInstallPath).appendingPathComponent("Games")
+                            viewModel.revealInFinder(url: target)
+                        }) {
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        .buttonStyle(NXSecondaryButtonStyle())
+                        .help("Reveal in Finder")
                         
                         Button(viewModel.tr("common.change")) {
                             viewModel.selectLibraryFolder()
@@ -297,7 +312,7 @@ public struct SystemDirectoriesCard: View {
                                  ? "\(viewModel.hiddenGamesCount) " + viewModel.tr("system.hidden_games_count_suffix")
                                  : viewModel.tr("system.hidden_games_none"))
                                 .font(.system(size: 12))
-                                .foregroundColor(viewModel.hasHiddenGames ? NXTheme.textPrimary : NXTheme.textSecondary)
+                                .foregroundColor(viewModel.hasHiddenGames ? NXTheme.textPrimary : NXTheme.modalDescription)
                             
                             Spacer()
                         }

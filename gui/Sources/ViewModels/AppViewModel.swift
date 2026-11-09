@@ -758,6 +758,7 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         }
         
         InputProfileManager.shared.exportActiveMappingToDisk(libraryFolder: self.libraryFolder)
+        loadLibraryCache()
         scanAllGameFolders()
         refreshLibrary()
         checkForUpdates(showModalIfAvailable: true)

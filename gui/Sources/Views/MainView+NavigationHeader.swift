@@ -86,10 +86,6 @@ extension MainView {
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundColor(NXTheme.textPrimary)
                     .lineLimit(1)
-                
-                if let update = viewModel.updateInfo, update.hasUpdate {
-                    UpdateHeaderIconButton(viewModel: viewModel)
-                }
             }
         }
         .padding(.leading, 0)
@@ -216,49 +212,4 @@ internal struct AddGameHeaderButton: View {
     }
 }
 
-internal struct UpdateHeaderIconButton: View {
-    @ObservedObject var viewModel: AppViewModel
-    @State private var isHovered: Bool = false
 
-    var body: some View {
-        Button(action: {
-            if viewModel.isBuilding {
-                SoundEffectService.shared.play(.error)
-                viewModel.logs.append(LogEntry(level: .warning, message: viewModel.tr("build.update_locked_during_build")))
-                return
-            }
-            SoundEffectService.shared.play(.click)
-            viewModel.openUpdateCheckerAndAutoInstall()
-        }) {
-            Group {
-                if viewModel.isBuilding {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 10))
-                        .foregroundColor(.white.opacity(0.85))
-                } else {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(.white)
-                }
-            }
-            .frame(width: 28, height: 28)
-            .contentShape(Circle())
-            .background(
-                Circle()
-                    .fill(isHovered ? NXTheme.secondary.opacity(0.85) : NXTheme.secondary.opacity(0.45))
-            )
-            .overlay(
-                Circle()
-                    .strokeBorder(
-                        isHovered ? Color.white : NXTheme.secondary.opacity(0.75),
-                        lineWidth: 1
-                    )
-            )
-            .animation(.easeInOut(duration: 0.18), value: isHovered)
-        }
-        .buttonStyle(.plain)
-        .nxNoFocusRing()
-        .help(viewModel.isBuilding ? viewModel.tr("build.update_locked_during_build") : viewModel.tr("nav.update_tooltip"))
-        .onHover { isHovered = $0 }
-    }
-}

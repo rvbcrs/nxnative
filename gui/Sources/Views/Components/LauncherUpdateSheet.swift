@@ -50,9 +50,9 @@ public struct LauncherUpdateSheet: View {
             ZStack {
                 Circle()
                     .fill(NXTheme.primaryGradient)
-                    .frame(width: 42, height: 42)
+                    .frame(width: 40, height: 40)
                 Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundColor(.white)
             }
             
@@ -60,12 +60,25 @@ public struct LauncherUpdateSheet: View {
                 Text(viewModel.tr("update_modal.title"))
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
-                Text(viewModel.tr("update_modal.repo_label"))
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(NXTheme.textSecondary)
+                Text(viewModel.updateInfo?.hasUpdate == true ? viewModel.tr("updates.new_version_available") : "NxNative System")
+                    .font(.system(size: 12))
+                    .foregroundColor(NXTheme.modalDescription)
             }
             
             Spacer()
+
+            Button(action: {
+                SoundEffectService.shared.play(.click)
+                dismiss()
+            }) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(NXTheme.textSecondary)
+                    .frame(width: 28, height: 28)
+                    .background(Color.white.opacity(0.08))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(PlainButtonStyle())
         }
     }
     
@@ -82,7 +95,7 @@ public struct LauncherUpdateSheet: View {
                         .foregroundColor(.white)
                     Text(viewModel.tr("update_modal.comparing"))
                         .font(.system(size: 11))
-                        .foregroundColor(NXTheme.textSecondary)
+                        .foregroundColor(NXTheme.modalDescription)
                 }
                 Spacer()
             }
@@ -100,7 +113,7 @@ public struct LauncherUpdateSheet: View {
                             .foregroundColor(.white)
                         Text(err)
                             .font(.system(size: 11))
-                            .foregroundColor(NXTheme.textSecondary)
+                            .foregroundColor(NXTheme.modalDescription)
                     }
                     Spacer()
                 }
@@ -168,7 +181,7 @@ public struct LauncherUpdateSheet: View {
                                     ForEach(info.upstreamCommitMessages, id: \.self) { msg in
                                         Text("• \(msg)")
                                             .font(.system(size: 10.5, design: .monospaced))
-                                            .foregroundColor(NXTheme.textSecondary)
+                                            .foregroundColor(NXTheme.modalDescription)
                                     }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -193,7 +206,7 @@ public struct LauncherUpdateSheet: View {
                             .foregroundColor(.white)
                         Text(viewModel.tr("update_modal.up_to_date_desc", info.localCommit))
                             .font(.system(size: 11.5))
-                            .foregroundColor(NXTheme.textSecondary)
+                            .foregroundColor(NXTheme.modalDescription)
                     }
                     Spacer()
                 }
@@ -207,7 +220,7 @@ public struct LauncherUpdateSheet: View {
                     .foregroundColor(.orange)
                 Text(viewModel.tr("update_modal.reach_error", viewModel.nxnativePath))
                     .font(.system(size: 11.5))
-                    .foregroundColor(NXTheme.textSecondary)
+                    .foregroundColor(NXTheme.modalDescription)
                 Spacer()
             }
             .padding(14)
@@ -278,7 +291,7 @@ public struct LauncherUpdateSheet: View {
                     .foregroundColor(.white)
                 Text(viewModel.updateSuccessBanner ?? "The new NxNative_Launcher.app bundle has been compiled and installed.")
                     .font(.system(size: 12))
-                    .foregroundColor(NXTheme.textSecondary)
+                    .foregroundColor(NXTheme.modalDescription)
                     .multilineTextAlignment(.center)
             }
             
@@ -348,11 +361,6 @@ public struct LauncherUpdateSheet: View {
                     .buttonStyle(NXPrimaryButtonStyle())
                     .disabled(viewModel.isBuilding)
                 }
-                
-                Button(viewModel.tr("common.close")) {
-                    dismiss()
-                }
-                .buttonStyle(NXSecondaryButtonStyle())
             }
         }
     }

@@ -7,8 +7,25 @@ public final class LibraryScanner {
     private var ipaMetadataCache: [String: (modDate: Date, size: Int64, game: PortedGame)] = [:]
     private var appSizeCache: [String: (modDate: Date, size: Int64)] = [:]
     private let cacheLock = NSLock()
+    private let appSizeDefaultsKey = "nxnative_library_scanner_app_sizes_v1"
     
-    private init() {}
+    private init() {
+        if let saved = UserDefaults.standard.dictionary(forKey: appSizeDefaultsKey) as? [String: [Double]] {
+            for (key, val) in saved {
+                if val.count >= 2 {
+                    appSizeCache[key] = (modDate: Date(timeIntervalSince1970: val[0]), size: Int64(val[1]))
+                }
+            }
+        }
+    }
+
+    private func saveAppSizeCacheLocked() {
+        var dict: [String: [Double]] = [:]
+        for (key, val) in appSizeCache {
+            dict[key] = [val.modDate.timeIntervalSince1970, Double(val.size)]
+        }
+        UserDefaults.standard.set(dict, forKey: appSizeDefaultsKey)
+    }
     
     public func scan(directories: [URL], extraAppURLs: [URL] = []) -> [PortedGame] {
         let fm = FileManager.default
@@ -306,6 +323,7 @@ public final class LibraryScanner {
             }
             cacheLock.lock()
             appSizeCache[pathKey] = (modDate: modDate, size: size)
+            saveAppSizeCacheLocked()
             cacheLock.unlock()
         }
         
@@ -403,10 +421,27 @@ public final class LibraryScanner {
     
     private func calculateDirectorySize(url: URL) -> Int64 {
         let fm = FileManager.default
+        let romfsImg = url.appendingPathComponent("Contents/Resources/romfs.img")
+        if let imgSize = (try? romfsImg.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
+            var total = Int64(imgSize)
+            let macosDir = url.appendingPathComponent("Contents/MacOS")
+            if let exeFiles = try? fm.contentsOfDirectory(at: macosDir, includingPropertiesForKeys: [.fileSizeKey]) {
+                for file in exeFiles {
+                    if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                        total += Int64(size)
+                    }
+                }
+            }
+            return total
+        }
+
         guard let files = fm.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
         var total: Int64 = 0
+        var count = 0
         for case let file as URL in files {
             if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize { total += Int64(size) }
+            count += 1
+            if count > 5000 { break }
         }
         return total
     }

@@ -108,6 +108,10 @@ public final class ArtworkStore: ObservableObject {
                 cacheImage(img, forKey: cacheKey)
                 return img
             }
+            if let icon = extractAppBundleIcon(from: game.url) {
+                cacheImage(icon, forKey: cacheKey)
+                return icon
+            }
             if let cover = GameCoverService.shared.coverImage(for: game) {
                 cacheImage(cover, forKey: cacheKey)
                 return cover
@@ -120,10 +124,6 @@ public final class ArtworkStore: ObservableObject {
                     cacheImage(img, forKey: cacheKey)
                     return img
                 }
-            }
-            if let icon = extractAppBundleIcon(from: game.url) {
-                cacheImage(icon, forKey: cacheKey)
-                return icon
             }
         }
 
@@ -239,13 +239,21 @@ public final class ArtworkStore: ObservableObject {
             return cached
         }
 
+        // For Switch 2 games, the 16:9 promotional key visual is the primary hero artwork
+        if game.isSwitch2 {
+            if let hero = loadWidescreenHero(titleId: game.titleId, gameName: game.name) {
+                cacheImage(hero, forKey: cacheKey)
+                return hero
+            }
+        }
+
         // Check if game bundle has Contents/Resources/cover.jpg
         let bundleCover = game.url.appendingPathComponent("Contents/Resources/cover.jpg")
         if fileManager.fileExists(atPath: bundleCover.path),
            let img = ImageDownsampler.downsample(url: bundleCover, maxPixelSize: 2560) ?? NSImage(contentsOf: bundleCover),
            img.isValid {
-            // For Switch 2 or wide covers, use it directly as the hero background
-            if game.isSwitch2 || img.size.width >= img.size.height {
+            // For wide covers, use it directly as the hero background
+            if img.size.width >= img.size.height * 1.25 {
                 cacheImage(img, forKey: cacheKey)
                 return img
             }
