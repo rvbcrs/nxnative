@@ -26,9 +26,20 @@ public struct LauncherUpdateSheet: View {
     private var v2Categories: [HighlightCategory] {
         [
             HighlightCategory(
+                title: "v2.0.1 Highlights: Controls, Zelda OoT Defaults & Updates",
+                icon: "sparkles",
+                color: Color(red: 0.18, green: 0.82, blue: 0.44),
+                points: [
+                    "Per-Game Gamepad Remap Toggle: Dedicated switch in controller settings to enable/disable auto remapping, passing 1:1 native controller inputs to avoid conflicts with in-game remapping.",
+                    "Zelda: OoT Remake Default Configuration: Automatic setup with 60 FPS on, Game Mode ON, Handheld 720p, AMD CAS Ultra Boost (35%), native fixed resolution OFF, and Microphone support enabled.",
+                    "Smart Startup Updates: Clean application launch—startup update alert only triggers when the installed version is different from the GitLab repository.",
+                    "Streamlined About Modal: Cleaned UI with direct GitLab integration and formal acknowledgements to kidwithasword and swordboi community repositories."
+                ]
+            ),
+            HighlightCategory(
                 title: "The Legend of Zelda: Ocarina of Time (Switch 2)",
                 icon: "shield.fill",
-                color: Color(red: 0.18, green: 0.82, blue: 0.44),
+                color: Color(red: 0.35, green: 0.65, blue: 1.0),
                 points: [
                     "60 FPS Cutscenes: Automated bypass of NDVE neural upscaler, eliminating 20 FPS drops in intro & cutscenes.",
                     "Engine 60 FPS Frame Pacing: Native frame_step vsync matching for authentic 1.0x game speed at smooth 60 FPS.",
@@ -138,7 +149,7 @@ public struct LauncherUpdateSheet: View {
                 Text(viewModel.tr("update_modal.title"))
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
-                Text(viewModel.updateInfo?.hasUpdate == true ? "Upgrade Available: v1.9.9 → v2.0.0" : "NxNative Launcher v2.0.0 (Latest Release)")
+                Text(viewModel.updateInfo?.hasUpdate == true ? "Upgrade Available: v2.0.0 → v2.0.1" : "NxNative Launcher v2.0.1 (Latest Release)")
                     .font(.system(size: 12))
                     .foregroundColor(NXTheme.modalDescription)
             }
@@ -210,7 +221,7 @@ public struct LauncherUpdateSheet: View {
                 NXLiquidSegmentedPicker(
                     selection: $selectedTab,
                     options: [
-                        NXSegmentOption(id: .highlights, title: "v2.0.0 Highlights", icon: "sparkles"),
+                        NXSegmentOption(id: .highlights, title: "v2.0.1 Highlights", icon: "sparkles"),
                         NXSegmentOption(id: .commits, title: "Git Commits (\(viewModel.updateInfo?.commitMessages.count ?? 0))", icon: "list.bullet")
                     ]
                 )
@@ -242,11 +253,11 @@ public struct LauncherUpdateSheet: View {
             
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text("NxNative Launcher 2.0.0")
+                    Text("NxNative Launcher 2.0.1")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
                     
-                    Text(viewModel.updateInfo?.hasUpdate == true ? "v1.9.9 → v2.0.0" : "v2.0.0")
+                    Text(viewModel.updateInfo?.hasUpdate == true ? "v2.0.0 → v2.0.1" : "v2.0.1")
                         .font(.system(size: 11, weight: .heavy, design: .monospaced))
                         .foregroundColor(NXTheme.primary)
                         .padding(.horizontal, 6)
@@ -255,7 +266,7 @@ public struct LauncherUpdateSheet: View {
                         .cornerRadius(4)
                 }
                 
-                Text("Major release featuring Zelda: OoT 60 FPS enhancements, Apple Liquid Glass UI, upstream Metal 4 engine sync, and launch safety.")
+                Text("Release featuring Zelda OoT Remake optimized defaults, gamepad remapping bypass toggle, streamlined About dialog, and smart startup updates.")
                     .font(.system(size: 11))
                     .foregroundColor(NXTheme.modalDescription)
                     .lineLimit(2)

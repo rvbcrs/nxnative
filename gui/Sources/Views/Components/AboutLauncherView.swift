@@ -10,7 +10,7 @@ public struct AboutLauncherView: View {
     }
     
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.1"
     }
     
     private var currentCommit: String {
@@ -72,91 +72,43 @@ public struct AboutLauncherView: View {
             
             // MARK: - Launcher Developer (Rennan)
             HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(NXTheme.primaryGradient)
-                        .frame(width: 38, height: 38)
-                    Image(systemName: "person.fill.checkmark")
-                        .font(.system(size: 15, weight: .bold))
+                HStack(spacing: 8) {
+                    Text("Rennan (@rennan101)")
+                        .font(.system(size: 13.5, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
-                }
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text("Rennan (@rennan101)")
-                            .font(.system(size: 13.5, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                        
-                        Text(viewModel.tr("about.role"))
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(NXTheme.primary)
-                            .clipShape(Capsule())
-                    }
                     
-                    Text(viewModel.tr("about.desc"))
-                        .font(.system(size: 10.5))
-                        .foregroundColor(NXTheme.modalDescription)
+                    Text(viewModel.tr("about.role"))
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(NXTheme.primary)
+                        .clipShape(Capsule())
                 }
                 
                 Spacer()
                 
-                HStack(spacing: 6) {
-                    Button(action: {
-                        if let url = URL(string: "https://gitlab.com/rennan-group2/nxnative_Launcher/-/issues") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "ladybug.fill")
-                                .font(.system(size: 9.5, weight: .bold))
-                            Text("Issues")
-                                .font(.system(size: 10.5, weight: .semibold))
-                        }
+                Button(action: {
+                    if let url = URL(string: "https://gitlab.com/rennan-group2/nxnative_Launcher") {
+                        NSWorkspace.shared.open(url)
                     }
-                    .buttonStyle(NXSecondaryButtonStyle())
-                    .controlSize(.small)
-                    .help("Report bugs, compatibility status or feature requests")
-                    
-                    Button(action: {
-                        if let url = URL(string: "https://gitlab.com/rennan-group2/nxnative_Launcher/-/merge_requests") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.triangle.merge")
-                                .font(.system(size: 9.5, weight: .bold))
-                            Text("PRs")
-                                .font(.system(size: 10.5, weight: .semibold))
-                        }
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 9.5, weight: .bold))
+                        Text("GitLab")
+                            .font(.system(size: 10.5, weight: .bold))
                     }
-                    .buttonStyle(NXSecondaryButtonStyle())
-                    .controlSize(.small)
-                    .help("Submit Pull Requests and community contributions")
-                    
-                    Button(action: {
-                        if let url = URL(string: "https://gitlab.com/rennan-group2/nxnative_Launcher") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 9.5, weight: .bold))
-                            Text("GitLab")
-                                .font(.system(size: 10.5, weight: .bold))
-                        }
-                        .foregroundColor(.white)
-                    }
-                    .buttonStyle(NXPrimaryButtonStyle())
-                    .controlSize(.small)
+                    .foregroundColor(.white)
                 }
+                .buttonStyle(NXPrimaryButtonStyle())
+                .controlSize(.small)
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
             .nxGlassCard(cornerRadius: 12, tint: NXTheme.primary.opacity(0.28))
             
-            // MARK: - Open Source Credits
+            // MARK: - Open Source Credits & Acknowledgements
             VStack(alignment: .leading, spacing: 6) {
                 Text(viewModel.tr("about.core_ack"))
                     .font(.system(size: 9.5, weight: .bold, design: .rounded))
@@ -166,6 +118,8 @@ public struct AboutLauncherView: View {
                 NXGlassContainer(spacing: 8) {
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
                         creditPill(title: "seedds", role: "nxnative Core Engine", url: "https://github.com/seedds/nxnative")
+                        creditPill(title: "cheemu21", role: "kidwithasword OoT Remake", url: "https://github.com/cheemu21/kid-with-sword-remake")
+                        creditPill(title: "swordboi", role: "swordboiMacNative Fork", url: "https://github.com/Fasen24-AI/swordboiMacNative")
                         creditPill(title: "d2r-mobile", role: "Execution Architecture", url: "https://github.com/jhaizhou-ops/d2r-mobile")
                         creditPill(title: "Ryujinx Team", role: "Shader Translator", url: "https://github.com/Ryujinx/Ryujinx")
                         creditPill(title: "Atmosphère NX", role: "Kernel Semantics", url: "https://github.com/Atmosphere-NX/Atmosphere")

@@ -130,7 +130,7 @@ extension AppViewModel {
                 case 6:
                     cycleGameControllerProfile(step: 1)
                 case 7:
-                    activeSettingsConfig = GameRuntimeConfig()
+                    activeSettingsConfig = isOot ? GameRuntimeConfig.defaultOotConfig() : GameRuntimeConfig()
                 case 8:
                     gameForSettingsSheet = nil
                 case 9:
@@ -152,7 +152,7 @@ extension AppViewModel {
             
         case .contextAction:
             SoundEffectService.shared.play(.click)
-            activeSettingsConfig = GameRuntimeConfig()
+            activeSettingsConfig = isOot ? GameRuntimeConfig.defaultOotConfig() : GameRuntimeConfig()
             
         default:
             break

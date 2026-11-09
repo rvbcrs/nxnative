@@ -762,18 +762,6 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         scanAllGameFolders()
         refreshLibrary()
         checkForUpdates(showModalIfAvailable: true)
-        
-        let lastSeenVersionKey = "nxnative_last_seen_launcher_version"
-        let lastSeen = UserDefaults.standard.string(forKey: lastSeenVersionKey)
-        if lastSeen != "2.0.0" {
-            UserDefaults.standard.set("2.0.0", forKey: lastSeenVersionKey)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-                guard let self = self else { return }
-                if !self.showUpdateSheet && !self.isBuilding {
-                    self.showUpdateSheet = true
-                }
-            }
-        }
         loadCompatibleGames()
         updateDockIcon()
         setupWindowMinimizeIconObserver()

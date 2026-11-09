@@ -21,7 +21,7 @@ extension GameSettingsSheetView {
             NXGlassContainer(spacing: 10) {
                 HStack(spacing: 12) {
                     Button(viewModel.tr("personalization.reset_defaults")) {
-                        viewModel.activeSettingsConfig = GameRuntimeConfig()
+                        viewModel.activeSettingsConfig = isOot ? GameRuntimeConfig.defaultOotConfig() : GameRuntimeConfig()
                     }
                     .buttonStyle(NXSecondaryButtonStyle())
                     .controlSize(.regular)

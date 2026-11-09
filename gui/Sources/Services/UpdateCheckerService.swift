@@ -43,24 +43,29 @@ public final class UpdateCheckerService {
             
             let fm = FileManager.default
             let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
+            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.1"
             guard fm.fileExists(atPath: gitDir) else {
-                self.isChecking = false
-                DispatchQueue.main.async { completion(nil) }
+                self.checkGitLabApiDirectly(currentVersion: currentAppVer) { info in
+                    self.isChecking = false
+                    DispatchQueue.main.async { completion(info) }
+                }
                 return
             }
             
             // Automatically migrate origin and ensure upstream
             let remoteURL = self.ensureOfficialRemote(in: nxnativePath)
             
-            // 1. git fetch origin main (GitLab Launcher)
-            let fetchRes = self.runGitWithStatus(["fetch", "origin", "main", "--quiet"], in: nxnativePath, timeout: 30.0)
+            // 1. git fetch origin main and tags (GitLab Launcher)
+            let fetchRes = self.runGitWithStatus(["fetch", "origin", "main", "--tags", "--quiet"], in: nxnativePath, timeout: 30.0)
             
             // 2. git fetch upstream main (seedds/nxnative GitHub Core Engine)
             let upstreamFetchRes = self.runGitWithStatus(["fetch", "upstream", "main", "--quiet"], in: nxnativePath, timeout: 45.0)
             
             if fetchRes.exitCode != 0 && upstreamFetchRes.exitCode != 0 {
-                self.isChecking = false
-                DispatchQueue.main.async { completion(nil) }
+                self.checkGitLabApiDirectly(currentVersion: currentAppVer) { info in
+                    self.isChecking = false
+                    DispatchQueue.main.async { completion(info) }
+                }
                 return
             }
             
@@ -83,7 +88,16 @@ public final class UpdateCheckerService {
             let upstreamLogOutput = self.runGit(["log", "HEAD..upstream/main", "--oneline", "-n", "10"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
             let upstreamCommits = upstreamLogOutput.isEmpty ? [] : upstreamLogOutput.components(separatedBy: .newlines).filter { !$0.isEmpty }
             
-            let hasUpdate = (aheadCount > 0 && !commits.isEmpty && localHead != remoteHead) || upstreamAheadCount > 0
+            // 7. Version Tag Comparison
+            let latestRemoteTag = self.runGit(["describe", "--tags", "--abbrev=0", "origin/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+            let isNewerTag: Bool = {
+                guard !latestRemoteTag.isEmpty else { return false }
+                let cleanRemote = latestRemoteTag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+                let cleanLocal = currentAppVer.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+                return cleanRemote.compare(cleanLocal, options: .numeric) == .orderedDescending
+            }()
+            
+            let hasUpdate = (aheadCount > 0 && !commits.isEmpty && localHead != remoteHead) || upstreamAheadCount > 0 || isNewerTag
             let info = UpdateInfo(
                 hasUpdate: hasUpdate,
                 localCommit: localHead,
@@ -393,5 +407,36 @@ public final class UpdateCheckerService {
         DispatchQueue.main.async {
             NSApplication.shared.terminate(nil)
         }
+    }
+    
+    private func checkGitLabApiDirectly(currentVersion: String, completion: @escaping (UpdateInfo?) -> Void) {
+        guard let url = URL(string: "https://gitlab.com/api/v4/projects/88419597/repository/tags") else {
+            completion(nil)
+            return
+        }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 4.0
+        URLSession.shared.dataTask(with: req) { data, _, _ in
+            guard let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+                  let firstTag = json.first,
+                  let tagName = firstTag["name"] as? String else {
+                completion(nil)
+                return
+            }
+            let cleanRemote = tagName.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+            let cleanLocal = currentVersion.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+            let isNewer = cleanRemote.compare(cleanLocal, options: .numeric) == .orderedDescending
+            let msg = firstTag["message"] as? String ?? ""
+            let info = UpdateInfo(
+                hasUpdate: isNewer,
+                localCommit: currentVersion,
+                remoteCommit: tagName,
+                commitMessages: msg.isEmpty ? [] : [msg],
+                checkDate: Date(),
+                repoURL: Self.launcherRepoURL
+            )
+            completion(info)
+        }.resume()
     }
 }

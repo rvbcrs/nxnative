@@ -20,9 +20,8 @@ public struct GameSettingsSheetView: View {
         glassEnv.isSupportedAndEnabled && !reduceTransparency
     }
     
-    private var isOot: Bool {
-        let resolvedTitleId = (game.titleId?.isEmpty == false) ? game.titleId : CompatibilityService.shared.findTitleId(forGameTitle: game.name)
-        return resolvedTitleId?.uppercased() == "0400486024DEC000" || game.name.localizedCaseInsensitiveContains("Ocarina of Time")
+    internal var isOot: Bool {
+        GameRuntimeConfig.isOotGame(game)
     }
     
     public var body: some View {

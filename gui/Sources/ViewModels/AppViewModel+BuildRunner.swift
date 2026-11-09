@@ -66,11 +66,32 @@ extension AppViewModel {
         
         if let out = outputPath {
             let targetURL = URL(fileURLWithPath: out)
+            let gName = appName.isEmpty ? (selectedGame?.name ?? "Game") : appName
+            let tId = selectedGame?.titleId
             GameCoverService.shared.injectCoverIntoBundle(
                 at: targetURL,
-                gameName: appName.isEmpty ? (selectedGame?.name ?? "Game") : appName,
-                titleId: selectedGame?.titleId
+                gameName: gName,
+                titleId: tId
             )
+            
+            // If ported game is Zelda Ocarina of Time Remake, initialize with 2.0.1 default configuration
+            let isOot = (tId?.uppercased() == "0400486024DEC000") ||
+                        gName.localizedCaseInsensitiveContains("Ocarina") ||
+                        LibraryScanner.shared.isOcarinaOfTime(at: targetURL)
+            if isOot {
+                let dummyOot = PortedGame(
+                    name: gName,
+                    url: targetURL,
+                    platform: self.platform,
+                    sizeBytes: 0,
+                    modificationDate: Date(),
+                    bundleId: "org.nxnative.0400486024dec000",
+                    titleId: "0400486024DEC000",
+                    versionString: "1.0.0"
+                )
+                let ootConfig = GameRuntimeConfig.defaultOotConfig()
+                ootConfig.save(for: dummyOot)
+            }
         }
         
         let outURL = outputPath.map { URL(fileURLWithPath: $0) }

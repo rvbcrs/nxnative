@@ -78,6 +78,9 @@ extension AppViewModel {
                     InputProfileManager.shared.exportActiveMappingToDisk(libraryFolder: self.libraryFolder)
                     for game in visible {
                         GameCoverService.shared.ensureCover(for: game)
+                        if GameRuntimeConfig.isOotGame(game) {
+                            _ = GameRuntimeConfig.load(for: game)
+                        }
                     }
                     DeviceDeploymentService.shared.syncInstalledApps(with: visible)
                 }

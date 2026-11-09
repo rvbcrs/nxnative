@@ -121,12 +121,50 @@ public struct GameRuntimeConfig: Codable, Equatable {
         return text
     }
     
+    public static func defaultOotConfig() -> GameRuntimeConfig {
+        return GameRuntimeConfig(
+            enable60FPS: true,
+            enableMetalHUD: false,
+            isDockedMode: false, // Handheld portable 720p
+            renderScale: 1.0,
+            enableMetalFXUpscale: false,
+            enableGameMode: true, // Game Mode on (fullscreen)
+            enableGamepadProfile: true,
+            controllerProfileId: nil,
+            playerProfileIds: nil,
+            ootUpscalerMode: "off", // Ultra Boost (Bypass NDSR + AMD FidelityFX CAS 35%)
+            ootSharpen: 0.35, // 35% CAS Sharpening
+            ootFixedResolution: false, // Fixed native resolution toggle off
+            ootFixedScale: 1.0,
+            ootMicrophone: true // Microphone support (ocarina on)
+        )
+    }
+    
+    public static func isOotGame(_ game: PortedGame) -> Bool {
+        let resolvedTitleId = (game.titleId?.isEmpty == false) ? game.titleId : CompatibilityService.shared.findTitleId(forGameTitle: game.name)
+        if resolvedTitleId?.uppercased() == "0400486024DEC000" { return true }
+        if game.name.localizedCaseInsensitiveContains("Ocarina") { return true }
+        if let bid = game.bundleId, bid.localizedCaseInsensitiveContains("0400486024dec000") { return true }
+        if LibraryScanner.shared.isOcarinaOfTime(at: game.url) { return true }
+        return false
+    }
+
     public static func storageKey(for game: PortedGame) -> String {
         return "NXNative_GameConfig_" + game.uniqueKey
     }
     
     public static func load(for game: PortedGame) -> GameRuntimeConfig {
         let key = storageKey(for: game)
+        let isOot = isOotGame(game)
+        
+        let migrationKey = "nxnative_oot_v201_defaults_applied_" + game.uniqueKey
+        if isOot && !UserDefaults.standard.bool(forKey: migrationKey) {
+            UserDefaults.standard.set(true, forKey: migrationKey)
+            let defOot = defaultOotConfig()
+            defOot.save(for: game)
+            return defOot
+        }
+
         if let data = UserDefaults.standard.data(forKey: key),
            let config = try? JSONDecoder().decode(GameRuntimeConfig.self, from: data) {
             return config
@@ -139,13 +177,19 @@ public struct GameRuntimeConfig: Codable, Equatable {
                 .appendingPathComponent(titleId)
                 .appendingPathComponent("env.txt")
             if let content = try? String(contentsOf: appSup, encoding: .utf8) {
-                return parseEnvContent(content)
+                return parseEnvContent(content, isOot: isOot)
             }
         }
         
         let bundleEnv = game.url.appendingPathComponent("Contents/Resources/dm/env.txt")
         if let content = try? String(contentsOf: bundleEnv, encoding: .utf8) {
-            return parseEnvContent(content)
+            return parseEnvContent(content, isOot: isOot)
+        }
+        
+        if isOot {
+            let defOot = defaultOotConfig()
+            defOot.save(for: game)
+            return defOot
         }
         
         return GameRuntimeConfig()
@@ -231,8 +275,8 @@ public struct GameRuntimeConfig: Codable, Equatable {
         return outputLines.joined(separator: "\n") + "\n"
     }
     
-    private static func parseEnvContent(_ text: String) -> GameRuntimeConfig {
-        var config = GameRuntimeConfig()
+    private static func parseEnvContent(_ text: String, isOot: Bool = false) -> GameRuntimeConfig {
+        var config = isOot ? defaultOotConfig() : GameRuntimeConfig()
         let lines = text.components(separatedBy: .newlines)
         for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
