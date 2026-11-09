@@ -4,10 +4,10 @@ import SwiftUI
 
 extension AppViewModel {
     // MARK: - GitLab Updates & Auto-Installer
-    public func checkForUpdates(showModalIfAvailable: Bool = false) {
+    public func checkForUpdates(showModalIfAvailable: Bool = false, force: Bool = false) {
         guard isNxnativeValid, !nxnativePath.isEmpty else { return }
         isCheckingUpdate = true
-        updateChecker.checkForUpdates(nxnativePath: nxnativePath) { [weak self] info in
+        updateChecker.checkForUpdates(nxnativePath: nxnativePath, force: force) { [weak self] info in
             guard let self = self else { return }
             self.isCheckingUpdate = false
             self.updateInfo = info
@@ -43,7 +43,7 @@ extension AppViewModel {
         }
         
         isCheckingUpdate = true
-        updateChecker.checkForUpdates(nxnativePath: nxnativePath) { [weak self] info in
+        updateChecker.checkForUpdates(nxnativePath: nxnativePath, force: true) { [weak self] info in
             guard let self = self else { return }
             self.isCheckingUpdate = false
             self.updateInfo = info

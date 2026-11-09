@@ -10,6 +10,11 @@ public final class UpdateCheckerService {
     private var isChecking = false
     private var isUpdating = false
     
+    // In-memory cache & throttle to prevent GitLab IP rate-limiting (unauthenticated_traffic_per_ip)
+    private let cacheLock = NSLock()
+    private var lastCheckDate: Date? = nil
+    private var cachedUpdateInfo: UpdateInfo? = nil
+    
     // Concurrency lock preventing Git mutations during an active build
     private let buildLock = NSLock()
     private var _isBuildActive = false
@@ -34,9 +39,21 @@ public final class UpdateCheckerService {
         return localHead.isEmpty ? "HEAD" : localHead
     }
     
-    public func checkForUpdates(nxnativePath: String, completion: @escaping (UpdateInfo?) -> Void) {
-        guard !isChecking else { return }
+    public func checkForUpdates(nxnativePath: String, force: Bool = false, completion: @escaping (UpdateInfo?) -> Void) {
+        cacheLock.lock()
+        if !force, let last = lastCheckDate, Date().timeIntervalSince(last) < 900, let cached = cachedUpdateInfo {
+            cacheLock.unlock()
+            completion(cached)
+            return
+        }
+        guard !isChecking else {
+            let cached = cachedUpdateInfo
+            cacheLock.unlock()
+            completion(cached)
+            return
+        }
         isChecking = true
+        cacheLock.unlock()
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
@@ -45,9 +62,8 @@ public final class UpdateCheckerService {
             let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
             let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.1"
             guard fm.fileExists(atPath: gitDir) else {
-                self.checkGitLabApiDirectly(currentVersion: currentAppVer) { info in
-                    self.isChecking = false
-                    DispatchQueue.main.async { completion(info) }
+                self.checkGitLabApiDirectly(currentVersion: currentAppVer, nxnativePath: nxnativePath) { info in
+                    self.finishCheck(info: info, completion: completion)
                 }
                 return
             }
@@ -62,10 +78,8 @@ public final class UpdateCheckerService {
             let upstreamFetchRes = self.runGitWithStatus(["fetch", "upstream", "main", "--quiet"], in: nxnativePath, timeout: 45.0)
             
             if fetchRes.exitCode != 0 && upstreamFetchRes.exitCode != 0 {
-                self.checkGitLabApiDirectly(currentVersion: currentAppVer) { info in
-                    self.isChecking = false
-                    DispatchQueue.main.async { completion(info) }
-                }
+                // If git fetch failed (offline or network), return cached info without hammering the REST API
+                self.finishCheck(info: self.cachedUpdateInfo, completion: completion)
                 return
             }
             
@@ -110,13 +124,24 @@ public final class UpdateCheckerService {
                 upstreamRepoURL: Self.upstreamRepoURL
             )
             
-            self.isChecking = false
-            DispatchQueue.main.async {
-                if hasUpdate {
-                    self.delegate?.updateCheckerDidFindUpdate(info)
-                }
-                completion(info)
+            self.finishCheck(info: info, completion: completion)
+        }
+    }
+    
+    private func finishCheck(info: UpdateInfo?, completion: @escaping (UpdateInfo?) -> Void) {
+        cacheLock.lock()
+        self.isChecking = false
+        if let info = info {
+            self.lastCheckDate = Date()
+            self.cachedUpdateInfo = info
+        }
+        cacheLock.unlock()
+        
+        DispatchQueue.main.async {
+            if let info = info, info.hasUpdate {
+                self.delegate?.updateCheckerDidFindUpdate(info)
             }
+            completion(info)
         }
     }
     
@@ -409,14 +434,36 @@ public final class UpdateCheckerService {
         }
     }
     
-    private func checkGitLabApiDirectly(currentVersion: String, completion: @escaping (UpdateInfo?) -> Void) {
+    private func extractGitLabToken(in nxnativePath: String) -> String? {
+        if let envTok = ProcessInfo.processInfo.environment["GITLAB_TOKEN"], !envTok.isEmpty {
+            return envTok
+        }
+        let originURL = runGit(["remote", "get-url", "origin"], in: nxnativePath)
+        let gitlabURL = runGit(["remote", "get-url", "gitlab"], in: nxnativePath)
+        for u in [originURL, gitlabURL] {
+            if let range = u.range(of: "(glpat-[a-zA-Z0-9_.-]+)", options: .regularExpression) {
+                return String(u[range])
+            }
+        }
+        return nil
+    }
+    
+    private func checkGitLabApiDirectly(currentVersion: String, nxnativePath: String, completion: @escaping (UpdateInfo?) -> Void) {
         guard let url = URL(string: "https://gitlab.com/api/v4/projects/88419597/repository/tags") else {
             completion(nil)
             return
         }
         var req = URLRequest(url: url)
         req.timeoutInterval = 4.0
-        URLSession.shared.dataTask(with: req) { data, _, _ in
+        if let tok = extractGitLabToken(in: nxnativePath) {
+            req.addValue(tok, forHTTPHeaderField: "PRIVATE-TOKEN")
+        }
+        URLSession.shared.dataTask(with: req) { data, response, _ in
+            if let http = response as? HTTPURLResponse, http.statusCode == 429 {
+                // Rate limited on unauthenticated IP; fail gracefully and do not spam
+                completion(nil)
+                return
+            }
             guard let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
                   let firstTag = json.first,
