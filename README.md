@@ -24,7 +24,7 @@
   Switch 2 games have started too: <a href="dm/games/0400486024DEC000/README.md"><b>The Legend of Zelda: Ocarina of Time</b></a>, <a href="dm/games/040074A01BF12000/README.md"><b>Donkey Kong Bananza</b></a>, <a href="dm/games/0400380020056000/README.md"><b>Splatoon Raiders</b></a>, <a href="dm/games/04007EF01F8AE000/README.md"><b>Fire Emblem Fortune's Weave</b></a>, <a href="dm/games/0400A3A01EE4C000/README.md"><b>Pokémon Pokopia</b></a>, <a href="dm/games/04003F40232DE000/README.md"><b>Hyrule Warriors: Age of Imprisonment</b></a>, <a href="dm/games/0400C3F00006E000/README.md"><b>Mario Kart World</b></a>, <a href="dm/games/0400D4201C6EA000/README.md"><b>Mario Tennis Fever</b></a>, <a href="dm/games/0400245021D2C000/README.md"><b>Yoshi and the Mysterious Book</b></a> and <a href="dm/games/0400E88025B1A000/README.md"><b>Star Fox</b></a> play natively on the Mac, packed from one <a href="#switch-2-games"><code>.nup</code> file</a> or a dump of the game; iPhone and iPad are untested.
 </p>
 
-[![GitLab Release](https://img.shields.io/badge/Release-v1.9.9-purple.svg?logo=gitlab)](https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases/permalink/latest)
+[![GitLab Release](https://img.shields.io/badge/Release-v2.0.0-purple.svg?logo=gitlab)](https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases/permalink/latest)
 [![GitLab Issues](https://img.shields.io/badge/GitLab-Issues%20%26%20Bugs-blue.svg?logo=gitlab)](https://gitlab.com/rennan-group2/nxnative_Launcher/-/issues)
 [![GitLab Merge Requests](https://img.shields.io/badge/GitLab-Pull%20%2F%20Merge%20Requests-green.svg?logo=gitlab)](https://gitlab.com/rennan-group2/nxnative_Launcher/-/merge_requests)
 [![GitLab Repository](https://img.shields.io/badge/GitLab-rennan--group2%2Fnxnative__Launcher-orange.svg?logo=gitlab)](https://gitlab.com/rennan-group2/nxnative_Launcher)
@@ -44,7 +44,7 @@ Switch 2 games are built from one `.nup` file or a folder of their files, not fr
 <p align="center">
   <a href="#-table-of-contents--índice-rápido"><b>🇺🇸 English Documentation</b></a> • 
   <a href="#-guia-rápido-em-português-pt-br"><b>🇧🇷 Guia em Português (PT-BR)</b></a> •
-  <a href="https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases"><b>💾 Download Latest .DMG (v1.9.7)</b></a> •
+  <a href="https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases"><b>💾 Download Latest .DMG (v2.0.0)</b></a> •
   <a href="#-supported-games-catalog-144-titles"><b>🎮 Supported Games Gallery (144+ Titles)</b></a>
 </p>
 

@@ -126,9 +126,9 @@ build_app_bundle() {
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.9.9</string>
+    <string>2.0.0</string>
     <key>CFBundleVersion</key>
-    <string>34</string>
+    <string>35</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
     <key>NSHighResolutionCapable</key>
