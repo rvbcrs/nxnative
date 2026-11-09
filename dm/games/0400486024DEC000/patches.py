@@ -1,5 +1,5 @@
 # The Legend of Zelda: Ocarina of Time (0400486024DEC000): the rewriter's patches of this game's own code. dm/tools/patch_nso.py loads every profile's patches.py;
-# CUTS, FRAME_STEP and MATCH_FRAME_STEP as described there ("Registered patches"). Patches of Nintendo SDK module builds are in dm/tools/sdk_patches.py
+# CUTS, MATCH_FRAME_STEP as described there ("Registered patches"). Patches of Nintendo SDK module builds are in dm/tools/sdk_patches.py
 
 CUTS = {
   # v131072 main: the movie player's video enhancement. Creating a movie player (main+0x3b5f500), the game takes the enhanced player (0x2f0 bytes, main+0x3b62cd0, then the NDVE setup
@@ -46,111 +46,48 @@ def frame_step(ctx):
     dynamic_resolution(ctx)
 
 # The game's dynamic resolution (game__gfx__DynamicResolutionParam: LoadThreshold, ReduceCounterMax, IncreaseCounterMax and a list of levels, each a ResolutionReduceScale and a
-# Priority). Its controller's update (main+0x805aa0, v131072) reads the frame's GPU time, subtracts what its cost model predicts at the current size and keeps the residual's trend;
-# the level function (main+0x8065e0) adds that residual to the model's cost at each level and returns the best level that stays under the threshold, 0 (the full size, 1536x864)
-# when the current size does; the update moves to a lower level after ReduceCounterMax frames that ask for it and back up after IncreaseCounterMax. Its scale divides the 3D views.
-# On the Mac the GPU holds 1536x864 within a 60 fps frame, yet the controller sat at 683x384 for minutes after a loading screen (game note, Dynamic resolution). With
-# DM_DYNAMIC_RESOLUTION 0 (the default; state +0x40 0) the stub makes the level function return 0, so the update climbs to full resolution and stays; 1 runs the game's function.
-# The function is a leaf: x16 / x17 are free at its entry, and w0 is its only result (the original also stores the predicted cost at +0x18, which only this function and the update's
-# own decision read)
+# Priority; on v131072 levels 0..9 at 0.75..0.333 of 2048x1152, 1536x864 to 683x384). Its update (main+0x805aa0) reads the frame's GPU load (about 0.2 ms a unit) into +0x8, subtracts
+# its small model of the fixed costs and divides the rest by the square of the current scale: it takes the rest of the frame's cost to grow with the pixel count, as on the Switch 2
+# its constants were tuned for. The level function (main+0x8065e0) adds that back times each level's scale squared and returns the best level under the threshold (+0x10, 83 = about
+# 16.4 ms). On Apple GPUs this game's cost hardly depends on the resolution (mesh, compute and the upscaler's fixed 2048x1152 dominate): 683x384 cost 14.3 ms and 1536x864 14.7 ms on
+# an M4 Pro, yet at 683x384 the extrapolation put 1536x864 at about 300 units against the 83 it allows, so the controller sat at its floor for good (game note, Dynamic resolution).
+# The stub replaces the level function. With DM_DYNAMIC_RESOLUTION 0 (the default; state +0x40 0) it returns 0: full resolution. With 1 it climbs on what was measured at each
+# level, with no model of how the cost grows: one level down when the load (+0x8) has been over the threshold for 8 calls in a row, and that level is marked as not fitting; one level
+# up when the load fits and the level above was never measured, fitted when it was last measured, or was measured more than 600 calls (about 10 s) ago; else the current level
+# (+0x174). Nothing is decided or recorded until a level has held 8 calls: the load is read a few frames late, so before that it may be the previous level's. The 8 calls over in a
+# row keep a single slow frame, or the first frames at a new size (its render targets), from marking a level that fits (on the full library at level 1: one burst to 90 against loads
+# of 77-80 at levels 2 and 1). The game's counters still pace the steps (down after ReduceCounterMax frames, up after IncreaseCounterMax); its level count (+0x1a0) is the floor.
+# The memory is in the state page: +0x200 calls, +0x204 the last call's level, +0x208 calls at it, +0x20c calls over in a row, +0x210 the load measured at each level (16 floats),
+# +0x250 the call it was measured at (0 = never). Run against a model of the update (a level moves after the stub asked 5 times up or 2 times down; the load two frames late): a load
+# of 70 at every level climbs from the floor to full size in 9 steps, as does Ocarina's measured 72-80 with a spike every 37 frames and a burst after each change; a load that grows
+# with the pixel count settles at the highest level that fits and tries the one above once per 600 calls; a scene that gets lighter climbs again, a heavier one steps down.
+# The function is a leaf: x2..x11, x16, x17 and s0..s2 are free, w0 its only result (the original also stores its predicted cost at +0x18, which only it and the update's own
+# decision read). The update's fingerprint is required too: +0x8 and +0x174 are its fields
+drs_controller = (   # drs_stub.s, assembled with clang; x0 the controller, x16 the state page (the ADRP before it)
+    0xb9404211, 0x35000071, 0x2a1f03e0, 0xd65f03c0,                                                   # off (state +0x40 0): level 0
+    0xbd400800, 0xbd401001, 0xb9417402, 0xb941a003, 0x7100005f, 0x1a9fa042, 0x528001e9, 0x6b09005f,   # load, threshold, level (0..15), count
+    0x1a89d042, 0xb9420204, 0x11000484, 0xb9020204, 0xb9420605, 0xb9420a06, 0x6b0200bf, 0x1a8617e6,   # calls + 1; calls at this level
+    0xb9020602, 0xb9020a06, 0x35000046, 0xb9020e1f, 0x91084207, 0x91094208, 0x710020df, 0x5400040b,   # a new level: none over; under 8 calls: stay
+    0x1e212000, 0x540001ad, 0xb9420e0b, 0x1100056b, 0xb9020e0b, 0x7100217f, 0x5400032b,               # over: under 8 in a row, stay
+    0xbc2258e0, 0xb8225904, 0x51000469, 0x1100044a, 0x6b09015f, 0x1a89d140, 0xd65f03c0,               # 8 in a row: record it, down one (to the floor)
+    0xb9020e1f, 0xbc2258e0, 0xb8225904, 0x34000182, 0x51000449, 0xb869590a, 0x340000ea, 0x4b0a008a,   # fits: record it; at 0 stay; the level above's record
+    0x7109615f, 0x54000088, 0xbc6958e2, 0x1e212040, 0x540000aa, 0x2a0903e0, 0xd65f03c0,               # never, stale or fitting: up one
+    0x2a1f03e0, 0xd65f03c0, 0x2a0203e0, 0xd65f03c0)                                                   # 0; or stay
 def dynamic_resolution(ctx):
     here, emit, fs_site, fs_put, FS_STATE_OFF = ctx.here, ctx.emit, ctx.site, ctx.put, ctx.state
     site = ctx.others.get('dynamic resolution')
-    if site is None: return   # not found in this build (a red line from the locator): the game's own dynamic resolution
+    if site is None or ctx.others.get('dynamic resolution update') is None: return   # not both found in this build (a red line from the locator): the game's own dynamic resolution
     fs_site(site, '017c40bd')   # ldr s1,[x0,#0x7c]
     start = here(); emit(ADRP(16, here(), FS_STATE_OFF))
-    for w in (0xb9404210,   # ldr w16,[x16,#0x40]    dynamic resolution on
-              0x35000070,   # cbnz w16,orig (+3)
-              0x2a1f03e0,   # mov w0,wzr             level 0: full resolution
-              0xd65f03c0,   # ret
-              0xbd407c01):  # orig: ldr s1,[x0,#0x7c]
-        emit(w)
-    emit(B(here(), site + 4))
-    fs_put(site, [B(site, start)], 'dynamic resolution level: 0 (full resolution) unless state +0x40 (DM_DYNAMIC_RESOLUTION) runs the game\'s choice')
+    for w in drs_controller: emit(w)
+    fs_put(site, [B(site, start)], 'dynamic resolution level: 0 (full resolution), or with state +0x40 (DM_DYNAMIC_RESOLUTION) a climb on the load measured at each level')
     ctx.capabilities.add('DYNAMIC_RESOLUTION')
 
-
-# Dynamic-resolution ceiling (PR #1497). The engine stores its final scale after dynamic and fixed-mode selection (str s0,[x20,#0xe5c] at main+0x31d3f48); state +0x10 holds the
-# host's DM_RENDER_SCALE: below 1.0 the stored scale is the smaller of the game's and the host's, so the game can still choose a lower one
-def render_scale(ctx):
-    site = 0x31d3f48
-    ctx.site(site, '805e0ebd')  # str s0,[x20,#0xe5c]
-    start = ctx.here()
-    ctx.emit(0xadbf7ffe)  # stp q30,q31,[sp,#-32]!
-    ctx.emit(0xa9bf47f0)  # stp x16,x17,[sp,#-16]!
-    ctx.emit(ADRP(16, ctx.here(), ctx.state))
-    for word in (
-        0xd53b4211,  # mrs x17,nzcv: the original store leaves flags intact
-        0xbd40121e,  # ldr s30,[x16,#0x10]: host scale ceiling
-        0x1e2023c8,  # fcmp s30,#0
-        0x540000ed,  # b.le original: an unset state keeps the game
-        0x1e2e101f,  # fmov s31,#1
-        0x1e3f23c0,  # fcmp s30,s31
-        0x5400008a,  # b.ge original: 1.0 keeps the original bits
-        0x1e3e581f,  # fmin s31,s0,s30: the game can still choose a lower scale
-        0xbd0e5e9f,  # str s31,[x20,#0xe5c]: leave s0 as the original store did
-        0x14000002,  # b restore
-        0xbd0e5e80,  # original: str s0,[x20,#0xe5c]
-        0xd51b4211,  # restore: msr nzcv,x17
-        0xa8c147f0,  # ldp x16,x17,[sp],#16
-        0xacc17ffe,  # ldp q30,q31,[sp],#32
-    ):
-        ctx.emit(word)
-    ctx.emit(B(ctx.here(), site + 4))
-    ctx.put(site, [B(site, start)], 'dynamic resolution capped by the host render scale (1.0 = original)')
-    ctx.render_scale = 1
-
-
-# Fixed resolution (DM_FIXED_RESOLUTION, state +0x60; its scale DM_FIXED_SCALE, state +0x64 as float bits, 0 = the game's 1.0). The engine's resolution controller
-# (main+0x805b00…) reads its config flag at [x8+0x94] and, when bit 0 is clear, takes the path at main+0x80640c that renders the 3D at a fixed scale (mov w9,#0x3f800000 at
-# main+0x806420, 1.0): "dynamic resolution disabled". Bit 0 set (the shipped configuration) follows the GPU-time controller, which on a Mac whose translated frame costs
-# more than 16.7 ms settles at the floor (911x512 docked). The first stub takes the fixed path also when state +0x60 is set; the second gives that path the host's scale when
-# state +0x64 holds one (0.5 to 1.0 as float bits), so 75 / 67 / 50 % of the top size are possible without the controller. Found as a 4-byte patch by Lichii ("Max Resolution",
-# main+0x805BD0: tbz → b) and as a runtime switch by Hookshot (nx2/oot_patches.py: the flag at +0x94, the fixed path's scale); only the facts were taken.
-# x16 / x17 are saved around both stubs: nothing says they are free in these functions. Neither stub touches the flags
-def fixed_resolution(ctx):
-    site = 0x805bd0
-    ctx.site(site, 'e8410036')  # tbz w8,#0,#0x80640c
-    start = ctx.here()
-    ctx.emit(0xa9bf47f0)  # stp x16,x17,[sp,#-16]!
-    ctx.emit(ADRP(16, ctx.here(), ctx.state))
-    for word in (
-        0xb9406211,  # ldr w17,[x16,#0x60]: 1 = fixed resolution
-        0x35000091,  # cbnz w17,fixed (+4)
-        0x36000068,  # tbz w8,#0,fixed (+3): the game's own choice
-        0xa8c147f0,  # ldp x16,x17,[sp],#16
-    ):
-        ctx.emit(word)
-    ctx.emit(B(ctx.here(), site + 4))   # dynamic: the instruction after the tbz
-    ctx.emit(0xa8c147f0)  # fixed: ldp x16,x17,[sp],#16
-    ctx.emit(B(ctx.here(), 0x80640c))
-    ctx.put(site, [B(site, start)], 'fixed resolution: the "dynamic resolution disabled" path also when state +0x60 is set')
-    site2 = 0x806420
-    ctx.site(site2, '09f0a752')  # mov w9,#0x3f800000: the fixed path's scale, 1.0
-    start2 = ctx.here()
-    ctx.emit(0xf81f0ff0)  # str x16,[sp,#-16]!
-    ctx.emit(ADRP(16, ctx.here(), ctx.state))
-    for word in (
-        0xb9406609,  # ldr w9,[x16,#0x64]: the host's scale as float bits (0 = unset)
-        0x35000049,  # cbnz w9,done (+2)
-        0x52a7f009,  # mov w9,#0x3f800000: the game's 1.0
-        0xf84107f0,  # done: ldr x16,[sp],#16
-    ):
-        ctx.emit(word)
-    ctx.emit(B(ctx.here(), site2 + 4))
-    ctx.put(site2, [B(site2, start2)], 'fixed resolution: its scale from state +0x64 (0 = the game\'s 1.0)')
-    ctx.fixed_resolution = 1
-
-
-def v131072(ctx):   # one build, every stub: FRAME_STEP of a build takes the place of the function-matched frame step, so the frame ratio stub runs from here with its function's base
-    ctx.base = 0x6e6be0
-    ctx.others = {'dynamic resolution': 0x8065e0}   # the level function of this build, which the function-matched rule would find by fingerprint (dynamic_resolution, called by frame_step)
-    frame_step(ctx)
-    render_scale(ctx)
-    fixed_resolution(ctx)
-
-
-FRAME_STEP = {'e0f3ccfaf50065ae4ea01eb5aeb13b1a': v131072}   # 1.1.1 (v131072)
+MATCH_FRAME_STEP = {'main': [
+    {'name': 'frame ratio from the host\'s step', 'size': 0x9b4, 'fingerprints': ['6ae2aff5344d14568e4dbaf93455e2d8278384bf892ed6c6eca87fef98fbcd1d'], 'stub': frame_step,   # v131072 main+0x6e6be0
+     'others': {'dynamic resolution': {'size': 0x294, 'fingerprints': ['7af6ceb0aedf8e0c17dc08ce17fcd6a7cba6d394a0d09e3b504c6d668dc418e7']},   # v131072 main+0x8065e0
+                'dynamic resolution update': {'size': 0xb24, 'fingerprints': ['5a423697838976baf286cffa5e2ceef0d4e037abbcd9d371e90e9e702d61b3d4']}}},   # main+0x805aa0
+]}
 
 BINDING = [
     {'what': 'movie player: the plain player instead of the NDVE-enhanced one', 'now': 'build', 'goal': 'game', 'purpose': 'frame rate',
@@ -159,15 +96,7 @@ BINDING = [
     {'what': 'frame ratio from the host\'s step', 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
      'why': "the game's own frame-ratio division, found by its function's fingerprint on any build that keeps the function",
      'checked': 'v131072 main: one function with this fingerprint, the site and its free registers read by disassembly (2026-11-08)'},
-    {'what': 'dynamic-resolution ceiling', 'now': 'build', 'goal': 'game', 'purpose': 'rendering',
-     'why': "the game's final scale store follows its dynamic and fixed-mode choices",
-     'blocked': 'the store and its role are verified for this main build only',
-     'checked': 'v131072 main E0F3CCFAF50065AE4EA01EB5AEB13B1A, original store and surrounding code, 2026-11-06'},
-    {'what': 'fixed resolution and its scale', 'now': 'build', 'goal': 'game', 'purpose': 'rendering',
-     'why': "the resolution controller's config flag and the fixed path's scale constant",
-     'blocked': 'the flag read and the scale constant are verified for this main build only',
-     'checked': 'v131072 main E0F3CCFAF50065AE4EA01EB5AEB13B1A, the tbz at +0x805bd0 and the fixed path at +0x80640c read by disassembly (2026-11-08)'},
-    {'what': 'dynamic resolution held at full size', 'now': 'game', 'goal': 'game', 'purpose': 'rendering',
-     'why': "the game's own dynamic-resolution level function, found by its function's fingerprint on any build that keeps the function; switchable (DM_DYNAMIC_RESOLUTION)",
-     'checked': 'v131072 main: one function with this fingerprint (a leaf, x16 / x17 free), its callers and the controller read by disassembly (2026-11-08)'},
+    {'what': 'dynamic resolution: full size, or a climb on the load measured at each level', 'now': 'game', 'goal': 'game', 'purpose': 'rendering',
+     'why': "the game's own dynamic-resolution level function and update, found by their functions' fingerprints on any build that keeps both; switchable (DM_DYNAMIC_RESOLUTION)",
+     'checked': 'v131072 main: one function with each fingerprint (the level function a leaf, x2..x11 / x16 / x17 / s0..s2 free), its callers, the update and the controller fields read by disassembly, the fields read in play (2026-11-08); the climb run natively against a model of the update and in play to full size (2026-11-09)'},
 ]
