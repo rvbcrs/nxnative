@@ -23,6 +23,11 @@
 #include "motion_pro_mac.h"
 #include "pad_apple.h"
 #include "pad_hid_mac.h"
+#include "pad_switch2_apple.h"
+static int s2pad_player(s2_pad *d);   // the Switch 2 pads' player slots (below, beside the raw HID pads')
+static void s2pad_read(s2_pad *d);
+static int g_merge_s2_rumble;   // DM_PAD_MERGE: player 1's rumble goes to the Switch 2 pads (merge_rumble_to_s2)
+static void merge_rumble_to_s2(int on);
 #include "home_quit.h"
 #include "home_quit_mac.h"
 #include "ctrl_prompt.h"
@@ -63,9 +68,13 @@ int front_fullscreen(void) { return g_fullscreen; }   // nvn_mtl.m link_latency:
 // evenly: the display link counts a tick on the refresh nearest each 1/60 s slot (nvn_mtl.m link_range), so frames stay up 2 and 3 refreshes in turn (13.9 / 20.8 ms) and Apple's HUD shows
 // the frame interval jumping between them. In fullscreen, a screen whose rate is not a multiple of the game's switches to the mode of the same size with the highest rate that is (144 → 120 Hz
 // for 60 and 30 fps), for this app only: macOS switches it back when the host quits, crashes included, and leaving fullscreen or that screen switches it back at once. A window keeps the
-// screen's rate, because the switch changes the whole screen for every app and most external screens go black for a second or more. A screen with no such mode keeps the virtual ticks
+// screen's rate, because the switch changes the whole screen for every app and most external screens go black for a second or more. A screen with no such mode keeps the virtual ticks.
+// A variable-refresh screen (ProMotion) in fullscreen switches to a fixed-rate mode of the same size at a multiple of the game's rate (120 → 60 Hz for 60 and 30 fps), though its own
+// rate is a multiple: there the display link at 60 Hz missed its targets (every present a 120 Hz refresh late and every other tick skipped, 40 fps on an M5 Pro at frame latency 2;
+// 1 → 2 → 3 vsync steps at latency 1, issue #347), and the fixed 60 Hz mode held 60.0 fps at latency 1 (docs/reference/frame-rate.md). A screen with no such mode keeps its rate, and
+// the 120 Hz link paces it (nvn_mtl.m link_vrr_120)
 static NSWindow *g_win; static _Atomic int g_match_want;   // the game's window; the frame rate to match (0 = not known yet), written by the present thread only
-static CGDirectDisplayID g_match_id; static CGDisplayModeRef g_match_orig;   // main thread: the screen this host switched and its own mode (NULL = none switched)
+static CGDirectDisplayID g_match_id; static CGDisplayModeRef g_match_orig; static int g_match_orig_vrr;   // main thread: the screen this host switched, its own mode (NULL = none switched) and whether that mode is variable-refresh
 static double mode_hz(CGDisplayModeRef m) { double hz = CGDisplayModeGetRefreshRate(m); return hz > 0 ? hz : 0; }   // 0 = not known (older built-in screens report none)
 static int hz_multiple(double hz, int fps) { double k = round(hz / fps); return k >= 1 && fabs(hz / fps - k) < 0.01; }   // 59.94 Hz counts as 60
 static CGError screen_set_mode(CGDirectDisplayID id, CGDisplayModeRef m) {   // for this app only (kCGConfigureForAppOnly)
@@ -78,7 +87,7 @@ static CGError screen_set_mode(CGDirectDisplayID id, CGDisplayModeRef m) {   // 
 static void screen_match_restore(int on_it) {   // main thread: the screen this host switched gets its own mode again; on_it: the window is on that screen
     double hz = mode_hz(g_match_orig); CGError r = screen_set_mode(g_match_id, g_match_orig);
     LOG("front end: screen %s %.0f Hz", r == kCGErrorSuccess ? "back at" : "could not be switched back to", hz);
-    if (r == kCGErrorSuccess && on_it && hz > 0) g_screen_fps = (int)round(hz);
+    if (r == kCGErrorSuccess && on_it) { if (hz > 0) g_screen_fps = (int)round(hz); g_screen_variable_refresh = g_match_orig_vrr; }   // the screen observer may not show the mode yet
     CGDisplayModeRelease(g_match_orig); g_match_orig = NULL;
 }
 static void screen_match_apply(void) {   // main thread: on a new frame rate, on entering and leaving fullscreen and on a move to another screen
@@ -90,7 +99,10 @@ static void screen_match_apply(void) {   // main thread: on a new frame rate, on
     CGDisplayModeRef cur = CGDisplayCopyDisplayMode(id);
     if (!cur) return;
     double hz = mode_hz(cur);
-    if (hz <= 0 || hz_multiple(hz, want)) {   // already a multiple, or not known
+    // the current mode is variable-refresh: the screen's own mode as screen_refresh saw it; one this host switched to as it chose it (the screen observer may lag), so a
+    // fixed mode is never left for the variable one at a rate it already matches
+    int vrr = !g_match_orig ? g_screen_variable_refresh : CGDisplayModeGetIODisplayModeID(cur) == CGDisplayModeGetIODisplayModeID(g_match_orig) ? g_match_orig_vrr : 0;
+    if (!vrr && (hz <= 0 || hz_multiple(hz, want))) {   // already a multiple, or not known
         if (g_match_orig && hz > 0) g_screen_fps = (int)round(hz);   // the screen this host switched: its rate from the mode, which maximumFramesPerSecond (the screen observer) may not show yet
         CGDisplayModeRelease(cur); return;
     }
@@ -100,13 +112,20 @@ static void screen_match_apply(void) {   // main thread: on a new frame rate, on
     for (CFIndex i = 0; modes && i < CFArrayGetCount(modes); i++) {
         CGDisplayModeRef m = (CGDisplayModeRef)CFArrayGetValueAtIndex(modes, i); double r = mode_hz(m);
         if (CGDisplayModeGetWidth(m) != w || CGDisplayModeGetHeight(m) != h || CGDisplayModeGetPixelWidth(m) != pw || CGDisplayModeGetPixelHeight(m) != ph || !CGDisplayModeIsUsableForDesktopGUI(m)) continue;
+        // on a variable-refresh screen only a fixed-rate mode: not the current one, nor one at its rate (the variable mode at the screen's top rate)
+        if (vrr && (CGDisplayModeGetIODisplayModeID(m) == CGDisplayModeGetIODisplayModeID(cur) || (hz > 0 && fabs(r - hz) < 0.5))) continue;
         if (hz_multiple(r, want) && r > pick_hz) { pick = m; pick_hz = r; }
     }
-    if (!pick) LOG("front end: screen at %.0f Hz has no mode of this size at a multiple of %d Hz: frames are paced on the nearest refreshes", hz, want);
+    if (!pick && vrr && (hz <= 0 || hz_multiple(hz, want))) LOG("front end: variable-refresh screen at %.0f Hz has no fixed-rate mode of this size at a multiple of %d Hz: it keeps its rate", hz, want);
+    else if (!pick) LOG("front end: screen at %.0f Hz has no mode of this size at a multiple of %d Hz: frames are paced on the nearest refreshes", hz, want);
     else {
         CGError r = screen_set_mode(id, pick);
-        LOG("front end: screen at %.0f Hz %s %.0f Hz for %d fps in fullscreen (DM_SCREEN_MATCH=0 keeps it)", hz, r == kCGErrorSuccess ? "switched to" : "could not be switched to", pick_hz, want);
-        if (r == kCGErrorSuccess) { if (!g_match_orig) { g_match_orig = CGDisplayModeRetain(cur); g_match_id = id; } g_screen_fps = (int)round(pick_hz); }
+        LOG("front end: %sscreen at %.0f Hz %s %s%.0f Hz for %d fps in fullscreen (DM_SCREEN_MATCH=0 keeps it)", vrr ? "variable-refresh " : "", hz, r == kCGErrorSuccess ? "switched to" : "could not be switched to", vrr ? "fixed " : "", pick_hz, want);
+        if (r == kCGErrorSuccess) {
+            if (!g_match_orig) { g_match_orig = CGDisplayModeRetain(cur); g_match_id = id; g_match_orig_vrr = vrr; }
+            g_screen_fps = (int)round(pick_hz);   // the screen observer may not show the new mode yet: its rate, and whether it is variable (back to the screen's own mode: as that was)
+            g_screen_variable_refresh = CGDisplayModeGetIODisplayModeID(pick) == CGDisplayModeGetIODisplayModeID(g_match_orig) ? g_match_orig_vrr : vrr ? 0 : g_screen_variable_refresh;
+        }
     }
     if (modes) CFRelease(modes);
     CGDisplayModeRelease(cur);
@@ -115,20 +134,6 @@ void front_screen_match(int fps) {
     if (!g_layer || g_match_want == fps) return;   // no window (a windowless run's main thread runs the guest), or the rate as before
     g_match_want = fps; dispatch_async(dispatch_get_main_queue(), ^{ screen_match_apply(); });
 }
-static int g_mouse_as_right_stick = 1;
-static float g_mouse_sensitivity = 5.0f;
-static float g_mouse_deadzone_offset = 3600.0f;
-static int g_mouse_invert_x = 0;
-static int g_mouse_invert_y = 0;
-static int g_mouse_mode_drag = 0;
-static int g_cursor_locked = 0;
-static int32_t g_mouse_rx = 0, g_mouse_ry = 0;
-static uint64_t g_mouse_last_move_ns = 0;
-static dispatch_source_t g_mouse_ticker = NULL;
-static pthread_mutex_t g_mouse_mu = PTHREAD_MUTEX_INITIALIZER;
-
-static void push(void);
-
 // The pointer hides on game input while it is over the picture of the active game window (issue #675): AppKit shows it again when the mouse moves, input_release when
 // the window loses focus. The title bar, other windows and other apps keep theirs; the mouse is the touch screen (DmGameView), and moving it shows the pointer
 static void cursor_hide_for_input(void) {
@@ -136,315 +141,19 @@ static void cursor_hide_for_input(void) {
     NSView *v = g_win.contentView;
     if (NSPointInRect([v convertPoint:g_win.mouseLocationOutsideOfEventStream fromView:nil], v.bounds)) [NSCursor setHiddenUntilMouseMoves:YES];
 }
-
-static void mouse_ticker_tick(void) {
-    pthread_mutex_lock(&g_mouse_mu);
-    uint64_t now = now_ns();
-    // Instant stop: if no mouse delta arrived in the last 18ms (~1 frame), zero the stick immediately.
-    // This gives the crisp, immediate 1:1 camera stop expected of native PC games with zero residual drift.
-    if (now - g_mouse_last_move_ns > 18000000ull) {
-        if (g_mouse_rx != 0 || g_mouse_ry != 0) {
-            g_mouse_rx = 0;
-            g_mouse_ry = 0;
-            push();
-        }
-    }
-    pthread_mutex_unlock(&g_mouse_mu);
-}
-
-static void mouse_start_ticker(void) {
-    if (g_mouse_ticker) return;
-    g_mouse_ticker = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-    dispatch_source_set_timer(g_mouse_ticker, DISPATCH_TIME_NOW, 8333333ull /* 120Hz */, 1000000ull);
-    dispatch_source_set_event_handler(g_mouse_ticker, ^{
-        mouse_ticker_tick();
-    });
-    dispatch_resume(g_mouse_ticker);
-}
-
-static void set_cursor_locked(int locked) {
-    if (g_cursor_locked == locked) return;
-    g_cursor_locked = locked;
-    if (locked) {
-        if (g_win) {
-            NSRect frame = g_win.frame;
-            CGPoint center = CGPointMake(NSMidX(frame), CGDisplayPixelsHigh(CGMainDisplayID()) - NSMidY(frame));
-            CGWarpMouseCursorPosition(center);
-        }
-        CGAssociateMouseAndMouseCursorPosition(false);
-        [NSCursor hide];
-    } else {
-        CGAssociateMouseAndMouseCursorPosition(true);
-        [NSCursor unhide];
-        pthread_mutex_lock(&g_mouse_mu);
-        g_mouse_rx = 0;
-        g_mouse_ry = 0;
-        push();
-        pthread_mutex_unlock(&g_mouse_mu);
-    }
-}
-
-static void front_handle_mouse_delta(float dx, float dy) {
-    if (!g_input_on || !g_mouse_as_right_stick) return;
-    if (fabsf(dx) < 0.01f && fabsf(dy) < 0.01f) return;
-    
-    mouse_start_ticker();
-    
-    float eff_dx = g_mouse_invert_x ? -dx : dx;
-    float eff_dy = g_mouse_invert_y ? dy : -dy;
-    
-    float speed = sqrtf(eff_dx * eff_dx + eff_dy * eff_dy);
-    if (speed < 0.01f) return;
-    
-    float dir_x = eff_dx / speed;
-    float dir_y = eff_dy / speed;
-    
-    float sens = (g_mouse_sensitivity > 0.05f ? g_mouse_sensitivity : 10.0f);
-    // 1:1 Direct PC velocity scaling:
-    // Any physical movement immediately lifts right stick above the Switch game's internal deadzone (3600),
-    // and scales proportionally to full deflection (32767).
-    float base_deadzone = (g_mouse_deadzone_offset > 500.0f ? g_mouse_deadzone_offset : 3600.0f);
-    float gain = sens * 140.0f;
-    float deflection = base_deadzone + speed * gain;
-    if (deflection > 32767.0f) deflection = 32767.0f;
-    
-    pthread_mutex_lock(&g_mouse_mu);
-    g_mouse_rx = (int32_t)(dir_x * deflection);
-    g_mouse_ry = (int32_t)(dir_y * deflection);
-    g_mouse_last_move_ns = now_ns();
-    push();
-    pthread_mutex_unlock(&g_mouse_mu);
-}
-
 static void push(void) {
     int32_t lx = (g_d - g_a) * 32767, ly = (g_w - g_s) * 32767;
-    int32_t rx = g_mouse_as_right_stick ? g_mouse_rx : (g_rr - g_rl) * 32767;
-    int32_t ry = g_mouse_as_right_stick ? g_mouse_ry : (g_ru - g_rd) * 32767;
+    int32_t rx = (g_rr - g_rl) * 32767, ry = (g_ru - g_rd) * 32767;
     dm_input_set(g_btn, lx, ly, rx, ry);
 }
-
-// Dynamic Input Mapping System (Ryujinx-style profile support)
-static int g_custom_map_loaded = 0;
-static int g_has_custom_gamepad_map = 0;
-#define KEY_MAP_MAX 2048
-static int g_key_map[KEY_MAP_MAX];
-static unsigned short g_mov_up = 13, g_mov_left = 0, g_mov_down = 1, g_mov_right = 2;
-static float g_deadzone = 0.10f;
-static uint64_t g_elem_a = DM_BTN_B;
-static uint64_t g_elem_b = DM_BTN_A;
-static uint64_t g_elem_x = DM_BTN_Y;
-static uint64_t g_elem_y = DM_BTN_X;
-static uint64_t g_elem_l = DM_BTN_L;
-static uint64_t g_elem_r = DM_BTN_R;
-static uint64_t g_elem_zl = DM_BTN_ZL;
-static uint64_t g_elem_zr = DM_BTN_ZR;
-static uint64_t g_elem_plus = DM_BTN_PLUS;
-static uint64_t g_elem_minus = DM_BTN_MINUS;
-static uint64_t g_elem_ls = DM_BTN_LS;
-static uint64_t g_elem_rs = DM_BTN_RS;
-static uint64_t g_elem_dup = DM_BTN_UP;
-static uint64_t g_elem_ddown = DM_BTN_DOWN;
-static uint64_t g_elem_dleft = DM_BTN_LEFT;
-static uint64_t g_elem_dright = DM_BTN_RIGHT;
-
-// Multi-player profile mappings (players 0..DM_PLAYERS-1)
-typedef struct {
-    int has_custom;
-    float deadzone;
-    uint64_t a, b, x, y, l, r, zl, zr, plus, minus, ls, rs, dup, ddown, dleft, dright;
-} player_gamepad_map;
-static player_gamepad_map g_player_maps[DM_PLAYERS];
-
-static uint64_t parse_switch_btn(NSString *s) {
-    if (!s) return 0;
-    if ([s isEqualToString:@"A"]) return DM_BTN_A;
-    if ([s isEqualToString:@"B"]) return DM_BTN_B;
-    if ([s isEqualToString:@"X"]) return DM_BTN_X;
-    if ([s isEqualToString:@"Y"]) return DM_BTN_Y;
-    if ([s isEqualToString:@"L"]) return DM_BTN_L;
-    if ([s isEqualToString:@"R"]) return DM_BTN_R;
-    if ([s isEqualToString:@"ZL"]) return DM_BTN_ZL;
-    if ([s isEqualToString:@"ZR"]) return DM_BTN_ZR;
-    if ([s isEqualToString:@"+"]) return DM_BTN_PLUS;
-    if ([s isEqualToString:@"−"] || [s isEqualToString:@"-"]) return DM_BTN_MINUS;
-    if ([s isEqualToString:@"L3"]) return DM_BTN_LS;
-    if ([s isEqualToString:@"R3"]) return DM_BTN_RS;
-    if ([s isEqualToString:@"D-Pad Left"]) return DM_BTN_LEFT;
-    if ([s isEqualToString:@"D-Pad Up"]) return DM_BTN_UP;
-    if ([s isEqualToString:@"D-Pad Right"]) return DM_BTN_RIGHT;
-    if ([s isEqualToString:@"D-Pad Down"]) return DM_BTN_DOWN;
-    if ([s isEqualToString:@"Capture"]) return DM_BTN_MINUS;
-    return 0;
-}
-
-static void load_custom_input_mapping(void) {
-    if (g_custom_map_loaded) return;
-    g_custom_map_loaded = 1;
-    for (int i = 0; i < KEY_MAP_MAX; i++) g_key_map[i] = -1;
-    // Default key map
-    g_key_map[38] = 0;  g_key_map[40] = 1;  g_key_map[32] = 2;  g_key_map[34] = 3;   // J K U I -> A B X Y
-    g_key_map[3] = 4;   g_key_map[5] = 5;                                            // F G -> L3 R3
-    g_key_map[12] = 6;  g_key_map[14] = 7;  g_key_map[6] = 8;   g_key_map[8] = 9;    // Q E Z C -> L R ZL ZR
-    g_key_map[36] = 10; g_key_map[48] = 11;                                         // Return Tab -> + -
-    g_key_map[123] = 12; g_key_map[126] = 13; g_key_map[124] = 14; g_key_map[125] = 15; // Left Up Right Down
-
-    NSString *bundlePath = [[NSBundle mainBundle] pathForResource:@"input_mapping" ofType:@"json" inDirectory:@"dm"];
-    NSString *appSupPath = [@"~/Library/Application Support/nxnative/input_mapping.json" stringByExpandingTildeInPath];
-    const char *env_map = getenv("DM_INPUT_MAPPING");
-    NSString *envPath = env_map ? [NSString stringWithUTF8String:env_map] : nil;
-    // Precedence: explicit per-launch DM_INPUT_MAPPING -> bundle input_mapping.json (per-game override) -> global Application Support
-    NSString *targetPath = nil;
-    if (envPath && [[NSFileManager defaultManager] fileExistsAtPath:envPath]) {
-        targetPath = envPath;
-    } else if (bundlePath && [[NSFileManager defaultManager] fileExistsAtPath:bundlePath]) {
-        targetPath = bundlePath;
-    } else if (appSupPath && [[NSFileManager defaultManager] fileExistsAtPath:appSupPath]) {
-        targetPath = appSupPath;
-    }
-    if (!targetPath) return;
-
-    NSData *data = [NSData dataWithContentsOfFile:targetPath];
-    if (!data) return;
-    NSDictionary *dict = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-    if (![dict isKindOfClass:[NSDictionary class]]) return;
-
-    if (dict[@"analogDeadzone"]) {
-        g_deadzone = [dict[@"analogDeadzone"] floatValue];
-    }
-    if (dict[@"mouseAsRightStick"]) {
-        g_mouse_as_right_stick = [dict[@"mouseAsRightStick"] boolValue];
-    } else {
-        g_mouse_as_right_stick = 1;
-    }
-    const char *env_mrs = getenv("DM_MOUSE_RIGHT_STICK");
-    if (env_mrs) g_mouse_as_right_stick = atoi(env_mrs);
-
-    if (dict[@"mouseSensitivity"]) {
-        g_mouse_sensitivity = [dict[@"mouseSensitivity"] floatValue];
-    }
-    const char *env_ms = getenv("DM_MOUSE_SENSITIVITY");
-    if (env_ms) g_mouse_sensitivity = (float)atof(env_ms);
-
-    if (dict[@"mouseDeadzoneOffset"]) {
-        g_mouse_deadzone_offset = [dict[@"mouseDeadzoneOffset"] floatValue];
-    }
-    const char *env_mdo = getenv("DM_MOUSE_DEADZONE_OFFSET");
-    if (env_mdo) g_mouse_deadzone_offset = (float)atof(env_mdo);
-
-    if (dict[@"mouseInvertX"]) {
-        g_mouse_invert_x = [dict[@"mouseInvertX"] boolValue];
-    }
-    const char *env_mix = getenv("DM_MOUSE_INVERT_X");
-    if (env_mix) g_mouse_invert_x = atoi(env_mix);
-
-    if (dict[@"mouseInvertY"]) {
-        g_mouse_invert_y = [dict[@"mouseInvertY"] boolValue];
-    }
-    const char *env_miy = getenv("DM_MOUSE_INVERT_Y");
-    if (env_miy) g_mouse_invert_y = atoi(env_miy);
-
-    if (dict[@"mouseRightStickMode"]) {
-        g_mouse_mode_drag = [dict[@"mouseRightStickMode"] isEqualToString:@"rightDrag"] ? 1 : 0;
-    }
-    NSDictionary *mov = dict[@"keyboardMovement"];
-    if ([mov isKindOfClass:[NSDictionary class]]) {
-        if (mov[@"up"]) g_mov_up = [mov[@"up"] unsignedShortValue];
-        if (mov[@"left"]) g_mov_left = [mov[@"left"] unsignedShortValue];
-        if (mov[@"down"]) g_mov_down = [mov[@"down"] unsignedShortValue];
-        if (mov[@"right"]) g_mov_right = [mov[@"right"] unsignedShortValue];
-    }
-    NSDictionary *kb = dict[@"keyboard"];
-    if ([kb isKindOfClass:[NSDictionary class]]) {
-        for (int i = 0; i < KEY_MAP_MAX; i++) g_key_map[i] = -1;
-        for (NSString *keyStr in kb) {
-            int code = [keyStr intValue];
-            if (code >= 0 && code < KEY_MAP_MAX) {
-                uint64_t btn = parse_switch_btn(kb[keyStr]);
-                if (btn) {
-                    for (int b = 0; b < 16; b++) {
-                        if (btn == (1ull << b)) { g_key_map[code] = b; break; }
-                    }
-                }
-            }
-        }
-    }
-    const char *env_dgr = getenv("DM_DISABLE_GAMEPAD_REMAP");
-    BOOL disable_gamepad_remap = (env_dgr && atoi(env_dgr) == 1) || (dict[@"enableGamepadProfile"] && ![dict[@"enableGamepadProfile"] boolValue]);
-
-    NSDictionary *gp = dict[@"gamepad"];
-    if (!disable_gamepad_remap && [gp isKindOfClass:[NSDictionary class]] && [gp count] > 0) {
-        g_has_custom_gamepad_map = 1;
-        if (gp[@"buttonA"]) g_elem_a = parse_switch_btn(gp[@"buttonA"]);
-        if (gp[@"buttonB"]) g_elem_b = parse_switch_btn(gp[@"buttonB"]);
-        if (gp[@"buttonX"]) g_elem_x = parse_switch_btn(gp[@"buttonX"]);
-        if (gp[@"buttonY"]) g_elem_y = parse_switch_btn(gp[@"buttonY"]);
-        if (gp[@"leftShoulder"]) g_elem_l = parse_switch_btn(gp[@"leftShoulder"]);
-        if (gp[@"rightShoulder"]) g_elem_r = parse_switch_btn(gp[@"rightShoulder"]);
-        if (gp[@"leftTrigger"]) g_elem_zl = parse_switch_btn(gp[@"leftTrigger"]);
-        if (gp[@"rightTrigger"]) g_elem_zr = parse_switch_btn(gp[@"rightTrigger"]);
-        if (gp[@"leftThumbstickButton"]) g_elem_ls = parse_switch_btn(gp[@"leftThumbstickButton"]);
-        if (gp[@"rightThumbstickButton"]) g_elem_rs = parse_switch_btn(gp[@"rightThumbstickButton"]);
-        if (gp[@"buttonMenu"]) g_elem_plus = parse_switch_btn(gp[@"buttonMenu"]);
-        if (gp[@"buttonOptions"]) g_elem_minus = parse_switch_btn(gp[@"buttonOptions"]);
-        if (gp[@"dpad.up"]) g_elem_dup = parse_switch_btn(gp[@"dpad.up"]);
-        if (gp[@"dpad.down"]) g_elem_ddown = parse_switch_btn(gp[@"dpad.down"]);
-        if (gp[@"dpad.left"]) g_elem_dleft = parse_switch_btn(gp[@"dpad.left"]);
-        if (gp[@"dpad.right"]) g_elem_dright = parse_switch_btn(gp[@"dpad.right"]);
-    }
-    // Initialize default player fallback maps
-    for (int p = 0; p < DM_PLAYERS; p++) {
-        g_player_maps[p].has_custom = g_has_custom_gamepad_map;
-        g_player_maps[p].deadzone = g_deadzone;
-        g_player_maps[p].a = g_elem_a; g_player_maps[p].b = g_elem_b;
-        g_player_maps[p].x = g_elem_x; g_player_maps[p].y = g_elem_y;
-        g_player_maps[p].l = g_elem_l; g_player_maps[p].r = g_elem_r;
-        g_player_maps[p].zl = g_elem_zl; g_player_maps[p].zr = g_elem_zr;
-        g_player_maps[p].plus = g_elem_plus; g_player_maps[p].minus = g_elem_minus;
-        g_player_maps[p].ls = g_elem_ls; g_player_maps[p].rs = g_elem_rs;
-        g_player_maps[p].dup = g_elem_dup; g_player_maps[p].ddown = g_elem_ddown;
-        g_player_maps[p].dleft = g_elem_dleft; g_player_maps[p].dright = g_elem_dright;
-    }
-    NSDictionary *players = dict[@"players"];
-    if ([players isKindOfClass:[NSDictionary class]]) {
-        for (int p = 0; p < DM_PLAYERS; p++) {
-            NSString *pKey = [NSString stringWithFormat:@"%d", p];
-            NSDictionary *pDict = players[pKey];
-            if (![pDict isKindOfClass:[NSDictionary class]]) continue;
-            if (pDict[@"analogDeadzone"]) {
-                g_player_maps[p].deadzone = [pDict[@"analogDeadzone"] floatValue];
-            }
-            NSDictionary *pGp = pDict[@"gamepad"];
-            if (!disable_gamepad_remap && [pGp isKindOfClass:[NSDictionary class]] && [pGp count] > 0) {
-                g_player_maps[p].has_custom = 1;
-                if (pGp[@"buttonA"]) g_player_maps[p].a = parse_switch_btn(pGp[@"buttonA"]);
-                if (pGp[@"buttonB"]) g_player_maps[p].b = parse_switch_btn(pGp[@"buttonB"]);
-                if (pGp[@"buttonX"]) g_player_maps[p].x = parse_switch_btn(pGp[@"buttonX"]);
-                if (pGp[@"buttonY"]) g_player_maps[p].y = parse_switch_btn(pGp[@"buttonY"]);
-                if (pGp[@"leftShoulder"]) g_player_maps[p].l = parse_switch_btn(pGp[@"leftShoulder"]);
-                if (pGp[@"rightShoulder"]) g_player_maps[p].r = parse_switch_btn(pGp[@"rightShoulder"]);
-                if (pGp[@"leftTrigger"]) g_player_maps[p].zl = parse_switch_btn(pGp[@"leftTrigger"]);
-                if (pGp[@"rightTrigger"]) g_player_maps[p].zr = parse_switch_btn(pGp[@"rightTrigger"]);
-                if (pGp[@"leftThumbstickButton"]) g_player_maps[p].ls = parse_switch_btn(pGp[@"leftThumbstickButton"]);
-                if (pGp[@"rightThumbstickButton"]) g_player_maps[p].rs = parse_switch_btn(pGp[@"rightThumbstickButton"]);
-                if (pGp[@"buttonMenu"]) g_player_maps[p].plus = parse_switch_btn(pGp[@"buttonMenu"]);
-                if (pGp[@"buttonOptions"]) g_player_maps[p].minus = parse_switch_btn(pGp[@"buttonOptions"]);
-                if (pGp[@"dpad.up"]) g_player_maps[p].dup = parse_switch_btn(pGp[@"dpad.up"]);
-                if (pGp[@"dpad.down"]) g_player_maps[p].ddown = parse_switch_btn(pGp[@"dpad.down"]);
-                if (pGp[@"dpad.left"]) g_player_maps[p].dleft = parse_switch_btn(pGp[@"dpad.left"]);
-                if (pGp[@"dpad.right"]) g_player_maps[p].dright = parse_switch_btn(pGp[@"dpad.right"]);
-            }
-        }
-    }
-    if (disable_gamepad_remap) {
-        g_has_custom_gamepad_map = 0;
-        for (int p = 0; p < DM_PLAYERS; p++) g_player_maps[p].has_custom = 0;
-        LOG("gamepad profile remapping disabled (native 1:1 controller input active)");
-    }
-    LOG("custom input mapping loaded from %s (profile: %s, deadzone: %.2f)", [targetPath UTF8String], [dict[@"name"] UTF8String] ?: "default", g_deadzone);
-}
-
 static int key_bit(unsigned short code) {
-    if (code < KEY_MAP_MAX) return g_key_map[code];
+    switch (code) {
+        case 38: return 0;  case 40: return 1;  case 32: return 2;  case 34: return 3;    // J K U I → A B X Y
+        case 3: return 4;   case 5: return 5;                                            // F G → press stick
+        case 12: return 6;  case 14: return 7;  case 6: return 8;   case 8: return 9;    // Q E Z C → L R ZL ZR
+        case 36: return 10; case 48: return 11;                                          // Return Tab → + −
+        case 123: return 12; case 126: return 13; case 124: return 14; case 125: return 15; // ← ↑ → ↓
+    }
     return -1;
 }
 // fn held with a letter: the arrow and function keys carry the same modifier flag, so the key must be a letter for this to be a Globe shortcut
@@ -454,26 +163,8 @@ static int fn_shortcut(NSEvent *e) {
 }
 static ctrl_prompt g_cp; static int g_cp_confirm, g_cp_cancel;   // the controller applet's prompt (front_ctrl_support) and a key pressed in it since its last step
 static int cp_poll(void);
-static void on_mouse_button(int buttonCode, int down) {
-    if (!g_input_on) return;
-    load_custom_input_mapping();
-    int b = key_bit((unsigned short)buttonCode);
-    if (b >= 0) {
-        uint64_t m = 1ull << b;
-        g_btn = down ? (g_btn | m) : (g_btn & ~m);
-        push();
-    }
-}
-
 static void on_key(NSEvent *e, int down) {
-    if (!g_input_on && g_win && !g_win.isKeyWindow) return;
-    load_custom_input_mapping();
-    if (e.keyCode == 53 && down && g_cursor_locked) {
-        set_cursor_locked(0);
-        g_mouse_rx = 0; g_mouse_ry = 0;
-        push();
-        return;
-    }
+    if (!g_input_on) return;
     unsigned short c = e.keyCode;
     if (cp_blocks_input(g_cp.phase)) {   // the prompt has the keyboard: Return or J (A) is done, Escape or K (B) closes it, no key reaches the game
         if (down && g_cp.phase == CP_OPEN) { if (c == 53 || c == 40) g_cp_cancel = 1; else if (c == 36 || c == 38) g_cp_confirm = 1; cp_poll(); }
@@ -499,11 +190,7 @@ static void on_key(NSEvent *e, int down) {
 static pad_slots g_slots;
 static GCController *g_held[DM_PLAYERS];   // the controller of each slot, kept alive while it holds it (the slot table keys on its pointer)
 static int g_merge, g_kbd_own;
-static int32_t pad_axis(float v) {
-    if (fabsf(v) < g_deadzone) return 0;
-    return (int32_t)(fmaxf(-1.f, fminf(1.f, v)) * DM_STICK_MAX);
-}
-
+static int32_t pad_axis(float v) { return (int32_t)(fmaxf(-1.f, fminf(1.f, v)) * DM_STICK_MAX); }
 // A controller's state for player p, GameController or raw HID: a pressed button or a stick past 15% hides the pointer (cursor_hide_for_input), a resting stick's drift does not
 static void pad_set(int p, uint64_t m, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
     const int32_t dead = DM_STICK_MAX * 15 / 100;
@@ -523,34 +210,16 @@ static void pad_read(GCExtendedGamepad *g) {
     if (p < 0 && (!g_press_to_join || hidpad_gc_unread(g.controller))) return;   // a model read from its HID reports: GameController's controller of it stays unread
     uint64_t m = dm_pad_face(g);   // by position, a Nintendo pad by its labels
     #define K(btn, bit) if (btn.isPressed) m |= bit
-    int has_custom = (p >= 0 && p < DM_PLAYERS) ? g_player_maps[p].has_custom : g_has_custom_gamepad_map;
-    if (has_custom) {
-        player_gamepad_map *pm = (p >= 0 && p < DM_PLAYERS) ? &g_player_maps[p] : NULL;
-        uint64_t ea = pm ? pm->a : g_elem_a, eb = pm ? pm->b : g_elem_b;
-        uint64_t ex = pm ? pm->x : g_elem_x, ey = pm ? pm->y : g_elem_y;
-        uint64_t el = pm ? pm->l : g_elem_l, er = pm ? pm->r : g_elem_r;
-        uint64_t ezl = pm ? pm->zl : g_elem_zl, ezr = pm ? pm->zr : g_elem_zr;
-        uint64_t eplus = pm ? pm->plus : g_elem_plus, eminus = pm ? pm->minus : g_elem_minus;
-        uint64_t els = pm ? pm->ls : g_elem_ls, ers = pm ? pm->rs : g_elem_rs;
-        uint64_t edup = pm ? pm->dup : g_elem_dup, eddown = pm ? pm->ddown : g_elem_ddown;
-        uint64_t edleft = pm ? pm->dleft : g_elem_dleft, edright = pm ? pm->dright : g_elem_dright;
-
-        K(g.buttonA, ea); K(g.buttonB, eb); K(g.buttonX, ex); K(g.buttonY, ey);
-        K(g.leftShoulder, el); K(g.rightShoulder, er); K(g.leftTrigger, ezl); K(g.rightTrigger, ezr);
-        K(g.buttonMenu, eplus); K(g.buttonOptions, eminus); K(g.leftThumbstickButton, els); K(g.rightThumbstickButton, ers);
-        K(g.dpad.left, edleft); K(g.dpad.up, edup); K(g.dpad.right, edright); K(g.dpad.down, eddown);
-    } else {
-        m = dm_pad_face(g);   // by position, a Nintendo pad by its labels
-        K(g.leftShoulder, DM_BTN_L); K(g.rightShoulder, DM_BTN_R); K(g.leftTrigger, DM_BTN_ZL); K(g.rightTrigger, DM_BTN_ZR);
-        K(g.buttonMenu, DM_BTN_PLUS); K(g.buttonOptions, DM_BTN_MINUS); K(g.leftThumbstickButton, DM_BTN_LS); K(g.rightThumbstickButton, DM_BTN_RS);   // nil on pads without them: not pressed
-        K(g.dpad.left, DM_BTN_LEFT); K(g.dpad.up, DM_BTN_UP); K(g.dpad.right, DM_BTN_RIGHT); K(g.dpad.down, DM_BTN_DOWN);
-    }
+    K(g.leftShoulder, DM_BTN_L); K(g.rightShoulder, DM_BTN_R); K(g.leftTrigger, DM_BTN_ZL); K(g.rightTrigger, DM_BTN_ZR);
+    K(g.buttonMenu, DM_BTN_PLUS); K(g.buttonOptions, DM_BTN_MINUS); K(g.leftThumbstickButton, DM_BTN_LS); K(g.rightThumbstickButton, DM_BTN_RS);   // nil on pads without them: not pressed
+    K(g.dpad.left, DM_BTN_LEFT); K(g.dpad.up, DM_BTN_UP); K(g.dpad.right, DM_BTN_RIGHT); K(g.dpad.down, DM_BTN_DOWN);
     #undef K
     if (p < 0) {   // DM_PAD_PRESS_TO_JOIN=1: it joins at its first button
         GCController *c = g.controller; if (!m || (p = pad_join((__bridge const void *)c, pad_name(c))) < 0) return;
         g_held[p] = c; dm_motion_attach(c, p); pro_players_changed(nil);
     }
     if (cp_poll()) return;   // the controller applet's prompt has the controllers (front_ctrl_support)
+    if (g_merge_s2_rumble && m) merge_rumble_to_s2(0);   // DM_PAD_MERGE: a button on this controller takes player 1's rumble back from a Switch 2 pad
     dm_haptics_apple_controller(p, g.controller);
     pad_set(p, m, pad_axis(g.leftThumbstick.xAxis.value), pad_axis(g.leftThumbstick.yAxis.value), pad_axis(g.rightThumbstick.xAxis.value), pad_axis(g.rightThumbstick.yAxis.value));
 }
@@ -581,7 +250,7 @@ static int pad_join(const void *owner, const char *name) {
 }
 // DM_PAD_MERGE: whether a controller still plays player 1 (gone: one just removed, not counted), a GameController one or a raw HID pad (pad_hid_mac.h)
 static int merge_pads_left(GCController *gone) {
-    if (g_hidpads) return 1;
+    if (g_hidpads || dm_switch2_pads()) return 1;
     for (GCController *c in GCController.controllers) if (c.extendedGamepad && c != gone) return 1;
     return 0;
 }
@@ -590,21 +259,12 @@ static void pads_changed(GCController *gone) {
     if (g_merge) {
         int any = 0;
         for (GCController *c in GCController.controllers) if (c.extendedGamepad && c != gone) {
-            any = 1; pad_keep_system_buttons(c);
-            __weak GCController *weakC = c;
-            c.extendedGamepad.valueChangedHandler = ^(GCExtendedGamepad *g, GCControllerElement *el) { (void)el; pad_read(g); };
-            if (@available(macOS 11.0, *)) {
-                c.physicalInputProfile.valueDidChangeHandler = ^(GCPhysicalInputProfile *profile, GCControllerElement *element) {
-                    (void)profile; (void)element;
-                    GCController *sc = weakC;
-                    if (sc && sc.extendedGamepad) pad_read(sc.extendedGamepad);
-                };
-            }
+            any = 1; pad_keep_system_buttons(c); c.extendedGamepad.valueChangedHandler = ^(GCExtendedGamepad *g, GCControllerElement *el) { (void)el; pad_read(g); };
             dm_motion_attach(c, 0);   // every controller is player 1: the last one moved drives its six-axis sensor
             pad_read(c.extendedGamepad);
         }
         if (gone) dm_motion_detach(gone, 0);
-        if (!any) { if (!g_hidpads) dm_pad_set(0, 0, 0, 0, 0); dm_haptics_apple_controller(0, nil); }   // a raw HID pad still plays player 1 (pad_hid_mac.h)
+        if (!any) { if (!g_hidpads && !dm_switch2_pads()) dm_pad_set(0, 0, 0, 0, 0); dm_haptics_apple_controller(0, nil); }   // a raw HID pad still plays player 1 (pad_hid_mac.h)
         pro_players_changed(gone);
         return;
     }
@@ -613,9 +273,6 @@ static void pads_changed(GCController *gone) {
     for (int p = 0; p < DM_PLAYERS; p++) if (g_held[p] && (g_held[p] == gone || ![now containsObject:g_held[p]] || hidpad_gc_unread(g_held[p]))) {
         npad_name(p, nb, sizeof nb); LOG("controller '%s' disconnected: player %d (npad %s) is free", pad_name(g_held[p]), p + 1, nb);
         g_held[p].extendedGamepad.valueChangedHandler = nil;
-        if (@available(macOS 11.0, *)) {
-            g_held[p].physicalInputProfile.valueDidChangeHandler = nil;
-        }
         dm_motion_detach(g_held[p], p);
         dm_haptics_apple_controller(p, nil);
         pad_slot_free(&g_slots, (__bridge const void *)g_held[p]); g_held[p] = nil;
@@ -632,15 +289,7 @@ static void pads_changed(GCController *gone) {
         int p = pad_slot_take(&g_slots, (__bridge const void *)c, pad_name(c));
         if (p < 0) { LOG("controller '%s' connected: all %d players are taken, not used", pad_name(c), DM_PLAYERS); continue; }
         g_held[p] = c; pad_keep_system_buttons(c);
-        __weak GCController *weakC = c;
         c.extendedGamepad.valueChangedHandler = ^(GCExtendedGamepad *g, GCControllerElement *el) { (void)el; pad_read(g); };
-        if (@available(macOS 11.0, *)) {
-            c.physicalInputProfile.valueDidChangeHandler = ^(GCPhysicalInputProfile *profile, GCControllerElement *element) {
-                (void)profile; (void)element;
-                GCController *sc = weakC;
-                if (sc && sc.extendedGamepad) pad_read(sc.extendedGamepad);
-            };
-        }
         dm_motion_attach(c, p);
         npad_name(p, nb, sizeof nb); LOG("controller '%s' connected: player %d (npad %s)%s", pad_name(c), p + 1, nb, c.motion.hasRotationRate ? ", with motion (gyro)" : "");
         pad_read(c.extendedGamepad);
@@ -668,6 +317,7 @@ static void pads_release(void) {
     if (g_merge) { if (merge_pads_left(nil)) dm_pad_set(0, 0, 0, 0, 0); return; }
     for (int p = 0; p < DM_PLAYERS; p++) if (g_held[p]) dm_pad_set_player(p, 0, 0, 0, 0, 0);
     for (hid_pad *d = g_hidpads; d; d = d->next) { int p = pad_slot_of(&g_slots, d); if (p >= 0) dm_pad_set_player(p, 0, 0, 0, 0, 0); }
+    for (s2_pad *d = dm_switch2_pads(); d; d = d->next) { int p = s2pad_player(d); if (p >= 0) { dm_pad_set_player(p, 0, 0, 0, 0, 0); dm_joy_set(p, 0, 0, 0, 0); dm_joy_set(p, 1, 0, 0, 0); } }
 }
 static void hidpad_motion_clear(void) {   // the gyro of identical Pro Controllers read from IOKit (pad_hid_mac.h)
     for (hid_pad *d = g_hidpads; d; d = d->next) { int p = d->twin && hidpad_is_pro(d) ? pad_slot_of(&g_slots, d) : -1; if (p >= 0) dm_motion_clear_hid(p); }
@@ -677,6 +327,7 @@ static void pads_reread(void) {
     if (g_merge) { for (GCController *c in GCController.controllers) if (c.extendedGamepad) pad_read(c.extendedGamepad); }
     else for (int p = 0; p < DM_PLAYERS; p++) if (g_held[p].extendedGamepad) pad_read(g_held[p].extendedGamepad);
     for (hid_pad *d = g_hidpads; d; d = d->next) hidpad_read(d);
+    for (s2_pad *d = dm_switch2_pads(); d; d = d->next) s2pad_read(d);
 }
 static void hq_close(void);
 static void input_release(void) {
@@ -685,6 +336,7 @@ static void input_release(void) {
     display_awake(0);
     g_input_on = 0;
     dm_motion_pro_active(0); hidpad_motion_clear();
+    dm_switch2_active(0);
     g_btn = 0; g_w = g_a = g_s = g_d = 0; g_rl = g_ru = g_rr = g_rd = 0; push();
     if (g_mouse_down) { g_mouse_down = 0; dm_touch_set(NULL, 0); }
     pads_release();
@@ -693,6 +345,7 @@ static void input_resume(void) {
     display_awake(1);
     g_input_on = 1;
     dm_motion_pro_active(1);
+    dm_switch2_active(1);
     pads_reread();
 }
 // Raw HID gamepads (pad_hid_mac.h): a player slot each, as a GameController controller, named by the device's product name. Identical pads that GameController lists
@@ -733,6 +386,49 @@ static void hidpad_detach(hid_pad *d) {   // d is already off g_hidpads
     dm_pad_players(pad_slot_mask(&g_slots));
     cp_poll();   // one controller fewer to wait for, or one player fewer
 }
+// Switch 2 controllers over Bluetooth LE (pad_switch2_apple.h): a pad is a player's controller, as a GameController one or a raw HID pad
+static int s2pad_player(s2_pad *d) { return g_merge ? 0 : pad_slot_of(&g_slots, d); }
+// DM_PAD_MERGE: player 1's rumble follows the controller last used, as pad_read hands it to a GameController one
+static void merge_rumble_to_s2(int on) {
+    if (!g_merge || g_merge_s2_rumble == on) return;
+    g_merge_s2_rumble = on; dm_haptics_apple_set_sink(0, on ? dm_switch2_rumble : NULL);
+}
+static int s2pad_blocked(void) { return !g_input_on || hq_blocks_input(g_hq.phase) || cp_blocks_input(g_cp.phase); }   // no input to the game (focus lost, the Home or controller prompt up): its Joy-Con states are not sent (pad_switch2_apple.m)
+static void s2pad_read(s2_pad *d) {
+    hq_poll();   // Home and the prompt's A and B come from these pads too
+    if (!g_input_on || hq_blocks_input(g_hq.phase)) return;
+    int p = s2pad_player(d);
+    uint64_t m; int32_t s[4]; if (!s2_pad_input(&d->st, &m, s)) return;
+    if (p < 0) {   // DM_PAD_PRESS_TO_JOIN=1: joins at its first button
+        if (!g_press_to_join || !m || (p = pad_join(d, d->name)) < 0) return;
+        dm_haptics_apple_set_sink(p, dm_switch2_rumble);   // its rumble goes over Bluetooth, not to a Core Haptics engine
+    }
+    if (cp_poll()) return;   // the controller applet's prompt has the controllers
+    if (m) merge_rumble_to_s2(1);
+    pad_set(p, m, s[0], s[1], s[2], s[3]);
+}
+static void s2pad_attach(s2_pad *d) {
+    if (g_press_to_join && !g_merge) { LOG("controller '%s' (Bluetooth) connected: press a button to play (DM_PAD_PRESS_TO_JOIN)", d->name); cp_poll(); return; }
+    int p = g_merge ? 0 : pad_slot_take(&g_slots, d, d->name); char nb[16];
+    if (p < 0) { LOG("controller '%s' (Bluetooth) connected: all %d players are taken, not used", d->name, DM_PLAYERS); return; }
+    npad_name(p, nb, sizeof nb); LOG("controller '%s' (Bluetooth) connected: player %d (npad %s)", d->name, p + 1, nb);
+    if (!g_merge) { dm_pad_players(pad_slot_mask(&g_slots)); dm_haptics_apple_set_sink(p, dm_switch2_rumble); }   // its rumble goes over Bluetooth, not to a Core Haptics engine
+    cp_poll();   // one controller fewer to wait for
+}
+static void s2pad_detach(s2_pad *d) {   // d is already off g_s2pads
+    if (g_merge) {
+        LOG("controller '%s' (Bluetooth) disconnected", d->name);
+        if (!dm_switch2_pads()) merge_rumble_to_s2(0);
+        if (!merge_pads_left(nil)) dm_pad_set(0, 0, 0, 0, 0);
+        return;
+    }
+    int p = pad_slot_free(&g_slots, d); char nb[16]; if (p < 0) { cp_poll(); return; }   // one that had not joined: one fewer waiting
+    dm_haptics_apple_set_sink(p, NULL);
+    npad_name(p, nb, sizeof nb); LOG("controller '%s' (Bluetooth) disconnected: player %d (npad %s) is free", d->name, p + 1, nb);
+    dm_pad_set_player(p, 0, 0, 0, 0, 0);
+    dm_pad_players(pad_slot_mask(&g_slots));
+    cp_poll();   // one player fewer
+}
 // Quit with the Home button (home_quit.h, LNPANDY/NX2Apple#336): held for 2 s it opens the prompt (home_quit_mac.h) over the game's view, A quits through the same path as ⌘Q
 // (NSApp terminate, so the save writer and the other exit handlers run as there), B or Home closes it. While the prompt is open the game is told it lost the focus, as the
 // Switch's HOME menu does, and gets no controller input or touch; the keyboard and ⌘Q work as always. DM_HOME_QUIT=0 turns it off
@@ -771,6 +467,7 @@ static void hq_buttons(int *home, int *a, int *b, GCController **holder) {
         if (g.buttonHome.isPressed) { *home = 1; if (!*holder) *holder = c; }
         *a |= g.buttonA.isPressed; *b |= g.buttonB.isPressed;
     }
+    for (s2_pad *d = dm_switch2_pads(); d; d = d->next) { if (s2_pad_home(&d->st)) *home = 1; s2_pad_ab(&d->st, a, b); }   // Switch 2 controllers: no GCController, so no holder (the prompt shows the default A / B symbols)
 }
 static void hq_fade(NSView *v, int in) {
     if (!v) return;
@@ -840,12 +537,14 @@ static void cp_buttons(int *a, int *b) {
     *a = *b = 0;
     for (GCController *c in GCController.controllers) { GCExtendedGamepad *g = c.extendedGamepad; if (g) { *a |= g.buttonA.isPressed; *b |= g.buttonB.isPressed; } }
     for (hid_pad *d = g_hidpads; d; d = d->next) { uint64_t m = d->twin && hidpad_is_pro(d) ? d->pro_m : pad_hid_buttons(&d->st); *a |= !!(m & DM_BTN_A); *b |= !!(m & DM_BTN_B); }
+    for (s2_pad *d = dm_switch2_pads(); d; d = d->next) s2_pad_ab(&d->st, a, b);   // Switch 2 controllers (pad_switch2_apple.h)
 }
 static int cp_waiting(void) {   // connected controllers that are no player yet
     if (g_merge) return 0;
     int n = 0;
     for (GCController *c in GCController.controllers) if (c.extendedGamepad && !hidpad_gc_unread(c) && pad_slot_of(&g_slots, (__bridge const void *)c) < 0) n++;
     for (hid_pad *d = g_hidpads; d; d = d->next) if (pad_slot_of(&g_slots, d) < 0) n++;
+    for (s2_pad *d = dm_switch2_pads(); d; d = d->next) if (pad_slot_of(&g_slots, d) < 0) n++;
     return n;
 }
 static void cp_show(void) {   // the card, built again when its count or its done action changes
@@ -905,12 +604,8 @@ static void pads_start(void) {
     hq_log_setting();
     dm_motion_pro_start(pro_devices_changed);
     hidpad_start();
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(500 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
-        pads_changed(nil);
-    });
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1500 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
-        pads_changed(nil);
-    });
+    static const dm_switch2_front s2front = {s2pad_attach, s2pad_detach, s2pad_read, s2pad_player, s2pad_blocked};
+    dm_switch2_start(&s2front);
 }
 
 // Mouse as a single-point touchscreen (front.h dm_touch_set): left button down / drag = finger 0, release = lifted. The content view takes the clicks,
@@ -920,71 +615,9 @@ static _Atomic double g_picture_aspect = 16.0 / 9.0;
 void front_picture_shape(int w, int h) { if (w > 0 && h > 0) g_picture_aspect = (double)w / h; }
 @interface DmGameView : NSView @end
 @implementation DmGameView
-- (BOOL)acceptsFirstResponder { return YES; }
-- (BOOL)canBecomeKeyView { return YES; }
-
-- (BOOL)performKeyEquivalent:(NSEvent *)event {
-    if (event.keyCode == 48) { // Tab key: route to game input and prevent AppKit focus navigation
-        on_key(event, event.type == NSEventTypeKeyDown);
-        return YES;
-    }
-    return [super performKeyEquivalent:event];
-}
-
-- (void)handleMouseMotion:(NSEvent *)e {
-    front_handle_mouse_delta((float)e.deltaX, (float)e.deltaY);
-}
-
-- (void)mouseMoved:(NSEvent *)e {
-    if (g_mouse_as_right_stick && g_cursor_locked) {
-        [self handleMouseMotion:e];
-    }
-}
-
-- (void)rightMouseDown:(NSEvent *)e {
-    load_custom_input_mapping();
-    if (g_mouse_as_right_stick && g_mouse_mode_drag) {
-        set_cursor_locked(1);
-    }
-    on_mouse_button(1002, 1);
-}
-
-- (void)rightMouseDragged:(NSEvent *)e {
-    if (g_mouse_as_right_stick && g_mouse_mode_drag) {
-        [self handleMouseMotion:e];
-    }
-}
-
-- (void)rightMouseUp:(NSEvent *)e {
-    (void)e;
-    on_mouse_button(1002, 0);
-    if (g_mouse_as_right_stick && g_mouse_mode_drag) {
-        set_cursor_locked(0);
-        g_mouse_rx = 0;
-        g_mouse_ry = 0;
-        push();
-    }
-}
-
-- (void)mouseDown:(NSEvent *)e {
-    load_custom_input_mapping();
-    if (g_mouse_as_right_stick && !g_mouse_mode_drag && !g_cursor_locked) {
-        set_cursor_locked(1);
-    }
-    on_mouse_button(1001, 1);
-    // Avoid sending simultaneous touchscreen input when Mouse 1 (1001) is bound to a controller button
-    if (!g_cursor_locked && key_bit(1001) < 0) {
-        [self mouseDragged:e];
-    }
-}
-
+- (void)mouseDown:(NSEvent *)e { [self mouseDragged:e]; }
 - (void)mouseDragged:(NSEvent *)e {
     if (!g_input_on) return;
-    if (g_mouse_as_right_stick && (g_cursor_locked || g_mouse_mode_drag)) {
-        [self handleMouseMotion:e];
-        return;
-    }
-    if (key_bit(1001) >= 0) return;
     NSPoint p = [self convertPoint:e.locationInWindow fromView:nil]; NSSize b = self.bounds.size;
     double w = b.width, h = b.height;
     if (w <= 0 || h <= 0) return;
@@ -993,27 +626,7 @@ void front_picture_shape(int w, int h) { if (w > 0 && h > 0) g_picture_aspect = 
     dm_touch t = {0, (float)fmin(fmax((p.x - x0) / w, 0), 0.999), (float)fmin(fmax(1 - (p.y - y0) / h, 0), 0.999)};   // The AppKit view origin is at bottom left, the touchscreen origin is at top left
     dm_touch_set(&t, 1); g_mouse_down = 1;
 }
-
-- (void)mouseUp:(NSEvent *)e {
-    (void)e;
-    on_mouse_button(1001, 0);
-    if (g_mouse_down) { g_mouse_down = 0; dm_touch_set(NULL, 0); }
-}
-
-- (void)otherMouseDown:(NSEvent *)e {
-    load_custom_input_mapping();
-    if (g_mouse_as_right_stick && !g_mouse_mode_drag && !g_cursor_locked) {
-        set_cursor_locked(1);
-    }
-    int code = 1001 + (int)e.buttonNumber;
-    on_mouse_button(code, 1);
-}
-
-- (void)otherMouseUp:(NSEvent *)e {
-    (void)e;
-    int code = 1001 + (int)e.buttonNumber;
-    on_mouse_button(code, 0);
-}
+- (void)mouseUp:(NSEvent *)e { (void)e; if (g_mouse_down) { g_mouse_down = 0; dm_touch_set(NULL, 0); } }
 // The drawable follows the view in pixels: a layer assigned to a layer-backed view kept the drawable at the first window's 1280x720 in fullscreen too, so the game picture was
 // scaled down to it and up again by the compositor
 - (void)fitDrawable {
@@ -1903,7 +1516,6 @@ void front_run(void (*guest)(void)) {
         // Fullscreen: without FullScreenPrimary the green button only zooms the window. The present path already scales
         // the game picture to fit the drawable with black bars around it, so fullscreen keeps the game's aspect ratio.
         win.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
-        win.acceptsMouseMovedEvents = YES;
         NSView *v = win.contentView = [[DmGameView alloc] initWithFrame:r];
         v.wantsLayer = YES;
         g_layer = [CAMetalLayer layer];
@@ -1915,19 +1527,9 @@ void front_run(void (*guest)(void)) {
         if (getenv("DM_METAL_HUD") && atoi(getenv("DM_METAL_HUD"))) LOG("front end: Metal performance HUD on (DM_METAL_HUD)");
         v.layer = g_layer; [(DmGameView *)v fitDrawable];
         [win center];
+        [win makeKeyAndOrderFront:nil];
         screen_refresh(win.screen ?: NSScreen.mainScreen);
         g_win = win;
-
-        // Register window key observers BEFORE makeKeyAndOrderFront to guarantee initial key/focus acquisition
-        NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
-        [nc addObserverForName:NSWindowDidResignKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; input_release(); if (!win.miniaturized) dm_focus_set(2); }];
-        [nc addObserverForName:NSWindowDidBecomeKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; input_resume(); dm_focus_set(1); }];
-        [nc addObserverForName:NSWindowDidMiniaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; input_release(); dm_focus_set(3); dm_audio_suspend(1); dm_gfx_suspend(1); }];
-        [nc addObserverForName:NSWindowDidDeminiaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; dm_gfx_suspend(0); dm_audio_suspend(0); dm_focus_set(2); }];
-
-        [win makeKeyAndOrderFront:nil];
-        [win makeFirstResponder:v];
-        input_resume();
         [NSApp activateIgnoringOtherApps:YES];
         // A host another process starts (scripts/regress.py) is not activated (its focus state stays 2), so its window opened wherever it landed in the window order, and behind
         // another app's window macOS fires its display link about once a second: Breath of the Wild stepped up to 3 vsyncs at boot and never came back (20 fps runs).
@@ -1989,49 +1591,18 @@ void front_run(void (*guest)(void)) {
                 if (conn) hq_log_setting(); }];
         dm_haptics_apple_init();
         pads_start();
-        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged handler:^NSEvent *(NSEvent *e) {
-            if (e.window != nil && e.window != win && !win.isKeyWindow) return e;   // Only swallow keys for the game window; other windows receive typing as usual
+        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskKeyUp handler:^NSEvent *(NSEvent *e) {
+            if (e.window != win) return e;   // Only swallow keys for the game window; other windows such as the software keyboard input box receive typing as usual
             if (e.type == NSEventTypeKeyDown && (e.modifierFlags & NSEventModifierFlagCommand)) return e;   // ⌘ shortcuts go to the menu; a key released while ⌘ is held still reaches the game, or it would stay pressed
             if (e.type == NSEventTypeKeyDown && fn_shortcut(e)) return e;   // fn (Globe) + a letter is the system's (fn+F full screen, GitHub issue #873), not the game's F
             if (!e.isARepeat) on_key(e, e.type == NSEventTypeKeyDown);
             return nil;   // Swallow it to avoid the system beep
         }];
-        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskRightMouseDown | NSEventMaskRightMouseUp | NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp handler:^NSEvent *(NSEvent *e) {
-            if (e.window != nil && e.window != win && !win.isKeyWindow && !g_cursor_locked) return e;
-            if (g_cursor_locked) {
-                int code = 1001;
-                int down = (e.type == NSEventTypeLeftMouseDown || e.type == NSEventTypeRightMouseDown || e.type == NSEventTypeOtherMouseDown);
-                if (e.type == NSEventTypeLeftMouseDown || e.type == NSEventTypeLeftMouseUp) code = 1001;
-                else if (e.type == NSEventTypeRightMouseDown || e.type == NSEventTypeRightMouseUp) code = 1002;
-                else code = 1001 + (int)e.buttonNumber;
-                on_mouse_button(code, down);
-                return nil;
-            }
-            // Extra buttons (middle, 4, 5...) can be bound to Switch buttons without the locked cursor: the view only sees them
-            // when it is first responder and under the pointer, so take them here for any event in the game window.
-            if ((e.type == NSEventTypeOtherMouseDown || e.type == NSEventTypeOtherMouseUp) && e.window == win && g_input_on) {
-                int down = (e.type == NSEventTypeOtherMouseDown);
-                if (down) {
-                    load_custom_input_mapping();
-                    if (g_mouse_as_right_stick && !g_mouse_mode_drag) set_cursor_locked(1);
-                }
-                on_mouse_button(1001 + (int)e.buttonNumber, down);
-                return nil;
-            }
-            return e;
-        }];
-        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged | NSEventMaskOtherMouseDragged handler:^NSEvent *(NSEvent *e) {
-            if (e.window != nil && e.window != win && !win.isKeyWindow && !g_cursor_locked) return e;
-            if (g_mouse_as_right_stick && (g_cursor_locked || (g_mouse_mode_drag && (e.type == NSEventTypeRightMouseDragged || e.type == NSEventTypeLeftMouseDragged)))) {
-                front_handle_mouse_delta((float)e.deltaX, (float)e.deltaY);
-                return nil;
-            }
-            return e;
-        }];
         [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification object:win queue:nil
                                                       usingBlock:^(NSNotification *n) { (void)n; exit(0); }];
         // Lifecycle (hle.h / dm.h): focus lost → 2, focus regained → 1; minimized → 3 + audio paused + GPU suspended, restored → resume (followed by focus regained → 1).
         // Input is released when the window stops being key (and when it is minimized) and taken up again when it is key again
+        NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
         [nc addObserverForName:NSWindowDidChangeScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; screen_refresh(win.screen); if (win.screen) g_layer.contentsScale = win.backingScaleFactor; screen_match_apply(); }];
         [nc addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:nil usingBlock:^(NSNotification *n) { (void)n; screen_refresh(win.screen); }];
         // Entering and leaving fullscreen: the layer is layer-backed, so its frame (and with it the drawable) follows the
