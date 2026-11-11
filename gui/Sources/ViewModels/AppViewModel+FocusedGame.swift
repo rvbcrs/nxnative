@@ -85,9 +85,14 @@ extension AppViewModel {
                 SaveSyncService.shared.revealCloudGameFolder(for: game, cover: cover)
             }
         case 5:
+            openNxDeploymentBatchModal()
+        case 6:
+            gameToHide = game
+            showHideConfirm = true
+        case 7:
             gameToRemove = game
             showRemoveConfirm = true
-        case 6:
+        case 8:
             gameToTrash = game
             showTrashConfirm = true
         default:

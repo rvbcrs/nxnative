@@ -10,6 +10,17 @@ public final class MemoryOptimizer {
 
     private init() {}
 
+    /// Reclaim transient database and allocator memory without evicting active visible UI thumbnails.
+    @MainActor
+    public func reclaimTransientMemory(viewModel: AppViewModel? = nil) {
+        CompatibilityService.shared.purgeTransientCaches()
+        URLCache.shared.removeAllCachedResponses()
+        if let vm = viewModel, !vm.isBuilding {
+            vm.trimHistoricalLogs(keepCount: 200)
+        }
+        malloc_zone_pressure_relief(nil, 0)
+    }
+
     /// Trigger full memory reclamation across all caches and return free pages to macOS.
     @MainActor
     public func optimizeForBackground(viewModel: AppViewModel? = nil) {
@@ -31,13 +42,17 @@ public final class MemoryOptimizer {
     }
 
     /// Schedule an optimization pass after a brief debounce period when idle
-    public func scheduleIdleOptimization(viewModel: AppViewModel? = nil, delay: TimeInterval = 4.0) {
+    public func scheduleIdleOptimization(viewModel: AppViewModel? = nil, delay: TimeInterval = 4.0, purgeThumbnails: Bool = false) {
         lock.lock()
         optimizationDebounceWorkItem?.cancel()
         let item = DispatchWorkItem { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self = self else { return }
-                self.optimizeForBackground(viewModel: viewModel)
+                if purgeThumbnails {
+                    self.optimizeForBackground(viewModel: viewModel)
+                } else {
+                    self.reclaimTransientMemory(viewModel: viewModel)
+                }
             }
         }
         optimizationDebounceWorkItem = item

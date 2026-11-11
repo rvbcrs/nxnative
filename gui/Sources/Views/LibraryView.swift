@@ -5,6 +5,7 @@ public struct LibraryView: View {
     @ObservedObject public var viewModel: AppViewModel
     @ObservedObject private var controllerService = GameControllerService.shared
     public var containerHeight: CGFloat
+    @State private var isLibraryDropTargeted: Bool = false
 
     public init(viewModel: AppViewModel, containerHeight: CGFloat = 720) {
         self.viewModel = viewModel
@@ -47,6 +48,10 @@ public struct LibraryView: View {
                 CompactConsoleActionSheetView(
                     game: selected,
                     viewModel: viewModel,
+                    onHideFromLibrary: { target in
+                        viewModel.gameToHide = target
+                        viewModel.showHideConfirm = true
+                    },
                     onRemoveFromLibrary: { target in
                         viewModel.gameToRemove = target
                         viewModel.showRemoveConfirm = true
@@ -70,6 +75,15 @@ public struct LibraryView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onDrop(of: AppViewModel.acceptedDropTypes, isTargeted: $isLibraryDropTargeted) { providers in
+            AppViewModel.extractURLs(from: providers) { urls in
+                if !urls.isEmpty {
+                    SoundEffectService.shared.play(.click)
+                    viewModel.handleDroppedURLs(urls, openPortModalForSingleGame: false)
+                }
+            }
+            return true
+        }
         .onAppear {
             if !viewModel.gameFolders.isEmpty && !viewModel.isBuilding {
                 viewModel.scanAllGameFolders()
@@ -86,11 +100,25 @@ public struct LibraryView: View {
                 .environment(\.nxLiquidGlass, viewModel.liquidGlassEnvironment)
         }
         .confirmationDialog(
+            viewModel.tr("library.hide_title", viewModel.gameToHide?.name ?? "Game"),
+            isPresented: $viewModel.showHideConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(viewModel.tr("library.hide_button")) {
+                if let g = viewModel.gameToHide {
+                    viewModel.hideGameFromLibrary(g)
+                }
+            }
+            Button(viewModel.tr("library.cancel"), role: .cancel) {}
+        } message: {
+            Text(viewModel.tr("library.hide_message"))
+        }
+        .confirmationDialog(
             viewModel.tr("library.remove_title", viewModel.gameToRemove?.name ?? "Game"),
             isPresented: $viewModel.showRemoveConfirm,
             titleVisibility: .visible
         ) {
-            Button(viewModel.tr("library.remove_button")) {
+            Button(viewModel.tr("library.remove_button"), role: .destructive) {
                 if let g = viewModel.gameToRemove {
                     viewModel.removeGameFromLibrary(g)
                 }

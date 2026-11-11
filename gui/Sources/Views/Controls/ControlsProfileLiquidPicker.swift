@@ -20,7 +20,7 @@ private struct ProfileRowButton: View {
                         .foregroundColor(.white)
 
                     if profile.isDefault {
-                        Text("Default Preset")
+                        Text(L10n.t("controls.default_preset"))
                             .font(.system(size: 10))
                             .foregroundColor(NXTheme.secondary)
                     }
@@ -29,7 +29,7 @@ private struct ProfileRowButton: View {
                 Spacer()
 
                 if isSelected {
-                    Text("Active")
+                    Text(L10n.t("controls.active_badge"))
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .foregroundColor(NXTheme.primary)
                         .padding(.horizontal, 8)
@@ -85,15 +85,9 @@ struct ControlsProfileLiquidPicker: View {
 
                     Spacer()
 
-                    Button(action: {
-                        SoundEffectService.shared.play(.click)
+                    NXModalCloseButton(size: 28) {
                         isPresented = false
-                    }) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 18))
-                            .foregroundColor(.white.opacity(0.6))
                     }
-                    .buttonStyle(PlainButtonStyle())
                 }
 
                 Divider().opacity(0.2)

@@ -30,14 +30,10 @@ public struct UniversalControlsGuideView: View {
 
                 Spacer()
 
-                Button(action: {
+                NXModalCloseButton(size: 30) {
+                    viewModel.showControlsGuideSheet = false
                     dismiss()
-                }) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 18))
-                        .foregroundColor(NXTheme.textSecondary)
                 }
-                .buttonStyle(PlainButtonStyle())
             }
             .padding(.bottom, 2)
 
@@ -59,7 +55,7 @@ public struct UniversalControlsGuideView: View {
 
                     HStack(spacing: 16) {
                         HStack(spacing: 6) {
-                            Text("Keyboard:")
+                            Text(viewModel.tr("controls.keyboard_label"))
                                 .font(.system(size: 10.5, weight: .bold))
                                 .foregroundColor(NXTheme.textSecondary)
                             keyPill("Q")
@@ -74,7 +70,7 @@ public struct UniversalControlsGuideView: View {
                             .background(Color.white.opacity(0.3))
 
                         HStack(spacing: 6) {
-                            Text("Gamepad:")
+                            Text(viewModel.tr("controls.gamepad_label"))
                                 .font(.system(size: 10.5, weight: .bold))
                                 .foregroundColor(NXTheme.textSecondary)
                             keyPill("LB / L1")
@@ -107,7 +103,7 @@ public struct UniversalControlsGuideView: View {
                         Image(systemName: "keyboard.fill")
                             .font(.system(size: 13))
                             .foregroundColor(NXTheme.secondary)
-                        Text("Mac Keyboard")
+                        Text(viewModel.tr("controls.mac_keyboard_title"))
                             .font(.system(size: 12, weight: .bold, design: .rounded))
                             .foregroundColor(NXTheme.textPrimary)
                     }
@@ -164,7 +160,7 @@ public struct UniversalControlsGuideView: View {
                         .fill(controllerService.isGamepadConnected ? Color(red: 0.13, green: 0.77, blue: 0.37) : Color.gray.opacity(0.5))
                         .frame(width: 8, height: 8)
 
-                    Text(controllerService.isGamepadConnected ? "Gamepad Active" : "No Gamepad (Keyboard Active)")
+                    Text(controllerService.isGamepadConnected ? viewModel.tr("controls.gamepad_active_status") : viewModel.tr("controls.keyboard_active_status"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(NXTheme.textSecondary)
                 }

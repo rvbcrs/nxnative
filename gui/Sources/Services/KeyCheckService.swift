@@ -38,7 +38,7 @@ public final class KeyCheckService {
 
         for file in gameFiles {
             let ext = file.pathExtension.lowercased()
-            guard ext == "nsp" || ext == "nsz" else {
+            guard ext == "nsp" || ext == "nsz" || ext == "nzs" else {
                 continue
             }
 

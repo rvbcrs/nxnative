@@ -41,8 +41,7 @@ public final class InputProfileManager: ObservableObject {
     internal let fileManager = FileManager.default
 
     internal var profilesDirectory: URL {
-        let appSup = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let dir = appSup.appendingPathComponent("nxnative/controller_profiles", isDirectory: true)
+        let dir = SystemDetector.shared.appSupportDirectory.appendingPathComponent("controller_profiles", isDirectory: true)
         if !fileManager.fileExists(atPath: dir.path) {
             try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
         }
@@ -50,11 +49,7 @@ public final class InputProfileManager: ObservableObject {
     }
 
     public var globalMappingFile: URL {
-        let appSup = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let dir = appSup.appendingPathComponent("nxnative", isDirectory: true)
-        if !fileManager.fileExists(atPath: dir.path) {
-            try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
-        }
+        let dir = SystemDetector.shared.appSupportDirectory
         return dir.appendingPathComponent("input_mapping.json")
     }
 

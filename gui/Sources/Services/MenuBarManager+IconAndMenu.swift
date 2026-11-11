@@ -138,7 +138,7 @@ extension MenuBarManager {
 
         var sourceImage: NSImage? = nil
         for url in candidates {
-            if let img = NSImage(contentsOf: url) {
+            if let img = ImageDownsampler.downsample(url: url, maxPixelSize: 64) ?? NSImage(contentsOf: url) {
                 sourceImage = img
                 break
             }
@@ -153,7 +153,8 @@ extension MenuBarManager {
                 fallbackName.map { "gui/Resources/\($0).png" }
             ].compactMap { $0 }
             for p in fsPaths where FileManager.default.fileExists(atPath: p) {
-                if let img = NSImage(contentsOfFile: p) {
+                let fileURL = URL(fileURLWithPath: p)
+                if let img = ImageDownsampler.downsample(url: fileURL, maxPixelSize: 64) ?? NSImage(contentsOfFile: p) {
                     sourceImage = img
                     break
                 }

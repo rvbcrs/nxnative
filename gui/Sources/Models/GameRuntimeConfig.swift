@@ -17,6 +17,38 @@ public struct GameRuntimeConfig: Codable, Equatable {
     public var ootFixedResolution: Bool // default true (lock internal render scale to 100% native)
     public var ootFixedScale: Double // default 1.0
     public var ootMicrophone: Bool // default true (microphone audio support)
+    public var oot16GBRamMode: Bool // auto-enabled on <= 16 GB RAM Macs (DM_TEX_RELEASE=2 + guarded DM_GUEST_FILE)
+    public var ootResolutionPreset: String // "normal" (DM_RES_PRESET=0) or "potato" (DM_RES_PRESET=1)
+    public var ootExperimentalFrameGen: Bool // default false (Stage-1 Frame Blend 120 Hz DM_FRAMEGEN)
+    public var ootFrameGenMaxK: Int // 2 = fixed 2x cadence, 4 = adaptive 2x-4x cadence
+
+    public static let minTempBytesForGuestFile: Int64 = 12 * 1024 * 1024 * 1024 // 12 GB safety margin (engine requires >= 10 GB)
+
+    public static var systemPhysicalRamGB: Int {
+        return Int(ProcessInfo.processInfo.physicalMemory / (1024 * 1024 * 1024))
+    }
+
+    public static var default16GBRamMode: Bool {
+        return systemPhysicalRamGB <= 16
+    }
+
+    public static func availableTempDiskBytes() -> Int64 {
+        let tempPath = NSTemporaryDirectory()
+        let tempURL = URL(fileURLWithPath: tempPath, isDirectory: true)
+        if let values = try? tempURL.resourceValues(forKeys: [.volumeAvailableCapacityKey]),
+           let capacity = values.volumeAvailableCapacity, capacity > 0 {
+            return Int64(capacity)
+        }
+        if let attrs = try? FileManager.default.attributesOfFileSystem(forPath: tempPath),
+           let freeNum = attrs[.systemFreeSize] as? NSNumber {
+            return freeNum.int64Value
+        }
+        return 0
+    }
+
+    public static var tempHasSpaceForGuestFile: Bool {
+        return availableTempDiskBytes() >= minTempBytesForGuestFile
+    }
     
     public init(
         enable60FPS: Bool = true,
@@ -32,7 +64,11 @@ public struct GameRuntimeConfig: Codable, Equatable {
         ootSharpen: Double = 0.35,
         ootFixedResolution: Bool = true,
         ootFixedScale: Double = 1.0,
-        ootMicrophone: Bool = true
+        ootMicrophone: Bool = true,
+        oot16GBRamMode: Bool = GameRuntimeConfig.default16GBRamMode,
+        ootResolutionPreset: String = "normal",
+        ootExperimentalFrameGen: Bool = false,
+        ootFrameGenMaxK: Int = 4
     ) {
         self.enable60FPS = enable60FPS
         self.enableMetalHUD = enableMetalHUD
@@ -48,6 +84,10 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.ootFixedResolution = ootFixedResolution
         self.ootFixedScale = ootFixedScale
         self.ootMicrophone = ootMicrophone
+        self.oot16GBRamMode = oot16GBRamMode
+        self.ootResolutionPreset = ootResolutionPreset
+        self.ootExperimentalFrameGen = ootExperimentalFrameGen
+        self.ootFrameGenMaxK = ootFrameGenMaxK
     }
     
     public init(from decoder: Decoder) throws {
@@ -66,6 +106,70 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.ootFixedResolution = try container.decodeIfPresent(Bool.self, forKey: .ootFixedResolution) ?? true
         self.ootFixedScale = try container.decodeIfPresent(Double.self, forKey: .ootFixedScale) ?? 1.0
         self.ootMicrophone = try container.decodeIfPresent(Bool.self, forKey: .ootMicrophone) ?? true
+        self.oot16GBRamMode = try container.decodeIfPresent(Bool.self, forKey: .oot16GBRamMode) ?? Self.default16GBRamMode
+        self.ootResolutionPreset = try container.decodeIfPresent(String.self, forKey: .ootResolutionPreset) ?? "normal"
+        self.ootExperimentalFrameGen = try container.decodeIfPresent(Bool.self, forKey: .ootExperimentalFrameGen) ?? false
+        self.ootFrameGenMaxK = try container.decodeIfPresent(Int.self, forKey: .ootFrameGenMaxK) ?? 4
+    }
+
+    private static let ootManagedKeys: [String] = [
+        "DM_UPSCALER",
+        "DM_SHARPEN",
+        "DM_FIXED_RESOLUTION",
+        "DM_FIXED_SCALE",
+        "DM_MIC",
+        "DM_NVN_COND_CONSERVATIVE",
+        "DM_TEX_RELEASE",
+        "DM_FPS_HOLD",
+        "DM_THERMAL_CAP",
+        "DM_RT",
+        "DM_NVN_RT_LOSSY",
+        "DM_NVN_POOL_SKIP_RETIRED",
+        "DM_GUEST_FILE",
+        "DM_RES_PRESET",
+        "DM_FRAMEGEN",
+        "DM_FRAMEGEN_MAXK",
+        "DM_PRESENT_LINK",
+        "DM_SLOWFRAME",
+        "DM_SCREEN_MATCH"
+    ]
+
+    private func ootEnvironmentEntries() -> [(String, String)] {
+        let posixLocale = Locale(identifier: "en_US_POSIX")
+        let usePotatoPreset = (ootResolutionPreset.lowercased() == "potato")
+        let useGuestFile = oot16GBRamMode && Self.tempHasSpaceForGuestFile
+        let clampedMaxK = min(max(ootFrameGenMaxK, 2), 4)
+
+        var entries: [(String, String)] = [
+            ("DM_UPSCALER", ootUpscalerMode),
+            ("DM_SHARPEN", String(format: "%.2f", locale: posixLocale, ootSharpen)),
+            ("DM_FIXED_RESOLUTION", ootFixedResolution ? "1" : "0"),
+            ("DM_FIXED_SCALE", String(format: "%.2f", locale: posixLocale, ootFixedScale)),
+            ("DM_MIC", ootMicrophone ? "1" : "0"),
+            ("DM_NVN_COND_CONSERVATIVE", "1"),
+            ("DM_FPS_HOLD", "off"),
+            ("DM_THERMAL_CAP", "0"),
+            ("DM_RT", "0"),
+            ("DM_NVN_RT_LOSSY", "1"),
+            ("DM_NVN_POOL_SKIP_RETIRED", "1"),
+            ("DM_TEX_RELEASE", oot16GBRamMode ? "2" : "1"),
+            ("DM_GUEST_FILE", useGuestFile ? "1" : "0"),
+            ("DM_RES_PRESET", usePotatoPreset ? "1" : "0")
+        ]
+
+        if ootExperimentalFrameGen {
+            entries.append(("DM_FRAMEGEN", "1"))
+            entries.append(("DM_FRAMEGEN_MAXK", "\(clampedMaxK)"))
+            entries.append(("DM_PRESENT_LINK", "2"))
+            entries.append(("DM_SLOWFRAME", "1"))
+            entries.append(("DM_SCREEN_MATCH", "0"))
+        } else {
+            entries.append(("DM_FRAMEGEN", "0"))
+            entries.append(("DM_SLOWFRAME", "0"))
+            entries.append(("DM_SCREEN_MATCH", "1"))
+        }
+
+        return entries
     }
     
     public func toEnvironmentDict(for game: PortedGame? = nil, savePath: String? = nil) -> [String: String] {
@@ -85,18 +189,10 @@ public struct GameRuntimeConfig: Codable, Equatable {
             dict["DM_SAVE"] = sp
         }
         
-        let resolvedTitleId = (game?.titleId?.isEmpty == false) ? game?.titleId : (game != nil ? CompatibilityService.shared.findTitleId(forGameTitle: game!.name) : nil)
-        let isOot = resolvedTitleId?.uppercased() == "0400486024DEC000" || (game?.name.localizedCaseInsensitiveContains("Ocarina of Time") == true)
-        if isOot {
-            dict["DM_UPSCALER"] = ootUpscalerMode
-            dict["DM_SHARPEN"] = String(format: "%.2f", locale: posixLocale, ootSharpen)
-            dict["DM_FIXED_RESOLUTION"] = ootFixedResolution ? "1" : "0"
-            dict["DM_FIXED_SCALE"] = String(format: "%.2f", locale: posixLocale, ootFixedScale)
-            dict["DM_MIC"] = ootMicrophone ? "1" : "0"
-            dict["DM_NVN_COND_CONSERVATIVE"] = "1"
-            dict["DM_TEX_RELEASE"] = "1"
-            dict["DM_FPS_HOLD"] = "off"
-            dict["DM_THERMAL_CAP"] = "0"
+        if let g = game, Self.isOotGame(g) {
+            for (key, value) in ootEnvironmentEntries() {
+                dict[key] = value
+            }
         }
         return dict
     }
@@ -136,13 +232,17 @@ public struct GameRuntimeConfig: Codable, Equatable {
             ootSharpen: 0.35, // 35% CAS Sharpening
             ootFixedResolution: false, // Fixed native resolution toggle off
             ootFixedScale: 1.0,
-            ootMicrophone: true // Microphone support (ocarina on)
+            ootMicrophone: true, // Microphone support (ocarina on)
+            oot16GBRamMode: default16GBRamMode, // Auto-enable on <= 16 GB RAM Macs
+            ootResolutionPreset: "normal",
+            ootExperimentalFrameGen: false,
+            ootFrameGenMaxK: 4
         )
     }
     
     public static func isOotGame(_ game: PortedGame) -> Bool {
-        let resolvedTitleId = (game.titleId?.isEmpty == false) ? game.titleId : CompatibilityService.shared.findTitleId(forGameTitle: game.name)
-        if resolvedTitleId?.uppercased() == "0400486024DEC000" { return true }
+        if game.platform == .nonSwitch { return false }
+        if game.titleId?.uppercased() == "0400486024DEC000" { return true }
         if game.name.localizedCaseInsensitiveContains("Ocarina") { return true }
         if let bid = game.bundleId, bid.localizedCaseInsensitiveContains("0400486024dec000") { return true }
         if LibraryScanner.shared.isOcarinaOfTime(at: game.url) { return true }
@@ -172,8 +272,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         
         // Also check if an existing env.txt exists in Application Support or bundle
         if let titleId = game.titleId, !titleId.isEmpty {
-            let appSup = FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Library/Application Support/nxnative")
+            let appSup = SystemDetector.shared.appSupportDirectory
                 .appendingPathComponent(titleId)
                 .appendingPathComponent("env.txt")
             if let content = try? String(contentsOf: appSup, encoding: .utf8) {
@@ -208,13 +307,16 @@ public struct GameRuntimeConfig: Codable, Equatable {
         let fm = FileManager.default
         
         // 1. Write to ~/Library/Application Support/nxnative/<titleId>/env.txt (both cases to avoid mismatch)
-        let resolvedTitleId = (game.titleId?.isEmpty == false) ? game.titleId : CompatibilityService.shared.findTitleId(forGameTitle: game.name)
-        let isOot = resolvedTitleId?.uppercased() == "0400486024DEC000" || game.name.localizedCaseInsensitiveContains("Ocarina of Time")
+        let resolvedTitleId: String? = {
+            guard game.platform != .nonSwitch else { return nil }
+            if let tid = game.titleId, !tid.isEmpty { return tid }
+            return CompatibilityService.shared.findTitleId(forGameTitle: game.name)
+        }()
+        let isOot = GameRuntimeConfig.isOotGame(game)
         if let titleId = resolvedTitleId, !titleId.isEmpty {
             let ids = Set([titleId, titleId.uppercased(), titleId.lowercased()])
             for tid in ids {
-                let appSupDir = fm.homeDirectoryForCurrentUser
-                    .appendingPathComponent("Library/Application Support/nxnative")
+                let appSupDir = SystemDetector.shared.appSupportDirectory
                     .appendingPathComponent(tid)
                 try? fm.createDirectory(at: appSupDir, withIntermediateDirectories: true)
                 let envFile = appSupDir.appendingPathComponent("env.txt")
@@ -239,8 +341,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
 
     private func mergedEnvContent(existing: String?, isOot: Bool = false) -> String {
         let baseManagedKeys = ["DM_FPS_TARGET", "DM_METAL_HUD", "DM_OPMODE", "DM_RENDER_SCALE", "DM_PRESENT_UPSCALE", "DM_FULLSCREEN", "DM_ENABLE_GAMEPAD_PROFILE", "DM_DISABLE_GAMEPAD_REMAP", "DM_LAUNCHER", "DM_CONTROLLER_PROFILE_ID"]
-        let ootManagedKeys = ["DM_UPSCALER", "DM_SHARPEN", "DM_FIXED_RESOLUTION", "DM_FIXED_SCALE", "DM_MIC", "DM_NVN_COND_CONSERVATIVE", "DM_TEX_RELEASE", "DM_FPS_HOLD", "DM_THERMAL_CAP"]
-        let managedKeys = isOot ? (baseManagedKeys + ootManagedKeys) : baseManagedKeys
+        let managedKeys = isOot ? (baseManagedKeys + Self.ootManagedKeys) : baseManagedKeys
         var preservedLines: [String] = []
         if let existing = existing {
             for line in existing.components(separatedBy: .newlines) {
@@ -256,18 +357,11 @@ public struct GameRuntimeConfig: Codable, Equatable {
                 }
             }
         }
-        let posixLocale = Locale(identifier: "en_US_POSIX")
         var outputLines = envFileContent().components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         if isOot {
-            outputLines.append("DM_UPSCALER=\(ootUpscalerMode)")
-            outputLines.append("DM_SHARPEN=\(String(format: "%.2f", locale: posixLocale, ootSharpen))")
-            outputLines.append("DM_FIXED_RESOLUTION=\(ootFixedResolution ? "1" : "0")")
-            outputLines.append("DM_FIXED_SCALE=\(String(format: "%.2f", locale: posixLocale, ootFixedScale))")
-            outputLines.append("DM_MIC=\(ootMicrophone ? "1" : "0")")
-            outputLines.append("DM_NVN_COND_CONSERVATIVE=1")
-            outputLines.append("DM_TEX_RELEASE=1")
-            outputLines.append("DM_FPS_HOLD=off")
-            outputLines.append("DM_THERMAL_CAP=0")
+            for (key, value) in ootEnvironmentEntries() {
+                outputLines.append("\(key)=\(value)")
+            }
         }
         for preserved in preservedLines {
             outputLines.append(preserved)
@@ -321,6 +415,24 @@ public struct GameRuntimeConfig: Codable, Equatable {
                 }
             case "DM_MIC":
                 config.ootMicrophone = (val == "1")
+            case "DM_RES_PRESET":
+                config.ootResolutionPreset = (val == "1") ? "potato" : "normal"
+            case "DM_TEX_RELEASE":
+                if val == "2" {
+                    config.oot16GBRamMode = true
+                } else if val == "1" {
+                    config.oot16GBRamMode = false
+                }
+            case "DM_GUEST_FILE":
+                if val == "1" {
+                    config.oot16GBRamMode = true
+                }
+            case "DM_FRAMEGEN":
+                config.ootExperimentalFrameGen = (val == "1")
+            case "DM_FRAMEGEN_MAXK":
+                if let k = Int(val), k >= 2 && k <= 4 {
+                    config.ootFrameGenMaxK = k
+                }
             default:
                 break
             }

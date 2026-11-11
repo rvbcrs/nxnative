@@ -6,6 +6,7 @@ public final class ArtworkStore: ObservableObject {
     public static let shared = ArtworkStore()
 
     private let memoryCache = NSCache<NSString, NSImage>()
+    private let heroCache = NSCache<NSString, NSImage>()
     private let fileManager = FileManager.default
     private let artworkDir: URL
     private let localRepoDir: URL
@@ -30,8 +31,7 @@ public final class ArtworkStore: ObservableObject {
     @Published public var refreshTrigger: Int = 0
 
     private init() {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        artworkDir = appSupport.appendingPathComponent("nxnative/artwork", isDirectory: true)
+        artworkDir = SystemDetector.shared.appSupportDirectory.appendingPathComponent("artwork", isDirectory: true)
         
         let detected = SystemDetector.shared.detectNxnativeDirectory().path
         let repoBase = URL(fileURLWithPath: detected).appendingPathComponent("docs/images")
@@ -43,15 +43,18 @@ public final class ArtworkStore: ObservableObject {
         
         try? fileManager.createDirectory(at: artworkDir, withIntermediateDirectories: true)
         
-        // Expanded memory bounds for whole library/compatibility list: 512 images or 128 MB max
-        memoryCache.countLimit = 512
-        memoryCache.totalCostLimit = 128 * 1024 * 1024
+        // Compact memory bounds: 40 square icons (max 12 MB) and 2 active widescreen heroes (max 8 MB)
+        memoryCache.countLimit = 40
+        memoryCache.totalCostLimit = 12 * 1024 * 1024
+        heroCache.countLimit = 2
+        heroCache.totalCostLimit = 8 * 1024 * 1024
 
         loadLocalGalleryIndex()
     }
 
     public func purgeMemoryCaches() {
         memoryCache.removeAllObjects()
+        heroCache.removeAllObjects()
     }
 
     private func cacheImage(_ img: NSImage, forKey key: NSString) {
@@ -59,8 +62,15 @@ public final class ArtworkStore: ObservableObject {
         memoryCache.setObject(img, forKey: key, cost: max(approxBytes, 1024))
     }
 
+    private func cacheHero(_ img: NSImage, forKey key: NSString) {
+        let approxBytes = Int(img.size.width * img.size.height * 4)
+        heroCache.setObject(img, forKey: key, cost: max(approxBytes, 1024))
+    }
+
     public func loadSquareIcon(for game: PortedGame) -> NSImage {
-        let tid = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
+        let tid: String? = (game.platform == .nonSwitch)
+            ? nil
+            : (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
         let cacheKey = "icon_\(tid ?? game.uniqueKey.uppercased())" as NSString
         if let cached = memoryCache.object(forKey: cacheKey) {
             return cached
@@ -69,7 +79,7 @@ public final class ArtworkStore: ObservableObject {
         // 0. User custom cover art has absolute top priority
         if GameCoverService.shared.hasCustomCover(for: game) {
             let customFile = GameCoverService.shared.customCoverURL(for: game)
-            if let img = ImageDownsampler.downsample(url: customFile, maxPixelSize: 1024) ?? NSImage(contentsOf: customFile) {
+            if let img = ImageDownsampler.downsample(url: customFile, maxPixelSize: 384) ?? NSImage(contentsOf: customFile) {
                 cacheImage(img, forKey: cacheKey)
                 return img
             }
@@ -103,7 +113,7 @@ public final class ArtworkStore: ObservableObject {
         if game.isSwitch2 {
             let resCover = game.url.appendingPathComponent("Contents/Resources/cover.jpg")
             if fileManager.fileExists(atPath: resCover.path),
-               let img = ImageDownsampler.downsample(url: resCover, maxPixelSize: 1024) ?? NSImage(contentsOf: resCover),
+               let img = ImageDownsampler.downsample(url: resCover, maxPixelSize: 384) ?? NSImage(contentsOf: resCover),
                img.isValid {
                 cacheImage(img, forKey: cacheKey)
                 return img
@@ -119,7 +129,7 @@ public final class ArtworkStore: ObservableObject {
             if let tid = tid, let fn = galleryFilename(for: tid) ?? galleryFilename(for: game.name) {
                 let u = localRepoDir.appendingPathComponent(fn)
                 if fileManager.fileExists(atPath: u.path),
-                   let img = ImageDownsampler.downsample(url: u, maxPixelSize: 1024) ?? NSImage(contentsOf: u),
+                   let img = ImageDownsampler.downsample(url: u, maxPixelSize: 384) ?? NSImage(contentsOf: u),
                    img.isValid {
                     cacheImage(img, forKey: cacheKey)
                     return img
@@ -129,7 +139,7 @@ public final class ArtworkStore: ObservableObject {
 
         // 5. Fallback for any unhandled state: system workspace icon
         let wsIcon = NSWorkspace.shared.icon(forFile: game.url.path)
-        wsIcon.size = NSSize(width: 512, height: 512)
+        wsIcon.size = NSSize(width: 256, height: 256)
         cacheImage(wsIcon, forKey: cacheKey)
         return wsIcon
     }
@@ -149,9 +159,9 @@ public final class ArtworkStore: ObservableObject {
                 }
                 let target = res.appendingPathComponent(iconFile)
                 if fm.fileExists(atPath: target.path),
-                   let img = ImageDownsampler.downsample(url: target, maxPixelSize: 1024) ?? NSImage(contentsOf: target),
+                   let img = ImageDownsampler.downsample(url: target, maxPixelSize: 384) ?? NSImage(contentsOf: target),
                    img.isValid {
-                    img.size = NSSize(width: 512, height: 512)
+                    img.size = NSSize(width: 256, height: 256)
                     return img
                 }
             }
@@ -161,16 +171,16 @@ public final class ArtworkStore: ObservableObject {
         for name in ["AppIcon.icns", "icon.icns", "AppIcon.png", "icon.png"] {
             let target = res.appendingPathComponent(name)
             if fm.fileExists(atPath: target.path),
-               let img = ImageDownsampler.downsample(url: target, maxPixelSize: 1024) ?? NSImage(contentsOf: target),
+               let img = ImageDownsampler.downsample(url: target, maxPixelSize: 384) ?? NSImage(contentsOf: target),
                img.isValid {
-                img.size = NSSize(width: 512, height: 512)
+                img.size = NSSize(width: 256, height: 256)
                 return img
             }
         }
         
         // 3. Fallback to NSWorkspace high-resolution file icon
         let wsIcon = NSWorkspace.shared.icon(forFile: url.path)
-        wsIcon.size = NSSize(width: 512, height: 512)
+        wsIcon.size = NSSize(width: 256, height: 256)
         return wsIcon
     }
 
@@ -204,15 +214,15 @@ public final class ArtworkStore: ObservableObject {
         for iconPath in sorted {
             let res = BoundedProcess.run("/usr/bin/unzip", ["-p", url.path, iconPath], timeout: 2.0)
             if res.success, let data = res.data, !data.isEmpty,
-               let img = ImageDownsampler.downsample(data: data, maxPixelSize: 1024) ?? NSImage(data: data),
+               let img = ImageDownsampler.downsample(data: data, maxPixelSize: 384) ?? NSImage(data: data),
                img.isValid {
-                img.size = NSSize(width: 512, height: 512)
+                img.size = NSSize(width: 256, height: 256)
                 return img
             }
         }
         
         let wsIcon = NSWorkspace.shared.icon(forFile: url.path)
-        wsIcon.size = NSSize(width: 512, height: 512)
+        wsIcon.size = NSSize(width: 256, height: 256)
         return wsIcon
     }
 
@@ -233,16 +243,33 @@ public final class ArtworkStore: ObservableObject {
     }
 
     public func loadWidescreenHero(for game: PortedGame) -> NSImage? {
+        if game.platform == .nonSwitch {
+            let cacheKey = "hero_\(game.uniqueKey.uppercased())" as NSString
+            if let cached = heroCache.object(forKey: cacheKey) {
+                return cached
+            }
+            let bundleCover = game.url.appendingPathComponent("Contents/Resources/cover.jpg")
+            if fileManager.fileExists(atPath: bundleCover.path),
+               let img = ImageDownsampler.downsample(url: bundleCover, maxPixelSize: 1024) ?? NSImage(contentsOf: bundleCover),
+               img.isValid {
+                cacheHero(img, forKey: cacheKey)
+                return img
+            }
+            let icon = loadSquareIcon(for: game)
+            cacheHero(icon, forKey: cacheKey)
+            return icon
+        }
+
         let tid = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
         let cacheKey = "hero_\(tid ?? game.uniqueKey.uppercased())" as NSString
-        if let cached = memoryCache.object(forKey: cacheKey) {
+        if let cached = heroCache.object(forKey: cacheKey) {
             return cached
         }
 
         // For Switch 2 games, the 16:9 promotional key visual is the primary hero artwork
         if game.isSwitch2 {
             if let hero = loadWidescreenHero(titleId: game.titleId, gameName: game.name) {
-                cacheImage(hero, forKey: cacheKey)
+                cacheHero(hero, forKey: cacheKey)
                 return hero
             }
         }
@@ -250,11 +277,11 @@ public final class ArtworkStore: ObservableObject {
         // Check if game bundle has Contents/Resources/cover.jpg
         let bundleCover = game.url.appendingPathComponent("Contents/Resources/cover.jpg")
         if fileManager.fileExists(atPath: bundleCover.path),
-           let img = ImageDownsampler.downsample(url: bundleCover, maxPixelSize: 2560) ?? NSImage(contentsOf: bundleCover),
+           let img = ImageDownsampler.downsample(url: bundleCover, maxPixelSize: 1024) ?? NSImage(contentsOf: bundleCover),
            img.isValid {
             // For wide covers, use it directly as the hero background
             if img.size.width >= img.size.height * 1.25 {
-                cacheImage(img, forKey: cacheKey)
+                cacheHero(img, forKey: cacheKey)
                 return img
             }
         }
@@ -265,7 +292,7 @@ public final class ArtworkStore: ObservableObject {
     public func loadWidescreenHero(titleId: String?, gameName: String) -> NSImage? {
         let tid = (titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: gameName))?.uppercased()
         let cacheKey = "hero_\(tid ?? gameName)" as NSString
-        if let cached = memoryCache.object(forKey: cacheKey) {
+        if let cached = heroCache.object(forKey: cacheKey) {
             return cached
         }
 
@@ -277,9 +304,9 @@ public final class ArtworkStore: ObservableObject {
                 for dir in [localRepoDir, localRepoDir.appendingPathComponent("covers")] {
                     let u = dir.appendingPathComponent(fn)
                     if fileManager.fileExists(atPath: u.path),
-                       let img = ImageDownsampler.downsample(url: u, maxPixelSize: 2560) ?? NSImage(contentsOf: u),
+                       let img = ImageDownsampler.downsample(url: u, maxPixelSize: 1024) ?? NSImage(contentsOf: u),
                        img.isValid {
-                        cacheImage(img, forKey: cacheKey)
+                        cacheHero(img, forKey: cacheKey)
                         return img
                     }
                 }
@@ -290,21 +317,21 @@ public final class ArtworkStore: ObservableObject {
         if let tid = tid {
             let diskPath = artworkDir.appendingPathComponent("\(tid).jpg")
             if fileManager.fileExists(atPath: diskPath.path),
-               let img = ImageDownsampler.downsample(url: diskPath, maxPixelSize: 1280) ?? NSImage(contentsOf: diskPath),
+               let img = ImageDownsampler.downsample(url: diskPath, maxPixelSize: 1024) ?? NSImage(contentsOf: diskPath),
                img.isValid, img.size.width >= 32, img.size.height >= 32 {
                 if !isSwitch2 && GameCoverService.shared.isScreenshotImage(img, titleId: tid) {
                     try? fileManager.removeItem(at: diskPath)
                 } else {
-                    cacheImage(img, forKey: cacheKey)
+                    cacheHero(img, forKey: cacheKey)
                     return img
                 }
             }
             let repoHero = localRepoDir.appendingPathComponent("heroes/\(tid).jpg")
             if fileManager.fileExists(atPath: repoHero.path),
-               let img = ImageDownsampler.downsample(url: repoHero, maxPixelSize: 1280) ?? NSImage(contentsOf: repoHero),
+               let img = ImageDownsampler.downsample(url: repoHero, maxPixelSize: 1024) ?? NSImage(contentsOf: repoHero),
                img.isValid, img.size.width >= 32, img.size.height >= 32 {
                 if isSwitch2 || !GameCoverService.shared.isScreenshotImage(img, titleId: tid) {
-                    cacheImage(img, forKey: cacheKey)
+                    cacheHero(img, forKey: cacheKey)
                     return img
                 }
             }
@@ -317,7 +344,7 @@ public final class ArtworkStore: ObservableObject {
 
         // 4. Immediate fallback: return cover art so full-screen background is always vibrant
         if let cover = GameCoverService.shared.coverImage(titleId: tid, gameName: gameName) {
-            cacheImage(cover, forKey: cacheKey)
+            cacheHero(cover, forKey: cacheKey)
             return cover
         }
 
@@ -500,7 +527,7 @@ public final class ArtworkStore: ObservableObject {
 
                 guard let http = response as? HTTPURLResponse, http.statusCode == 200,
                       let data = data,
-                      let img = ImageDownsampler.downsample(data: data, maxPixelSize: 1280) ?? NSImage(data: data),
+                      let img = ImageDownsampler.downsample(data: data, maxPixelSize: 1024) ?? NSImage(data: data),
                       img.isValid, img.size.width >= 32, img.size.height >= 32,
                       !GameCoverService.shared.isScreenshotImage(img) else {
                     return
@@ -510,7 +537,7 @@ public final class ArtworkStore: ObservableObject {
                 try? data.write(to: destination, options: .atomic)
 
                 DispatchQueue.main.async {
-                    self.cacheImage(img, forKey: "hero_\(titleId)" as NSString)
+                    self.cacheHero(img, forKey: "hero_\(titleId)" as NSString)
                     self.refreshTrigger += 1
                 }
             }
@@ -529,10 +556,10 @@ public final class ArtworkStore: ObservableObject {
     public func notifyArtworkUpdated(for key: String, titleId: String?) {
         let normalizedKey = key.uppercased()
         memoryCache.removeObject(forKey: "icon_\(normalizedKey)" as NSString)
-        memoryCache.removeObject(forKey: "hero_\(normalizedKey)" as NSString)
+        heroCache.removeObject(forKey: "hero_\(normalizedKey)" as NSString)
         if let tid = titleId?.uppercased() {
             memoryCache.removeObject(forKey: "icon_\(tid)" as NSString)
-            memoryCache.removeObject(forKey: "hero_\(tid)" as NSString)
+            heroCache.removeObject(forKey: "hero_\(tid)" as NSString)
         }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
@@ -545,11 +572,13 @@ public final class ArtworkStore: ObservableObject {
     }
 
     public func clearCache(for game: PortedGame) {
-        let tid = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
+        let tid: String? = (game.platform == .nonSwitch)
+            ? nil
+            : (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
         let iconKey = "icon_\(tid ?? game.uniqueKey.uppercased())" as NSString
         let heroKey = "hero_\(tid ?? game.uniqueKey.uppercased())" as NSString
         memoryCache.removeObject(forKey: iconKey)
-        memoryCache.removeObject(forKey: heroKey)
+        heroCache.removeObject(forKey: heroKey)
         refreshTrigger += 1
         objectWillChange.send()
     }

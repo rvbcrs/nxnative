@@ -5,7 +5,6 @@ import SwiftUI
 extension AppViewModel {
     // MARK: - GitLab Updates & Auto-Installer
     public func checkForUpdates(showModalIfAvailable: Bool = false, force: Bool = false) {
-        guard isNxnativeValid, !nxnativePath.isEmpty else { return }
         isCheckingUpdate = true
         updateChecker.checkForUpdates(nxnativePath: nxnativePath, force: force) { [weak self] info in
             guard let self = self else { return }
@@ -37,11 +36,6 @@ extension AppViewModel {
             return
         }
         
-        guard isNxnativeValid, !nxnativePath.isEmpty else {
-            updateErrorBanner = "Local repository path not configured."
-            return
-        }
-        
         isCheckingUpdate = true
         updateChecker.checkForUpdates(nxnativePath: nxnativePath, force: true) { [weak self] info in
             guard let self = self else { return }
@@ -57,7 +51,12 @@ extension AppViewModel {
             self.logs.append(LogEntry(level: .warning, message: "[Update] \(msg)"))
             return
         }
-        guard isNxnativeValid, !nxnativePath.isEmpty else { return }
+        
+        if !isNxnativeValid || nxnativePath.isEmpty {
+            downloadAndInstallDmgUpdate(autoRelaunch: autoRelaunch)
+            return
+        }
+        
         isApplyingUpdate = true
         updateProgressFraction = 0.08
         updateStatusText = "Preparing update..."
@@ -103,7 +102,21 @@ extension AppViewModel {
                     self.updateSuccessBanner = message
                     self.updateErrorBanner = nil
                     self.updateCompletedReadyToRelaunch = true
-                    self.checkForUpdates()
+                    if let current = self.updateInfo {
+                        let updatedHead = self.updateChecker.getLocalCommit(nxnativePath: self.nxnativePath)
+                        self.updateInfo = UpdateInfo(
+                            hasUpdate: false,
+                            localCommit: updatedHead,
+                            remoteCommit: current.remoteCommit,
+                            commitMessages: [],
+                            checkDate: Date(),
+                            repoURL: current.repoURL,
+                            upstreamBehindCount: current.upstreamBehindCount,
+                            upstreamCommitMessages: current.upstreamCommitMessages,
+                            upstreamRepoURL: current.upstreamRepoURL
+                        )
+                    }
+                    self.checkForUpdates(force: true)
                     self.refreshEnginePatches()
                     self.refreshPrerequisites()
                     self.logs.append(LogEntry(level: .success, message: message))
@@ -122,8 +135,156 @@ extension AppViewModel {
         )
     }
     
-    public func relaunchUpdatedLauncher() {
-        updateChecker.relaunchLauncher(nxnativePath: nxnativePath)
+    public func downloadAndInstallDmgUpdate(autoRelaunch: Bool = false) {
+        guard !isBuilding else {
+            let msg = tr("build.update_locked_during_build")
+            self.updateErrorBanner = msg
+            self.logs.append(LogEntry(level: .warning, message: "[Update] \(msg)"))
+            return
+        }
+        
+        guard let info = updateInfo, info.hasUpdate else {
+            updateErrorBanner = "No updates available to download."
+            return
+        }
+        
+        isApplyingUpdate = true
+        updateProgressFraction = 0.05
+        updateStatusText = "Preparing DMG download..."
+        updateErrorBanner = nil
+        updateSuccessBanner = nil
+        updateCompletedReadyToRelaunch = false
+        updateInstallLogs.removeAll()
+        
+        let targetVersion = info.remoteCommit.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+        let downloadURLStr = "https://gitlab.com/api/v4/projects/88419597/packages/generic/nxnative-launcher/\(targetVersion)/NxNative_Launcher.dmg"
+        guard let downloadURL = URL(string: downloadURLStr) else {
+            isApplyingUpdate = false
+            updateErrorBanner = "Invalid update download URL."
+            return
+        }
+        
+        updateInstallLogs.append("==> Downloading official DMG update from GitLab...")
+        updateInstallLogs.append("    URL: \(downloadURLStr)")
+        updateStatusText = "Downloading update package..."
+        
+        let session = URLSession(configuration: .default)
+        let downloadTask = session.downloadTask(with: downloadURL) { [weak self] tempURL, response, error in
+            guard let self = self else { return }
+            
+            if let error = error {
+                DispatchQueue.main.async {
+                    self.isApplyingUpdate = false
+                    self.updateErrorBanner = "Download failed: \(error.localizedDescription)"
+                    self.logs.append(LogEntry(level: .error, message: "Update download failed: \(error.localizedDescription)"))
+                }
+                return
+            }
+            
+            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                DispatchQueue.main.async {
+                    self.isApplyingUpdate = false
+                    self.updateErrorBanner = "Download returned HTTP \(http.statusCode). Opening release page..."
+                    if let webURL = URL(string: "https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases") {
+                        NSWorkspace.shared.open(webURL)
+                    }
+                }
+                return
+            }
+            
+            guard let tempURL = tempURL else {
+                DispatchQueue.main.async {
+                    self.isApplyingUpdate = false
+                    self.updateErrorBanner = "Downloaded file not found."
+                }
+                return
+            }
+            
+            DispatchQueue.main.async {
+                self.updateProgressFraction = 0.75
+                self.updateStatusText = "Verifying & mounting DMG..."
+                self.updateInstallLogs.append("==> DMG downloaded successfully. Mounting disk image...")
+            }
+            
+            let fm = FileManager.default
+            let downloadsDir = fm.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
+            let destDmg = downloadsDir.appendingPathComponent("NxNative_Launcher_\(targetVersion).dmg")
+            try? fm.removeItem(at: destDmg)
+            do {
+                try fm.moveItem(at: tempURL, to: destDmg)
+            } catch {
+                try? fm.copyItem(at: tempURL, to: destDmg)
+            }
+            
+            let mountRes = BoundedProcess.run("/usr/bin/hdiutil", ["attach", destDmg.path, "-nobrowse", "-readonly", "-plist"], timeout: 20.0)
+            
+            var mountedAppURL: URL? = nil
+            var mountPoint: String? = nil
+            if let mountData = mountRes.data,
+               let plist = try? PropertyListSerialization.propertyList(from: mountData, options: [], format: nil) as? [String: Any],
+               let entities = plist["system-entities"] as? [[String: Any]] {
+                for entity in entities {
+                    if let mp = entity["mount-point"] as? String {
+                        mountPoint = mp
+                        let candidate = URL(fileURLWithPath: mp).appendingPathComponent("NxNative_Launcher.app")
+                        if fm.fileExists(atPath: candidate.path) {
+                            mountedAppURL = candidate
+                            break
+                        }
+                    }
+                }
+            }
+            
+            if mountedAppURL == nil {
+                let candidate1 = URL(fileURLWithPath: "/Volumes/NxNative Launcher/NxNative_Launcher.app")
+                let candidate2 = URL(fileURLWithPath: "/Volumes/NxNative_Launcher/NxNative_Launcher.app")
+                if fm.fileExists(atPath: candidate1.path) {
+                    mountedAppURL = candidate1
+                } else if fm.fileExists(atPath: candidate2.path) {
+                    mountedAppURL = candidate2
+                }
+            }
+            
+            guard let validMountedApp = mountedAppURL else {
+                DispatchQueue.main.async {
+                    self.isApplyingUpdate = false
+                    self.updateInstallLogs.append("==> Opening downloaded DMG in Finder for manual update...")
+                    NSWorkspace.shared.open(destDmg)
+                    self.updateSuccessBanner = "Downloaded \(destDmg.lastPathComponent). Open it to complete installation."
+                    self.updateCompletedReadyToRelaunch = false
+                }
+                return
+            }
+            
+            let stagedApp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("NxNative_Launcher_Update.app")
+            try? fm.removeItem(at: stagedApp)
+            _ = BoundedProcess.run("/bin/cp", ["-Rf", validMountedApp.path, stagedApp.path], timeout: 30.0)
+            
+            if let mp = mountPoint {
+                _ = BoundedProcess.run("/usr/bin/hdiutil", ["detach", mp, "-force"], timeout: 10.0)
+            }
+            
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.updateProgressFraction = 1.0
+                self.updateStatusText = "Update complete!"
+                self.updateSuccessBanner = "NxNative Launcher v\(targetVersion) downloaded and ready to launch!"
+                self.updateCompletedReadyToRelaunch = true
+                self.isApplyingUpdate = false
+                
+                if autoRelaunch {
+                    self.updateInstallLogs.append("==> Relaunching updated NxNative Launcher in 2 seconds...")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                        self?.updateChecker.relaunchLauncher(nxnativePath: self?.nxnativePath ?? "", sourceAppPath: stagedApp.path)
+                    }
+                }
+            }
+        }
+        downloadTask.resume()
+    }
+    
+    public func relaunchUpdatedLauncher(sourceAppPath: String? = nil) {
+        updateChecker.relaunchLauncher(nxnativePath: nxnativePath, sourceAppPath: sourceAppPath)
     }
     
     /// Syncs upstream engine updates from seedds/nxnative (GitHub) into the local repository
@@ -151,7 +312,21 @@ extension AppViewModel {
                 self.isSyncingUpstream = false
                 if success {
                     self.updateSuccessBanner = message
-                    self.checkForUpdates()
+                    if let current = self.updateInfo {
+                        let updatedHead = self.updateChecker.getLocalCommit(nxnativePath: self.nxnativePath)
+                        self.updateInfo = UpdateInfo(
+                            hasUpdate: current.hasUpdate,
+                            localCommit: updatedHead,
+                            remoteCommit: current.remoteCommit,
+                            commitMessages: current.commitMessages,
+                            checkDate: Date(),
+                            repoURL: current.repoURL,
+                            upstreamBehindCount: 0,
+                            upstreamCommitMessages: [],
+                            upstreamRepoURL: current.upstreamRepoURL
+                        )
+                    }
+                    self.checkForUpdates(force: true)
                     self.refreshEnginePatches()
                     self.refreshPrerequisites()
                     self.logs.append(LogEntry(level: .success, message: message))
@@ -166,16 +341,27 @@ extension AppViewModel {
     // MARK: - Delegate Implementations
     public func installerDidProduceOutput(_ line: String) {
         installerLogs.append(line)
+        if onboardingIsInstalling {
+            handleOnboardingInstallerOutput(line)
+        }
     }
     
     public func installerDidStartItem(_ name: String) {
         installerCurrentItem = name
+        if onboardingIsInstalling {
+            onboardingSubstatusMessage = name
+        } else if isAutoProvisioningDependencies {
+            provisioningStatus = tr("provisioning.installing_item", name)
+        }
     }
     
     public func installerDidFinishItem(_ name: String, success: Bool) {}
     
     public func installerDidCompleteAll(allSuccess: Bool) {
         installerCurrentItem = nil
+        if isAutoProvisioningDependencies || (!isCloningRepository && !isProvisioningBusy) {
+            provisioningStatus = ""
+        }
     }
     
     public func updateCheckerDidFindUpdate(_ info: UpdateInfo) {

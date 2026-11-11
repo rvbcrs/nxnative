@@ -23,21 +23,15 @@ struct ControlsPlayerLiquidPicker: View {
                         .font(.system(size: 16, weight: .bold))
                         .foregroundColor(NXTheme.primary)
 
-                    Text("Selecione o Jogador (1 - 8)")
+                    Text(L10n.t("controls.select_player_modal_title"))
                         .font(.system(size: 16, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
 
                     Spacer()
 
-                    Button(action: {
-                        SoundEffectService.shared.play(.click)
+                    NXModalCloseButton(size: 28) {
                         isPresented = false
-                    }) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 18))
-                            .foregroundColor(.white.opacity(0.6))
                     }
-                    .buttonStyle(PlainButtonStyle())
                 }
 
                 Divider().opacity(0.2)
@@ -97,7 +91,7 @@ struct ControlsPlayerLiquidPicker: View {
 
                 // Footer
                 HStack {
-                    Text(controllerService.connectedControllers.isEmpty ? "Nenhum controle físico conectado" : "\(controllerService.connectedControllers.count) controle(s) conectado(s)")
+                    Text(controllerService.connectedControllers.isEmpty ? L10n.t("controls.no_controller_connected") : L10n.t("controls.connected_controllers_count", controllerService.connectedControllers.count))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(NXTheme.textSecondary)
 
@@ -107,7 +101,7 @@ struct ControlsPlayerLiquidPicker: View {
                         SoundEffectService.shared.play(.click)
                         isPresented = false
                     }) {
-                        Text("Pronto")
+                        Text(L10n.t("common.done"))
                             .font(.system(size: 12, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
                             .padding(.horizontal, 16)

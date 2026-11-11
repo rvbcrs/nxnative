@@ -9,7 +9,7 @@ public struct SystemUpdatesCard: View {
     }
     
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.0"
     }
     
     private var currentCommit: String {
@@ -122,7 +122,7 @@ public struct SystemUpdatesCard: View {
                             Spacer()
                             Button(viewModel.tr("updates.try_again")) {
                                 SoundEffectService.shared.play(.click)
-                                viewModel.checkForUpdates()
+                                viewModel.checkForUpdates(force: true)
                             }
                             .buttonStyle(NXSecondaryButtonStyle())
                         }
@@ -161,7 +161,7 @@ public struct SystemUpdatesCard: View {
                     HStack(spacing: 10) {
                         Button(action: {
                             SoundEffectService.shared.play(.click)
-                            viewModel.checkForUpdates()
+                            viewModel.checkForUpdates(force: true)
                         }) {
                             HStack(spacing: 6) {
                                 Image(systemName: "arrow.clockwise")
@@ -185,7 +185,7 @@ public struct SystemUpdatesCard: View {
                             .disabled(viewModel.isApplyingUpdate)
                         }
                         
-                        if viewModel.isDeveloperMode {
+                        if viewModel.isDeveloperMode, let info = viewModel.updateInfo, info.upstreamBehindCount > 0 {
                             Button(action: {
                                 SoundEffectService.shared.play(.click)
                                 viewModel.syncUpstreamEngine()

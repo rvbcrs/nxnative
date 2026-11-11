@@ -158,10 +158,16 @@ public struct PortedGameCard: View {
                         }
                         Divider()
                         Button {
+                            viewModel.gameToHide = game
+                            viewModel.showHideConfirm = true
+                        } label: {
+                            Label(viewModel.tr("actions.hide_from_library"), systemImage: "eye.slash")
+                        }
+                        Button {
                             viewModel.gameToRemove = game
                             viewModel.showRemoveConfirm = true
                         } label: {
-                            Label(viewModel.tr("actions.remove_from_library"), systemImage: "eye.slash")
+                            Label(viewModel.tr("actions.remove_from_library"), systemImage: "folder.badge.minus")
                         }
                         Button(role: .destructive) {
                             onDelete(game)

@@ -14,6 +14,8 @@ public final class UpdateCheckerService {
     private let cacheLock = NSLock()
     private var lastCheckDate: Date? = nil
     private var cachedUpdateInfo: UpdateInfo? = nil
+    private var apiRateLimitUntil: Date = .distantPast
+    private static let apiRateLimitCooldown: TimeInterval = 3600
     
     // Concurrency lock preventing Git mutations during an active build
     private let buildLock = NSLock()
@@ -60,7 +62,7 @@ public final class UpdateCheckerService {
             
             let fm = FileManager.default
             let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
-            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.1"
+            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.0"
             guard fm.fileExists(atPath: gitDir) else {
                 self.checkGitLabApiDirectly(currentVersion: currentAppVer, nxnativePath: nxnativePath) { info in
                     self.finishCheck(info: info, completion: completion)
@@ -111,11 +113,11 @@ public final class UpdateCheckerService {
                 return cleanRemote.compare(cleanLocal, options: .numeric) == .orderedDescending
             }()
             
-            let hasUpdate = (aheadCount > 0 && !commits.isEmpty && localHead != remoteHead) || upstreamAheadCount > 0 || isNewerTag
+            let hasLauncherUpdate = (aheadCount > 0 && !commits.isEmpty && localHead != remoteHead) || isNewerTag
             let info = UpdateInfo(
-                hasUpdate: hasUpdate,
+                hasUpdate: hasLauncherUpdate,
                 localCommit: localHead,
-                remoteCommit: remoteHead,
+                remoteCommit: latestRemoteTag.isEmpty ? remoteHead : latestRemoteTag,
                 commitMessages: commits,
                 checkDate: Date(),
                 repoURL: remoteURL.isEmpty ? Self.launcherRepoURL : remoteURL,
@@ -248,6 +250,22 @@ public final class UpdateCheckerService {
             }
             
             let newHead = self.runGit(["rev-parse", "--short", "HEAD"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+            self.cacheLock.lock()
+            self.lastCheckDate = nil
+            if let existing = self.cachedUpdateInfo {
+                self.cachedUpdateInfo = UpdateInfo(
+                    hasUpdate: false,
+                    localCommit: newHead.isEmpty ? existing.localCommit : newHead,
+                    remoteCommit: existing.remoteCommit,
+                    commitMessages: [],
+                    checkDate: Date(),
+                    repoURL: existing.repoURL,
+                    upstreamBehindCount: existing.upstreamBehindCount,
+                    upstreamCommitMessages: existing.upstreamCommitMessages,
+                    upstreamRepoURL: existing.upstreamRepoURL
+                )
+            }
+            self.cacheLock.unlock()
             self.isUpdating = false
             
             DispatchQueue.main.async {
@@ -329,6 +347,22 @@ public final class UpdateCheckerService {
                 let freshCountStr = self.runGit(["rev-list", "--count", "HEAD..upstream/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
                 let freshCount = Int(freshCountStr) ?? 0
                 if freshCount == 0 {
+                    self.cacheLock.lock()
+                    self.lastCheckDate = nil
+                    if let existing = self.cachedUpdateInfo {
+                        self.cachedUpdateInfo = UpdateInfo(
+                            hasUpdate: existing.hasUpdate,
+                            localCommit: existing.localCommit,
+                            remoteCommit: existing.remoteCommit,
+                            commitMessages: existing.commitMessages,
+                            checkDate: Date(),
+                            repoURL: existing.repoURL,
+                            upstreamBehindCount: 0,
+                            upstreamCommitMessages: [],
+                            upstreamRepoURL: existing.upstreamRepoURL
+                        )
+                    }
+                    self.cacheLock.unlock()
                     self.isUpdating = false
                     reportProgress("✅ Core engine is already 100% up to date with seedds/nxnative (GitHub)!")
                     DispatchQueue.main.async {
@@ -338,7 +372,7 @@ public final class UpdateCheckerService {
                 }
                 
                 reportProgress("==> Merging \(freshCount) upstream commits from seedds/nxnative...")
-                let mergeRes = self.runGitWithStatus(["merge", "-X", "theirs", "upstream/main", "--no-edit", "-m", "chore(sync): merge upstream updates from seedds/nxnative"], in: nxnativePath, timeout: 60.0)
+                let mergeRes = self.runGitWithStatus(["merge", "upstream/main", "--no-edit", "-m", "chore(sync): merge upstream updates from seedds/nxnative"], in: nxnativePath, timeout: 60.0)
                 
                 var isMergeSuccess = (mergeRes.exitCode == 0) &&
                     !mergeRes.output.localizedCaseInsensitiveContains("fatal:") &&
@@ -346,13 +380,22 @@ public final class UpdateCheckerService {
                     !mergeRes.output.localizedCaseInsensitiveContains("CONFLICT")
                 
                 if !isMergeSuccess {
-                    // Auto-resolve any file conflicts: preserve local GUI/Launcher customizations, accept upstream engine improvements
+                    // Auto-resolve any file conflicts: preserve local GUI/Launcher & isolated Zelda OoT files, accept upstream engine improvements
                     let conflictFiles = self.runGit(["diff", "--name-only", "--diff-filter=U"], in: nxnativePath)
                         .components(separatedBy: .newlines).filter { !$0.isEmpty }
                     if !conflictFiles.isEmpty {
-                        reportProgress("==> Auto-resolving engine updates while safeguarding local launcher customizations...")
+                        reportProgress("==> Auto-resolving engine updates while safeguarding launcher & Zelda OoT customizations...")
                         for file in conflictFiles {
-                            if file.hasPrefix("gui/") || file.hasPrefix("frontend-ios/") || file == "README.md" || file == "GEMINI.md" || file.hasPrefix(".gitlab") || file.hasPrefix("scripts/") {
+                            let keepOurs = file.hasPrefix("gui/") ||
+                                file.hasPrefix("frontend-ios/") ||
+                                file == "README.md" ||
+                                file == "GEMINI.md" ||
+                                file.hasPrefix(".gitlab") ||
+                                file.hasPrefix("scripts/") ||
+                                file == "dm/gfx/nvn/oot_enhancements.inc" ||
+                                file.hasPrefix("dm/games/0400486024DEC000/") ||
+                                file == "dm/tools/tests/test_oot_render_scale.py"
+                            if keepOurs {
                                 _ = self.runGitWithStatus(["checkout", "HEAD", "--", file], in: nxnativePath)
                             } else {
                                 _ = self.runGitWithStatus(["checkout", "--theirs", "--", file], in: nxnativePath)
@@ -375,8 +418,15 @@ public final class UpdateCheckerService {
                 }
             }
             
-            reportProgress("==> Verifying & re-applying engine compatibility patches...")
-            _ = PatchService.shared.applyPatchesIfNeeded(nxnativePath: nxnativePath)
+            reportProgress("==> Verifying & re-applying engine compatibility patches (including isolated Zelda OoT)...")
+            let patchOutcome = PatchService.shared.applyPatchesIfNeeded(nxnativePath: nxnativePath) { msg, _ in
+                reportProgress(msg)
+            }
+            if !patchOutcome.errors.isEmpty {
+                for err in patchOutcome.errors {
+                    reportProgress("⚠️ \(err)")
+                }
+            }
             
             if rebuildLauncher {
                 let buildScript = URL(fileURLWithPath: nxnativePath).appendingPathComponent("scripts/build_gui.sh").path
@@ -397,32 +447,69 @@ public final class UpdateCheckerService {
             }
             
             let newHead = self.runGit(["rev-parse", "--short", "HEAD"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+            let remainingStr = self.runGit(["rev-list", "--count", "HEAD..upstream/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+            let remainingCount = Int(remainingStr) ?? 0
+            
+            self.cacheLock.lock()
+            self.lastCheckDate = nil
+            if let existing = self.cachedUpdateInfo {
+                self.cachedUpdateInfo = UpdateInfo(
+                    hasUpdate: existing.hasUpdate,
+                    localCommit: newHead.isEmpty ? existing.localCommit : newHead,
+                    remoteCommit: existing.remoteCommit,
+                    commitMessages: existing.commitMessages,
+                    checkDate: Date(),
+                    repoURL: existing.repoURL,
+                    upstreamBehindCount: remainingCount,
+                    upstreamCommitMessages: remainingCount == 0 ? [] : existing.upstreamCommitMessages,
+                    upstreamRepoURL: existing.upstreamRepoURL
+                )
+            }
+            self.cacheLock.unlock()
             self.isUpdating = false
+            let summaryMsg = count > 0
+                ? "Successfully merged \(count) upstream commits from seedds/nxnative (commit [\(newHead)])!"
+                : "Core engine synchronized and up to date with seedds/nxnative (commit [\(newHead)])!"
             DispatchQueue.main.async {
-                completion(true, "Successfully merged \(count) upstream commits from seedds/nxnative (commit [\(newHead)])!")
+                completion(true, summaryMsg)
             }
         }
     }
     
-    /// Relaunches the updated NxNative_Launcher.app bundle and terminates the current process
-    public func relaunchLauncher(nxnativePath: String) {
+    /// Relaunches the updated NxNative_Launcher.app bundle and terminates the current process safely
+    public func relaunchLauncher(nxnativePath: String, sourceAppPath: String? = nil) {
         let fm = FileManager.default
         let workspaceRoot = URL(fileURLWithPath: nxnativePath).deletingLastPathComponent()
         let workspaceBundle = workspaceRoot.appendingPathComponent("NxNative_Launcher.app").path
         let repoBundle = URL(fileURLWithPath: nxnativePath).appendingPathComponent("NxNative_Launcher.app").path
         let currentBundle = Bundle.main.bundleURL.path
         
-        let targetBundle: String
-        if currentBundle.hasSuffix(".app") && fm.fileExists(atPath: currentBundle) {
-            targetBundle = currentBundle
+        let sourceApp: String
+        if let customSource = sourceAppPath, fm.fileExists(atPath: customSource) {
+            sourceApp = customSource
         } else if fm.fileExists(atPath: workspaceBundle) {
-            targetBundle = workspaceBundle
+            sourceApp = workspaceBundle
+        } else if fm.fileExists(atPath: repoBundle) {
+            sourceApp = repoBundle
         } else {
-            targetBundle = repoBundle
+            sourceApp = currentBundle
         }
         
         let pid = ProcessInfo.processInfo.processIdentifier
-        let script = "while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done; sleep 0.3; open \"\(targetBundle)\""
+        let script: String
+        if currentBundle.hasSuffix(".app") && currentBundle != sourceApp && fm.fileExists(atPath: sourceApp) {
+            // Once the running process exits and unlocks Mach-O executable memory, cleanly replace the target bundle and launch it
+            script = """
+            while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
+            rm -rf "\(currentBundle)"
+            cp -Rf "\(sourceApp)" "\(currentBundle)"
+            sleep 0.3
+            open "\(currentBundle)"
+            """
+        } else {
+            let targetBundle = (currentBundle.hasSuffix(".app") && fm.fileExists(atPath: currentBundle)) ? currentBundle : sourceApp
+            script = "while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done; sleep 0.3; open \"\(targetBundle)\""
+        }
         
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -449,7 +536,17 @@ public final class UpdateCheckerService {
     }
     
     private func checkGitLabApiDirectly(currentVersion: String, nxnativePath: String, completion: @escaping (UpdateInfo?) -> Void) {
-        guard let url = URL(string: "https://gitlab.com/api/v4/projects/88419597/repository/tags") else {
+        cacheLock.lock()
+        let isRateLimited = Date() < apiRateLimitUntil
+        let cached = cachedUpdateInfo
+        cacheLock.unlock()
+
+        if isRateLimited {
+            completion(cached)
+            return
+        }
+
+        guard let url = URL(string: "https://gitlab.com/api/v4/projects/88419597/repository/tags?per_page=5") else {
             completion(nil)
             return
         }
@@ -458,16 +555,31 @@ public final class UpdateCheckerService {
         if let tok = extractGitLabToken(in: nxnativePath) {
             req.addValue(tok, forHTTPHeaderField: "PRIVATE-TOKEN")
         }
-        URLSession.shared.dataTask(with: req) { data, response, _ in
-            if let http = response as? HTTPURLResponse, http.statusCode == 429 {
-                // Rate limited on unauthenticated IP; fail gracefully and do not spam
+        URLSession.shared.dataTask(with: req) { [weak self] data, response, _ in
+            guard let self = self else {
                 completion(nil)
+                return
+            }
+            if let http = response as? HTTPURLResponse, http.statusCode == 429 {
+                let retryHeader = http.value(forHTTPHeaderField: "Retry-After")
+                let parsedRetry = retryHeader.flatMap(TimeInterval.init) ?? Self.apiRateLimitCooldown
+                let cooldown = min(max(parsedRetry, 60), 7200)
+                self.cacheLock.lock()
+                self.apiRateLimitUntil = Date().addingTimeInterval(cooldown)
+                self.lastCheckDate = Date()
+                let fallback = self.cachedUpdateInfo
+                self.cacheLock.unlock()
+                // Rate limited on unauthenticated IP; fail gracefully and do not spam
+                completion(fallback)
                 return
             }
             guard let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
                   let firstTag = json.first,
                   let tagName = firstTag["name"] as? String else {
+                self.cacheLock.lock()
+                self.lastCheckDate = Date()
+                self.cacheLock.unlock()
                 completion(nil)
                 return
             }

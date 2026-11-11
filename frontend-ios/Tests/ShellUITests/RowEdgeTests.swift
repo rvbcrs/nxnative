@@ -72,5 +72,65 @@ final class RowEdgeTests: XCTestCase {
     func testMoreThanTwoGamesDrawNoCardInTheStrip() throws {
         XCTAssertEqual(drawnInStrip(try render(4)), 0, "a card is drawn under the trailing inset and cut at the screen edge")
     }
+
+    /// Regression test: in landscape mode with a 1:1 square game icon, the console shelf cards and Play button must
+    /// remain docked near the bottom of the screen and never shift up to the top edge.
+    func testLandscapeConsoleShelfSitsNearScreenBottomEvenWithSquareIcon() throws {
+        let landscape = CGSize(width: 1024, height: 473)
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: 512, height: 512, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.setFillColor(CGColor(red: 0.65, green: 0.12, blue: 0.18, alpha: 1.0))
+        ctx.fill(CGRect(x: 0, y: 0, width: 512, height: 512))
+        let squareIcon = Artwork(id: "square-icon", image: try XCTUnwrap(ctx.makeImage()))
+
+        let items = (0..<4).map { idx in
+            GameDetail(game: GameTile(id: "0100\(idx)", title: "Game \(idx)", icon: squareIcon, state: .playable))
+        }
+        let insets = EdgeInsets(top: 0, leading: 59, bottom: 21, trailing: 59)
+        let view = LibraryView(games: items, initialSelection: "01000")
+            .safeAreaPadding(insets)
+            .frame(width: landscape.width, height: landscape.height)
+            .background(Color.black)
+            .environment(\.colorScheme, .dark)
+
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(origin: .zero, size: landscape)
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -100_000, y: -100_000), size: landscape),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil); window.contentView = nil }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+
+        // Find the selected card's bright white border in the lower half vs upper half (x > 130 skips the left nav rail)
+        let scaleX = CGFloat(rep.pixelsWide) / landscape.width
+        let scaleY = CGFloat(rep.pixelsHigh) / landscape.height
+        var topHalfWhiteBorder = 0
+        var bottomDockWhiteBorder = 0
+        var maxCardY = 0
+        for y in 0..<rep.pixelsHigh {
+            for x in Int(130 * scaleX)..<Int(400 * scaleX) {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if c.redComponent > 0.92 && c.greenComponent > 0.92 && c.blueComponent > 0.92 {
+                    if CGFloat(y) < landscape.height * 0.45 * scaleY {
+                        topHalfWhiteBorder += 1
+                    } else if CGFloat(y) > landscape.height * 0.65 * scaleY {
+                        bottomDockWhiteBorder += 1
+                        maxCardY = max(maxCardY, y)
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(topHalfWhiteBorder, 0, "Selected game card border must never appear in the top half of the screen")
+        XCTAssertGreaterThan(bottomDockWhiteBorder, 100, "Selected game card border must be rendered in the bottom dock")
+        XCTAssertGreaterThan(CGFloat(maxCardY) / scaleY, landscape.height - insets.bottom - 20,
+                             "Game cards must be docked near the bottom safe area of the screen")
+    }
 }
 #endif

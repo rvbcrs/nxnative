@@ -31,25 +31,15 @@ public struct BuildErrorBannerView: View {
                             .font(.system(size: 18, weight: .bold))
                             .foregroundColor(.orange)
 
-                        Text("Falha na Conversão (Port Failed)")
+                        Text(viewModel.tr("build.port_failed_title"))
                             .font(.system(size: 14.5, weight: .bold, design: .rounded))
                             .foregroundColor(NXTheme.textPrimary)
 
                         Spacer()
 
-                        Button(action: {
-                            SoundEffectService.shared.play(.click)
+                        NXModalCloseButton(size: 28) {
                             viewModel.buildError = nil
-                        }) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(NXTheme.textSecondary)
-                                .padding(6)
-                                .background(NXTheme.glassSurfaceElevated.opacity(0.7))
-                                .clipShape(Circle())
                         }
-                        .buttonStyle(PlainButtonStyle())
-                        .nxNoFocusRing()
                     }
 
                     Divider().opacity(0.2)
@@ -85,7 +75,7 @@ public struct BuildErrorBannerView: View {
                             }) {
                                 HStack(spacing: 6) {
                                     Image(systemName: "arrow.clockwise")
-                                    Text("Tentar (--allow-other-metal)")
+                                    Text(viewModel.tr("build.metal_mismatch_retry"))
                                 }
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundColor(.white)
@@ -112,7 +102,7 @@ public struct BuildErrorBannerView: View {
                         }) {
                             HStack(spacing: 6) {
                                 Image(systemName: "doc.on.doc.fill")
-                                Text("Copiar Erro")
+                                Text(viewModel.tr("build.copy_error"))
                             }
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundColor(NXTheme.textPrimary)
@@ -137,7 +127,7 @@ public struct BuildErrorBannerView: View {
                         }) {
                             HStack(spacing: 6) {
                                 Image(systemName: "checkmark")
-                                Text("Fechar")
+                                Text(viewModel.tr("common.close"))
                             }
                             .font(.system(size: 11.5, weight: .bold))
                             .foregroundColor(.white)

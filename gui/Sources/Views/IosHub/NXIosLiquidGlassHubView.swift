@@ -210,11 +210,11 @@ public struct NXIosLiquidGlassHubView: View {
                 .font(.system(size: 40))
                 .foregroundColor(NXTheme.textSecondary)
 
-            Text("No Games in NxN Launcher")
+            Text(L10n.t("nxn_launcher.empty_hub_title"))
                 .font(.system(size: 16, weight: .bold, design: .rounded))
                 .foregroundColor(Color.white)
 
-            Text("Instale jogos diretamente a partir do Mac Launcher para o NxN Launcher.")
+            Text(L10n.t("nxn_launcher.empty_hub_subtitle"))
                 .font(.system(size: 12))
                 .foregroundColor(NXTheme.textSecondary)
                 .multilineTextAlignment(.center)

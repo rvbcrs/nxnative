@@ -9360,6 +9360,376 @@
           }
         }
       }
+    },
+    "My Games": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meine Spiele"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My Games"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mes Jeux"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I Miei Giochi"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mina Spel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的游戏"
+          }
+        }
+      }
+    },
+    "Options": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optionen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Options"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Options"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opzioni"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alternativ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选项"
+          }
+        }
+      }
+    },
+    "Playing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gespielt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playing"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En cours"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Esecuzione"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spelar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行中"
+          }
+        }
+      }
+    },
+    "Personalize": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anpassen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personalize"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personnaliser"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personalizza"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anpassa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个性化"
+          }
+        }
+      }
+    },
+    "Personalization": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personalisierung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personalization"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personnalisation"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personalizzazione"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anpassning"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个性化与主题"
+          }
+        }
+      }
+    },
+    "Accent Theme": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akzentfarbe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accent Theme"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couleur d'Accent"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colore di Accento"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accentfärg"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主题重点色"
+          }
+        }
+      }
+    },
+    "Language": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprache"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Langue"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lingua"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Språk"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语言"
+          }
+        }
+      }
+    },
+    "Search ported games...": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Portierte Spiele suchen..." } },
+        "en": { "stringUnit": { "state": "translated", "value": "Search ported games..." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Rechercher des jeux portés..." } },
+        "it": { "stringUnit": { "state": "translated", "value": "Cerca giochi portati..." } },
+        "sv": { "stringUnit": { "state": "translated", "value": "Sök portade spel..." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "搜索已移植游戏..." } }
+      }
+    },
+    "PLAYED FOR": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "SPIELZEIT" } },
+        "en": { "stringUnit": { "state": "translated", "value": "PLAYED FOR" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "TEMPS DE JEU" } },
+        "it": { "stringUnit": { "state": "translated", "value": "TEMPO DI GIOCO" } },
+        "sv": { "stringUnit": { "state": "translated", "value": "SPELTID" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "游玩时长" } }
+      }
+    },
+    "STORAGE": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "SPEICHER" } },
+        "en": { "stringUnit": { "state": "translated", "value": "STORAGE" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "STOCKAGE" } },
+        "it": { "stringUnit": { "state": "translated", "value": "ARCHIVIAZIONE" } },
+        "sv": { "stringUnit": { "state": "translated", "value": "LAGRING" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "存储位置" } }
+      }
+    },
+    "PLATFORM": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "PLATTFORM" } },
+        "en": { "stringUnit": { "state": "translated", "value": "PLATFORM" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "PLATEFORME" } },
+        "it": { "stringUnit": { "state": "translated", "value": "PIATTAFORMA" } },
+        "sv": { "stringUnit": { "state": "translated", "value": "PLATTFORM" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "平台" } }
+      }
+    },
+    "PERFORMANCE": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "LEISTUNG" } },
+        "en": { "stringUnit": { "state": "translated", "value": "PERFORMANCE" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "PERFORMANCES" } },
+        "it": { "stringUnit": { "state": "translated", "value": "PRESTAZIONI" } },
+        "sv": { "stringUnit": { "state": "translated", "value": "PRESTANDA" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "性能模式" } }
+      }
+    },
+    "60 FPS • Handheld": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "60 FPS • Handheld-Modus" } },
+        "en": { "stringUnit": { "state": "translated", "value": "60 FPS • Handheld" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "60 FPS • Portable" } },
+        "it": { "stringUnit": { "state": "translated", "value": "60 FPS • Portatile" } },
+        "sv": { "stringUnit": { "state": "translated", "value": "60 FPS • Bärbart" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "60 FPS • 掌机模式" } }
+      }
+    },
+    "Browse": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Durchsuchen" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Browse" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Parcourir" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Sfoglia" } },
+        "sv": { "stringUnit": { "state": "translated", "value": "Bläddra" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "浏览" } }
+      }
+    },
+    "Gamepad": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Spielcontroller" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Gamepad" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Manette" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Controller" } },
+        "sv": { "stringUnit": { "state": "translated", "value": "Handkontroll" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "手柄" } }
+      }
+    },
+    "Touch / Keyboard": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Touch / Tastatur" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Touch / Keyboard" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tactile / Clavier" } },
+        "it": { "stringUnit": { "state": "translated", "value": "Touch / Tastiera" } },
+        "sv": { "stringUnit": { "state": "translated", "value": "Peka / Tangentbord" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "触控 / 键盘" } }
+      }
     }
   },
   "version": "1.0"

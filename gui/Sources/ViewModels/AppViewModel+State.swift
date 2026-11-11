@@ -65,6 +65,8 @@ extension AppViewModel {
         isGameActionMenuPresented ||
         showAboutSheet ||
         showUpdateSheet ||
+        showControlsGuideSheet ||
+        showNxDeploymentBatchModal ||
         showInstallerSheet ||
         showDeleteConfirm ||
         showRemoveConfirm ||
@@ -85,6 +87,14 @@ extension AppViewModel {
 
     public var hiddenGamesCount: Int {
         hiddenGamePaths.count
+    }
+
+    public var hasRemovedGames: Bool {
+        !removedGamePaths.isEmpty
+    }
+
+    public var removedGamesCount: Int {
+        removedGamePaths.count
     }
 
     public var macLibraryGames: [PortedGame] {

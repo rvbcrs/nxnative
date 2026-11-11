@@ -42,10 +42,6 @@ public struct SystemView: View {
             RyujinxKeyMissingSheet(viewModel: viewModel)
                 .environment(\.nxLiquidGlass, viewModel.liquidGlassEnvironment)
         }
-        .sheet(isPresented: $viewModel.showInstallerSheet) {
-            InstallerSheetView(viewModel: viewModel)
-                .environment(\.nxLiquidGlass, viewModel.liquidGlassEnvironment)
-        }
         .alert("Apple Command Line Tools", isPresented: $viewModel.showCltInstallAlert) {
             Button(viewModel.tr("common.ok"), role: .cancel) {}
         } message: {

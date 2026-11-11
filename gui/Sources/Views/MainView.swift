@@ -7,6 +7,7 @@ public struct MainView: View {
     @State private var windowWidth: CGFloat = 1180
     @State private var windowHeight: CGFloat = 760
     @State internal var animatedTabPill: Int = 0
+    @State private var isWindowDropTargeted: Bool = false
     @Namespace internal var navTabNamespace
     
     public init(viewModel: AppViewModel) {
@@ -51,7 +52,7 @@ public struct MainView: View {
                         NXWindowGlassBackground(viewModel: viewModel)
                             .ignoresSafeArea()
 
-                        if viewModel.selectedTab == 0 {
+                        if viewModel.selectedTab == 0 && !viewModel.isShowingOnboarding {
                             let heroTarget = viewModel.currentHeroTarget
                             ConsoleHeroBackgroundView(
                                 game: heroTarget.ported,
@@ -64,39 +65,96 @@ public struct MainView: View {
                             atmosphericGlows(in: currentSize)
                         }
 
-                        VStack(spacing: 0) {
-                            HStack(spacing: 0) {
-                                leftNavigationRail
-                                    .padding(.leading, 14)
-                                    .padding(.trailing, 10)
-                                    .padding(.top, 42)
-                                    .zIndex(20)
+                        if viewModel.isShowingOnboarding {
+                            VStack(spacing: 0) {
+                                OnboardingFlowView(viewModel: viewModel)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                                ZStack(alignment: .topLeading) {
-                                    selectedTabContent(containerHeight: max(560, currentSize.height - 48))
-                                        .padding(.top, viewModel.selectedTab == 0 ? 0 : 54)
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                        .clipped()
-
-                                    navigationHeader
-                                        .frame(maxWidth: .infinity)
-                                        .zIndex(10)
-                                }
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                ControllerPromptBar(viewModel: viewModel)
+                                    .frame(maxWidth: .infinity)
+                                    .zIndex(10)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .transition(.opacity)
+                        } else {
+                            VStack(spacing: 0) {
+                                HStack(spacing: 0) {
+                                    leftNavigationRail
+                                        .padding(.leading, 14)
+                                        .padding(.trailing, 10)
+                                        .padding(.top, 42)
+                                        .zIndex(20)
 
-                            ControllerPromptBar(viewModel: viewModel)
-                                .frame(maxWidth: .infinity)
-                                .zIndex(10)
+                                    ZStack(alignment: .topLeading) {
+                                        selectedTabContent(containerHeight: max(560, currentSize.height - 48))
+                                            .padding(.top, viewModel.selectedTab == 0 ? 0 : 54)
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                            .clipped()
+
+                                        navigationHeader
+                                            .frame(maxWidth: .infinity)
+                                            .zIndex(10)
+                                    }
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                                ControllerPromptBar(viewModel: viewModel)
+                                    .frame(maxWidth: .infinity)
+                                    .zIndex(10)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .id(viewModel.launcherLanguage)
+
+                            BuildErrorBannerView(viewModel: viewModel)
+                                .zIndex(100)
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .id(viewModel.launcherLanguage)
 
-                        BuildErrorBannerView(viewModel: viewModel)
-                            .zIndex(100)
+                        if isWindowDropTargeted && !viewModel.isShowingOnboarding {
+                            ZStack {
+                                Color.black.opacity(0.40)
+                                    .ignoresSafeArea()
+                                
+                                VStack(spacing: 12) {
+                                    Image(systemName: "arrow.down.doc.fill")
+                                        .font(.system(size: 44, weight: .bold))
+                                        .foregroundColor(NXTheme.primary)
+                                    Text(viewModel.tr("library.empty_drop_title"))
+                                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                                        .foregroundColor(NXTheme.textPrimary)
+                                    Text("NSP, NSZ, NZS, XCI, XCZ, NUP, APP")
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundColor(NXTheme.secondary)
+                                }
+                                .padding(32)
+                                .nxGlassCard(cornerRadius: 20)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                        .strokeBorder(NXTheme.secondary, style: StrokeStyle(lineWidth: 2, dash: [8]))
+                                )
+                            }
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                            .zIndex(150)
+                        }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .onDrop(
+                        of: AppViewModel.acceptedDropTypes,
+                        isTargeted: Binding(
+                            get: { isWindowDropTargeted && !viewModel.isShowingOnboarding },
+                            set: { isWindowDropTargeted = viewModel.isShowingOnboarding ? false : $0 }
+                        )
+                    ) { providers in
+                        guard !viewModel.isShowingOnboarding else { return false }
+                        AppViewModel.extractURLs(from: providers) { urls in
+                            if !urls.isEmpty {
+                                SoundEffectService.shared.play(.click)
+                                viewModel.handleDroppedURLs(urls, openPortModalForSingleGame: viewModel.selectedTab != 0)
+                            }
+                        }
+                        return true
+                    }
                     .onAppear {
                         self.windowWidth = currentSize.width
                         self.windowHeight = currentSize.height
@@ -126,14 +184,27 @@ public struct MainView: View {
         )
         .sheet(isPresented: $viewModel.showAboutSheet) {
             AboutLauncherView(viewModel: viewModel)
+                .id(viewModel.launcherLanguage)
                 .environment(\.nxLiquidGlass, viewModel.liquidGlassEnvironment)
         }
         .sheet(isPresented: $viewModel.showUpdateSheet) {
             LauncherUpdateSheet(viewModel: viewModel)
+                .id(viewModel.launcherLanguage)
                 .environment(\.nxLiquidGlass, viewModel.liquidGlassEnvironment)
         }
         .sheet(isPresented: $viewModel.showControlsGuideSheet) {
             UniversalControlsGuideView(viewModel: viewModel)
+                .id(viewModel.launcherLanguage)
+                .environment(\.nxLiquidGlass, viewModel.liquidGlassEnvironment)
+        }
+        .sheet(isPresented: $viewModel.showNxDeploymentBatchModal) {
+            NxDeploymentBatchModalView(viewModel: viewModel)
+                .id(viewModel.launcherLanguage)
+                .environment(\.nxLiquidGlass, viewModel.liquidGlassEnvironment)
+        }
+        .sheet(isPresented: $viewModel.showInstallerSheet) {
+            InstallerSheetView(viewModel: viewModel)
+                .id(viewModel.launcherLanguage)
                 .environment(\.nxLiquidGlass, viewModel.liquidGlassEnvironment)
         }
         .onChange(of: viewModel.selectedTab) { _ in
@@ -165,23 +236,44 @@ public struct MainView: View {
         }()
         
         ZStack {
-            Circle()
-                .fill(NXTheme.primary.opacity(primaryOpacity))
-                .frame(width: 480, height: 480)
-                .blur(radius: 95)
-                .position(x: 120, y: 50)
+            RadialGradient(
+                gradient: Gradient(colors: [
+                    NXTheme.primary.opacity(primaryOpacity),
+                    NXTheme.primary.opacity(primaryOpacity * 0.35),
+                    Color.clear
+                ]),
+                center: .center,
+                startRadius: 10,
+                endRadius: 340
+            )
+            .frame(width: 680, height: 680)
+            .position(x: 120, y: 50)
             
-            Circle()
-                .fill(NXTheme.secondary.opacity(secondaryOpacity))
-                .frame(width: 420, height: 420)
-                .blur(radius: 110)
-                .position(x: size.width * 0.52, y: 90)
+            RadialGradient(
+                gradient: Gradient(colors: [
+                    NXTheme.secondary.opacity(secondaryOpacity),
+                    NXTheme.secondary.opacity(secondaryOpacity * 0.35),
+                    Color.clear
+                ]),
+                center: .center,
+                startRadius: 10,
+                endRadius: 320
+            )
+            .frame(width: 640, height: 640)
+            .position(x: size.width * 0.52, y: 90)
             
-            Circle()
-                .fill(NXTheme.tertiary.opacity(tertiaryOpacity))
-                .frame(width: 420, height: 420)
-                .blur(radius: 105)
-                .position(x: size.width - 80, y: size.height - 60)
+            RadialGradient(
+                gradient: Gradient(colors: [
+                    NXTheme.tertiary.opacity(tertiaryOpacity),
+                    NXTheme.tertiary.opacity(tertiaryOpacity * 0.35),
+                    Color.clear
+                ]),
+                center: .center,
+                startRadius: 10,
+                endRadius: 320
+            )
+            .frame(width: 640, height: 640)
+            .position(x: size.width - 80, y: size.height - 60)
         }
         .animation(.easeInOut(duration: 0.35), value: viewModel.highlightTheme)
         .animation(.easeInOut(duration: 0.30), value: viewModel.isLiquidGlassEnabled)

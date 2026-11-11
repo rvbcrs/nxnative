@@ -220,23 +220,61 @@ public struct GameSettingsSheetView: View {
                         .id("setting_row_7")
                     
                     // Section 8: Mods Management & Save Sync
-                    GameSettingsModsAndSavesView(game: game)
+                    GameSettingsModsAndSavesView(game: game, viewModel: viewModel)
                         .id("setting_row_8")
+                } else if game.platform == .nonSwitch {
+                    // Section 1: macOS Game Mode (Modo Jogo & Fullscreen)
+                    settingCard(
+                        rowIndex: 1,
+                        title: viewModel.tr("settings_modal.game_mode_title"),
+                        icon: "gamecontroller.fill",
+                        iconColor: Color(red: 0.25, green: 0.55, blue: 1.0)
+                    ) {
+                        let isRowFocused = viewModel.settingsModalFocusIndex == 1
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(viewModel.activeSettingsConfig.enableGameMode ? viewModel.tr("settings_modal.game_mode_enabled") : viewModel.tr("settings_modal.game_mode_disabled"))
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                    .foregroundColor(.white)
+                                Text(viewModel.tr("settings_modal.game_mode_desc"))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
+                            }
+                            Spacer(minLength: 12)
+                            Toggle("", isOn: $viewModel.activeSettingsConfig.enableGameMode)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                        }
+                    }
+                    .id("setting_row_1")
+                    
+                    // Section 6: Controller Profile Override (Liquid Glass Dropdown)
+                    controllerProfileSection(rowIndex: 6)
+                        .id("setting_row_6")
+                    
+                    // Section 7: Cover Artwork Customization
+                    coverArtworkSection()
+                        .id("setting_row_7")
                 } else {
                     // iOS Port: Installation, AirDrop, Sideload & Saves
-                    GameSettingsModsAndSavesView(game: game)
+                    GameSettingsModsAndSavesView(game: game, viewModel: viewModel)
                         .id("setting_row_ios_mods")
                     
-                    // Cover Artwork Customization
-                    coverArtworkSection()
-                        .id("setting_row_ios_cover")
+                    // Cover Artwork Customization (only in Single Game mode)
+                    if viewModel.iosDeploymentTab == .singleGame {
+                        coverArtworkSection()
+                            .id("setting_row_ios_cover")
+                    }
                 }
                 
-                // Section: Game Management (Remove / Trash)
-                gameManagementSection()
-                    .id("setting_row_9")
+                // Section: Game Management (Hide / Remove / Trash) - only in Mac or Single Game mode
+                if game.platform != .ios || viewModel.iosDeploymentTab == .singleGame {
+                    gameManagementSection()
+                        .id("setting_row_9")
+                }
             }
             .padding(20)
+            .padding(.bottom, game.platform != .ios ? 20 : 30)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .onChange(of: viewModel.settingsModalFocusIndex) { newIndex in
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
@@ -250,7 +288,9 @@ public struct GameSettingsSheetView: View {
             settingsHeaderBar
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            footerBar(onDismiss: { dismiss() })
+            if game.platform != .ios {
+                footerBar(onDismiss: { dismiss() })
+            }
         }
         .nxSheetSurface()
         .frame(minWidth: 640, idealWidth: 700, maxWidth: 780, minHeight: 580, idealHeight: 660, maxHeight: 780)
@@ -365,8 +405,121 @@ public struct GameSettingsSheetView: View {
                         .labelsHidden()
                         .toggleStyle(.switch)
                 }
+
+                Divider().background(Color.white.opacity(0.12))
+
+                // Resolution Preset (Normal vs Potato 2x lighter RomFS overlay)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(viewModel.tr("settings_modal.oot_res_preset_title"))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+
+                    NXLiquidSegmentedPicker(
+                        selection: $viewModel.activeSettingsConfig.ootResolutionPreset,
+                        options: [
+                            NXSegmentOption(value: "normal", title: viewModel.tr("settings_modal.oot_res_preset_normal"), icon: "sparkles.tv"),
+                            NXSegmentOption(value: "potato", title: viewModel.tr("settings_modal.oot_res_preset_potato"), icon: "leaf.fill")
+                        ]
+                    )
+
+                    Text(viewModel.tr("settings_modal.oot_res_preset_desc"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
+                }
+
+                Divider().background(Color.white.opacity(0.12))
+
+                // 16 GB RAM Optimization Mode (DM_TEX_RELEASE=2 + guarded DM_GUEST_FILE)
+                let detectedRamGB = GameRuntimeConfig.systemPhysicalRamGB
+                let freeDiskGB = GameRuntimeConfig.availableTempDiskBytes() / (1024 * 1024 * 1024)
+                let guestFileReady = GameRuntimeConfig.tempHasSpaceForGuestFile
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(viewModel.tr("settings_modal.oot_16gb_mode_title"))
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundColor(.white)
+                            Text(viewModel.tr("settings_modal.oot_16gb_mode_desc"))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
+                        }
+                        Spacer(minLength: 12)
+                        Toggle("", isOn: $viewModel.activeSettingsConfig.oot16GBRamMode)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
+
+                    let statusText = guestFileReady
+                        ? viewModel.tr("settings_modal.oot_guest_file_ready")
+                        : viewModel.tr("settings_modal.oot_guest_file_low_disk")
+                    HStack(spacing: 6) {
+                        Image(systemName: guestFileReady ? "memorychip.fill" : "exclamationmark.triangle.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(guestFileReady ? Color(red: 0.13, green: 0.77, blue: 0.37) : Color.orange)
+                        Text(viewModel.tr("settings_modal.oot_16gb_ram_badge", Int64(detectedRamGB), freeDiskGB, statusText))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.92))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.black.opacity(0.28))
+                    )
+                }
+
+                Divider().background(Color.white.opacity(0.12))
+
+                // Experimental Stage-1 120 Hz Frame Blend (DM_FRAMEGEN)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(viewModel.tr("settings_modal.oot_framegen_title"))
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundColor(.white)
+                            Text(viewModel.tr("settings_modal.oot_framegen_desc"))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
+                        }
+                        Spacer(minLength: 12)
+                        Toggle("", isOn: $viewModel.activeSettingsConfig.ootExperimentalFrameGen)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
+
+                    if viewModel.activeSettingsConfig.ootExperimentalFrameGen {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(viewModel.tr("settings_modal.oot_framegen_cadence"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
+
+                            NXLiquidSegmentedPicker(
+                                selection: $viewModel.activeSettingsConfig.ootFrameGenMaxK,
+                                options: [
+                                    NXSegmentOption(value: 2, title: viewModel.tr("settings_modal.oot_framegen_2x"), icon: "waveform.path"),
+                                    NXSegmentOption(value: 4, title: viewModel.tr("settings_modal.oot_framegen_auto"), icon: "gauge.with.dots.needle.67percent")
+                                ]
+                            )
+
+                            HStack(spacing: 6) {
+                                Image(systemName: "clock.badge.checkmark")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(NXTheme.secondary)
+                                Text(viewModel.tr("settings_modal.oot_framegen_warmup"))
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.88))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Color.black.opacity(0.28))
+                            )
+                        }
+                    }
+                }
                 
-                // Badge indicating the 6 enhancements
+                // Badge indicating active enhancements
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.seal.fill")
                         .font(.system(size: 12, weight: .bold))

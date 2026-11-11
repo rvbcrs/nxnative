@@ -96,6 +96,12 @@ static inline int dm_profile_nvn_api(int api[2]) {
 
 #ifndef DM_GAME_MULTI
 
+#ifdef DM_GAME_NMOD
+static const int dm_compiled_nmod __attribute__((unused)) = DM_GAME_NMOD;
+#undef DM_GAME_NMOD
+#define DM_GAME_NMOD (dm_profile() ? dm_profile()->nmod : dm_compiled_nmod)
+#endif
+
 #ifdef DM_GAME_ID
 static const char *const dm_compiled_game_id __attribute__((unused)) = DM_GAME_ID;
 #undef DM_GAME_ID

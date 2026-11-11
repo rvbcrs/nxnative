@@ -264,7 +264,7 @@ public struct SystemDirectoriesCard: View {
                                 .font(.system(size: 11, weight: .bold))
                         }
                         .buttonStyle(NXSecondaryButtonStyle())
-                        .help("Reveal in Finder")
+                        .help(viewModel.tr("build.show_in_finder"))
                         
                         Button(viewModel.tr("common.change")) {
                             viewModel.selectLibraryFolder()
@@ -328,6 +328,35 @@ public struct SystemDirectoriesCard: View {
                         if viewModel.hasHiddenGames {
                             Button(viewModel.tr("system.restore_all_hidden")) {
                                 viewModel.restoreAllHiddenGames()
+                            }
+                            .buttonStyle(NXSecondaryButtonStyle())
+                        }
+                    }
+                    
+                    if viewModel.hasRemovedGames {
+                        HStack(spacing: 8) {
+                            HStack {
+                                Image(systemName: "folder.badge.minus")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(NXTheme.secondary)
+                                
+                                Text("\(viewModel.removedGamesCount) " + viewModel.tr("system.removed_games_count_suffix"))
+                                    .font(.system(size: 12))
+                                    .foregroundColor(NXTheme.textPrimary)
+                                
+                                Spacer()
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(NXTheme.glassSurfaceElevated)
+                            .cornerRadius(8)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(NXTheme.specularRim, lineWidth: 0.8)
+                            )
+                            
+                            Button(viewModel.tr("system.restore_all_removed")) {
+                                viewModel.restoreAllRemovedGames()
                             }
                             .buttonStyle(NXSecondaryButtonStyle())
                         }

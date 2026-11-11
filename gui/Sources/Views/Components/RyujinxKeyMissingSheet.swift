@@ -28,6 +28,10 @@ public struct RyujinxKeyMissingSheet: View {
                         .foregroundColor(NXTheme.modalDescription)
                 }
                 Spacer()
+                
+                NXModalCloseButton(size: 28) {
+                    viewModel.showRyujinxNotFoundSheet = false
+                }
             }
             .padding(.horizontal, 4)
             

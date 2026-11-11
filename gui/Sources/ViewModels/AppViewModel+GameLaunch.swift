@@ -85,8 +85,14 @@ extension AppViewModel {
                 self?.logs.append(LogEntry(level: .info, message: "Auto-sync on launch: \(msg)"))
             }
             var env = config.toEnvironmentDict(for: game, savePath: savePath)
-            if LibraryScanner.shared.isOcarinaOfTime(at: game.url) {
-                self?.logs.append(LogEntry(level: .info, message: "Zelda OoT Mode: Ultra Boost, LDG.128, Tail Compaction & CAS active."))
+            env["NXNATIVE_DATA_DIR"] = SystemDetector.shared.appSupportDirectory.path
+            env["NXNATIVE_LOGS_DIR"] = SystemDetector.shared.logsDirectory.path
+            env["TMPDIR"] = SystemDetector.shared.tempDirectory.path
+            if GameRuntimeConfig.isOotGame(game) {
+                let ramModeLabel = config.oot16GBRamMode ? "16GB Mode" : "Standard RAM"
+                let fgLabel = config.ootExperimentalFrameGen ? ", Frame Blend 120Hz (maxK=\(config.ootFrameGenMaxK))" : ""
+                let presetLabel = (config.ootResolutionPreset == "potato") ? ", Preset=Potato" : ""
+                self?.logs.append(LogEntry(level: .info, message: "Zelda OoT Mode: Ultra Boost, RT=0, Lossy RT, Pool Skip, \(ramModeLabel)\(presetLabel)\(fgLabel)."))
             }
             if let csp = cloudSyncPath {
                 env["DM_SAVE_SYNC"] = csp
@@ -173,12 +179,12 @@ extension AppViewModel {
     public func saveRuntimeConfig(_ config: GameRuntimeConfig, for game: PortedGame) {
         runtimeConfigCache[game.uniqueKey] = config
         config.save(for: game)
-        if LibraryScanner.shared.isOcarinaOfTime(at: game.url) {
+        if GameRuntimeConfig.isOotGame(game) {
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 let patched = LibraryScanner.shared.hotPatchOoTEngineIfNeeded(at: game.url)
                 if patched {
                     DispatchQueue.main.async { [weak self] in
-                        self?.logs.append(LogEntry(level: .success, message: "OoT Engine: Applied 6 ultimate enhancements to \(game.name)."))
+                        self?.logs.append(LogEntry(level: .success, message: "OoT Engine: Synchronized optimized dmhost binary for \(game.name)."))
                     }
                 }
             }

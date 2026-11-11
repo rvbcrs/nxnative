@@ -50,7 +50,7 @@ public struct AddGameCardView: View {
                         .lineLimit(2)
                         .padding(.horizontal, 8)
                     
-                    Text("NSP, NSZ, XCI, XCZ, NUP, APP")
+                    Text("NSP, NSZ, NZS, XCI, XCZ, NUP, APP")
                         .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                         .foregroundColor(isHovered ? NXTheme.textSecondary : NXTheme.textMuted.opacity(0.80))
                         .lineLimit(1)
@@ -75,21 +75,8 @@ public struct AddGameCardView: View {
         .onHover { hovering in
             self.isHovered = hovering
         }
-        .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
-            var urls: [URL] = []
-            let group = DispatchGroup()
-            
-            for provider in providers {
-                group.enter()
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    defer { group.leave() }
-                    if let fileURL = url {
-                        urls.append(fileURL)
-                    }
-                }
-            }
-            
-            group.notify(queue: .main) {
+        .onDrop(of: AppViewModel.acceptedDropTypes, isTargeted: $isTargeted) { providers in
+            AppViewModel.extractURLs(from: providers) { urls in
                 if !urls.isEmpty {
                     SoundEffectService.shared.play(.click)
                     viewModel.handleDroppedURLs(urls, openPortModalForSingleGame: true)

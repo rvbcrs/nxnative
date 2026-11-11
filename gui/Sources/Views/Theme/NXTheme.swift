@@ -138,10 +138,53 @@ public struct NXPressableButtonStyle: ButtonStyle {
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
             .opacity(configuration.isPressed ? 0.82 : 1.0)
             .brightness(configuration.isPressed ? 0.05 : 0.0)
             .animation(.spring(response: 0.20, dampingFraction: 0.70), value: configuration.isPressed)
+    }
+}
+
+/// Universal Liquid Glass modal close ('X') button with guaranteed 100% hit-testing across its entire circular target.
+public struct NXModalCloseButton: View {
+    public let size: CGFloat
+    public let action: () -> Void
+    @State private var isHovered: Bool = false
+
+    public init(size: CGFloat = 32, action: @escaping () -> Void) {
+        self.size = size
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: {
+            SoundEffectService.shared.play(.click)
+            action()
+        }) {
+            ZStack {
+                Circle()
+                    .fill(isHovered ? Color.white.opacity(0.22) : Color.white.opacity(0.10))
+                Circle()
+                    .strokeBorder(Color.white.opacity(isHovered ? 0.45 : 0.20), lineWidth: 1.0)
+                    .allowsHitTesting(false)
+                Image(systemName: "xmark")
+                    .font(.system(size: max(11, size * 0.38), weight: .bold))
+                    .foregroundColor(isHovered ? .white : NXTheme.textPrimary)
+                    .allowsHitTesting(false)
+            }
+            .frame(width: size, height: size)
+            .contentShape(Circle())
+            .padding(4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(NXPressableButtonStyle())
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.14)) {
+                isHovered = hovering
+            }
+        }
+        .nxNoFocusRing()
     }
 }
 

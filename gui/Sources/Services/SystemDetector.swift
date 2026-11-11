@@ -149,21 +149,116 @@ public final class SystemDetector {
         findBestPython().path ?? "/usr/bin/python3"
     }
     
-    /// Resolves the true workspace directory (folder containing NXNative.app or external SSD)
+    /// Resolves the true workspace directory (folder containing NxNative_Launcher.app, whether on main or external SSD)
     public func resolveRootDirectory() -> URL {
-        let bundleDir = Bundle.main.bundleURL.deletingLastPathComponent()
+        let bundleURL = Bundle.main.bundleURL
+        let bundleDir = bundleURL.deletingLastPathComponent()
         let fm = FileManager.default
-        if fm.fileExists(atPath: bundleDir.appendingPathComponent("nxnative").path) {
+        if bundleURL.pathExtension.lowercased() == "app" && bundleDir.path != "/" {
+            return bundleDir
+        }
+        if fm.fileExists(atPath: bundleDir.appendingPathComponent("nxnative").path) ||
+           fm.fileExists(atPath: bundleDir.appendingPathComponent("NxNative_Launcher.app").path) {
             return bundleDir
         }
         let ssdPath = URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort")
         if fm.fileExists(atPath: ssdPath.path) {
             return ssdPath
         }
-        if bundleDir.path != "/" && !bundleDir.path.hasPrefix("/Applications") {
+        if bundleDir.path != "/" && !bundleDir.path.hasPrefix("/Applications") && !bundleDir.path.contains("/.build/") {
             return bundleDir
         }
         return URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort")
+    }
+
+    /// Root storage folder located inside the same directory where NxNative_Launcher.app is installed
+    public var dataRootDirectory: URL {
+        let dir = resolveRootDirectory().appendingPathComponent("NxNative_Data", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Persistent application support directory located next to NxNative_Launcher.app
+    public var appSupportDirectory: URL {
+        let dir = dataRootDirectory.appendingPathComponent("AppSupport", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Deployment & build cache directory located next to NxNative_Launcher.app
+    public var cachesDirectory: URL {
+        let dir = dataRootDirectory.appendingPathComponent("Caches", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Temporary working directory (TMPDIR) for port/compilation located next to NxNative_Launcher.app
+    public var tempDirectory: URL {
+        let dir = dataRootDirectory.appendingPathComponent("Temp", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Runtime logs directory located next to NxNative_Launcher.app
+    public var logsDirectory: URL {
+        let dir = dataRootDirectory.appendingPathComponent("Logs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Default Staging directory for port builds located next to NxNative_Launcher.app
+    public var stagingDirectory: URL {
+        let dir = resolveRootDirectory().appendingPathComponent("Staging", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Ensures storage directories exist in the Launcher install folder and maintains compatibility symlinks from ~/Library
+    public func ensureStorageDirectoriesAndSymlinks() {
+        let fm = FileManager.default
+        let appSupTarget = appSupportDirectory
+        let cachesTarget = cachesDirectory
+        let logsTarget = logsDirectory
+        _ = tempDirectory
+        _ = stagingDirectory
+
+        let home = fm.homeDirectoryForCurrentUser
+        let mappings: [(link: URL, target: URL)] = [
+            (home.appendingPathComponent("Library/Application Support/nxnative"), appSupTarget),
+            (home.appendingPathComponent("Library/Caches/nxnative"), cachesTarget),
+            (home.appendingPathComponent("Library/Logs/nxnative"), logsTarget)
+        ]
+
+        for item in mappings {
+            let linkPath = item.link.path
+            let targetPath = item.target.path
+            if linkPath == targetPath { continue }
+
+            if let existingDest = try? fm.destinationOfSymbolicLink(atPath: linkPath) {
+                if existingDest != targetPath {
+                    try? fm.removeItem(at: item.link)
+                    try? fm.createSymbolicLink(at: item.link, withDestinationURL: item.target)
+                }
+                continue
+            }
+
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: linkPath, isDirectory: &isDir) {
+                if isDir.boolValue, let entries = try? fm.contentsOfDirectory(atPath: linkPath) {
+                    for entry in entries {
+                        let src = item.link.appendingPathComponent(entry)
+                        let dst = item.target.appendingPathComponent(entry)
+                        if !fm.fileExists(atPath: dst.path) {
+                            try? fm.moveItem(at: src, to: dst)
+                        }
+                    }
+                }
+                try? fm.removeItem(at: item.link)
+            }
+
+            try? fm.createDirectory(at: item.link.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? fm.createSymbolicLink(at: item.link, withDestinationURL: item.target)
+        }
     }
     
     /// Locates the nxnative repository directory
@@ -195,16 +290,67 @@ public final class SystemDetector {
     
     /// Clones the official nxnative_Launcher repository if missing and registers seedds/nxnative as upstream
     public func cloneNxnativeRepository(to destinationURL: URL, completion: @escaping (Bool, String) -> Void) {
+        cloneNxnativeRepositoryWithProgress(to: destinationURL, onProgress: nil, completion: completion)
+    }
+
+    /// Clones the official nxnative_Launcher repository while streaming Git `--progress` fractions (`0.0 ... 1.0`).
+    public func cloneNxnativeRepositoryWithProgress(
+        to destinationURL: URL,
+        onProgress: ((Double, String) -> Void)?,
+        completion: @escaping (Bool, String) -> Void
+    ) {
         DispatchQueue.global(qos: .userInitiated).async {
             let gitBin = BoundedProcess.gitPath()
-            let cloneRes = BoundedProcess.run(gitBin, ["clone", Self.officialRepoURL, destinationURL.path], timeout: 120.0)
+            let fm = FileManager.default
+            if fm.fileExists(atPath: destinationURL.path) &&
+               !fm.fileExists(atPath: destinationURL.appendingPathComponent(".git").path) {
+                try? fm.removeItem(at: destinationURL)
+            }
+
+            let cloneRes = BoundedProcess.runStreaming(
+                gitBin,
+                ["clone", "--progress", Self.officialRepoURL, destinationURL.path],
+                timeout: 180.0
+            ) { line in
+                guard let onProgress else { return }
+                let fraction = Self.parseGitCloneProgress(from: line)
+                DispatchQueue.main.async {
+                    onProgress(fraction, line)
+                }
+            }
+
             if cloneRes.success {
                 _ = BoundedProcess.run(gitBin, ["remote", "add", "upstream", Self.upstreamRepoURL], cwd: destinationURL.path, timeout: 5.0)
+                DispatchQueue.main.async {
+                    onProgress?(1.0, "Repository ready")
+                }
             }
             DispatchQueue.main.async {
                 completion(cloneRes.success, cloneRes.output)
             }
         }
+    }
+
+    private static func parseGitCloneProgress(from line: String) -> Double {
+        let lower = line.lowercased()
+        guard let percentIdx = line.firstIndex(of: "%") else {
+            if lower.contains("cloning into") { return 0.02 }
+            if lower.contains("enumerating objects") { return 0.04 }
+            if lower.contains("counting objects") { return 0.06 }
+            return -1
+        }
+        let prefix = line[..<percentIdx]
+        let digits = prefix.reversed().prefix(while: { $0.isNumber }).reversed()
+        guard let pct = Int(String(digits)) else { return -1 }
+        let norm = Double(min(max(pct, 0), 100)) / 100.0
+        if lower.contains("receiving objects") {
+            return 0.08 + norm * 0.72
+        } else if lower.contains("resolving deltas") {
+            return 0.80 + norm * 0.16
+        } else if lower.contains("updating files") {
+            return 0.96 + norm * 0.04
+        }
+        return -1
     }
     
     /// Auto-detects prod.keys from Ryujinx and Switch homebrew locations

@@ -1,13 +1,15 @@
 import Foundation
 import AppKit
+import CryptoKit
+import Darwin
 
 public final class LibraryScanner {
     public static let shared = LibraryScanner()
     
-    private var ipaMetadataCache: [String: (modDate: Date, size: Int64, game: PortedGame)] = [:]
+    private var ipaMetadataCache: [String: (modDate: Date, ipaSize: Int64, game: PortedGame)] = [:]
     private var appSizeCache: [String: (modDate: Date, size: Int64)] = [:]
     private let cacheLock = NSLock()
-    private let appSizeDefaultsKey = "nxnative_library_scanner_app_sizes_v1"
+    private let appSizeDefaultsKey = "nxnative_library_scanner_app_sizes_v2"
     
     private init() {
         if let saved = UserDefaults.standard.dictionary(forKey: appSizeDefaultsKey) as? [String: [Double]] {
@@ -30,7 +32,7 @@ public final class LibraryScanner {
     public func scan(directories: [URL], extraAppURLs: [URL] = []) -> [PortedGame] {
         let fm = FileManager.default
         var games: [PortedGame] = []
-        var seenURLs = Set<URL>()
+        var seenPaths = Set<String>()
         
         let home = NSHomeDirectory()
         let forbiddenPrefixes = [
@@ -43,7 +45,7 @@ public final class LibraryScanner {
         ]
         
         for dir in directories {
-            let path = dir.standardized.path
+            let path = dir.standardizedFileURL.path
             
             // STRICT PRIVACY GUARD: Never scan filesystem root or user home folders directly
             if path == "/" || path == home || path.isEmpty {
@@ -59,9 +61,10 @@ public final class LibraryScanner {
             
             // If the folder itself is an .app package, parse it directly
             if dir.pathExtension.lowercased() == "app" {
-                if !seenURLs.contains(dir) {
-                    seenURLs.insert(dir)
-                    if let game = parseMacApp(at: dir, isExplicit: false) {
+                let stdPath = dir.standardizedFileURL.path
+                if !seenPaths.contains(stdPath) {
+                    if let game = parseMacApp(at: dir, isExplicit: true) {
+                        seenPaths.insert(stdPath)
                         games.append(game)
                     }
                 }
@@ -78,19 +81,20 @@ public final class LibraryScanner {
                 let itemName = itemURL.lastPathComponent
                 if itemName.hasPrefix("._") { continue }
                 let ext = itemURL.pathExtension.lowercased()
+                let itemPath = itemURL.standardizedFileURL.path
                 
                 if ext == "app" {
                     enumerator.skipDescendants()
-                    if !seenURLs.contains(itemURL) {
-                        seenURLs.insert(itemURL)
+                    if !seenPaths.contains(itemPath) {
                         if let game = parseMacApp(at: itemURL, isExplicit: false) {
+                            seenPaths.insert(itemPath)
                             games.append(game)
                         }
                     }
                 } else if ext == "ipa" {
-                    if !seenURLs.contains(itemURL) {
-                        seenURLs.insert(itemURL)
+                    if !seenPaths.contains(itemPath) {
                         if let game = parseIPA(at: itemURL) {
+                            seenPaths.insert(itemPath)
                             games.append(game)
                         }
                     }
@@ -115,10 +119,11 @@ public final class LibraryScanner {
         
         // Scan explicitly added Non-Switch Apps
         for appURL in extraAppURLs {
-            let path = appURL.standardized.path
-            guard !seenURLs.contains(appURL), fm.fileExists(atPath: path), appURL.pathExtension.lowercased() == "app" else { continue }
-            seenURLs.insert(appURL)
-            if let game = parseMacApp(at: appURL, isExplicit: true) {
+            let clean = appURL.standardizedFileURL
+            let path = clean.path
+            guard !seenPaths.contains(path), fm.fileExists(atPath: path), clean.pathExtension.lowercased() == "app" else { continue }
+            if let game = parseMacApp(at: clean, isExplicit: true) {
+                seenPaths.insert(path)
                 games.append(game)
             }
         }
@@ -160,10 +165,11 @@ public final class LibraryScanner {
     private func parseMacApp(at url: URL, isExplicit: Bool = false) -> PortedGame? {
         let fm = FileManager.default
         let plistURL = url.appendingPathComponent("Contents/Info.plist")
-        guard fm.fileExists(atPath: plistURL.path) else { return nil }
+        let plistExists = fm.fileExists(atPath: plistURL.path)
         
         // Exclude the builder app itself
-        if url.lastPathComponent == "NXNative.app" || url.lastPathComponent == "NxNative_Launcher.app" { return nil }
+        let appFileName = url.lastPathComponent
+        if appFileName == "NXNative.app" || appFileName == "NxNative_Launcher.app" { return nil }
         
         var name = url.deletingPathExtension().lastPathComponent
         var bundleId: String? = nil
@@ -171,7 +177,8 @@ public final class LibraryScanner {
         var version: String? = nil
         
         var rawPlist: [String: Any]? = nil
-        if let data = try? Data(contentsOf: plistURL),
+        if plistExists,
+           let data = try? Data(contentsOf: plistURL),
            let plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any] {
             rawPlist = plist
             if let dispName = plist["CFBundleDisplayName"] as? String, !dispName.isEmpty {
@@ -182,6 +189,12 @@ public final class LibraryScanner {
             bundleId = plist["CFBundleIdentifier"] as? String
             titleId = plist["DMTitleID"] as? String
             version = plist["CFBundleShortVersionString"] as? String
+        } else if !plistExists {
+            let macosDir = url.appendingPathComponent("Contents/MacOS")
+            let hasExecutable = (try? fm.contentsOfDirectory(atPath: macosDir.path))?.contains { !$0.hasPrefix(".") } ?? false
+            if !hasExecutable && !isExplicit {
+                return nil
+            }
         }
         
         let hasDmhost = fm.fileExists(atPath: url.appendingPathComponent("Contents/MacOS/dmhost").path)
@@ -218,9 +231,8 @@ public final class LibraryScanner {
         
         let isSwitchPort = hasDmhost || hasExplicitDmTitleId || (titleId != nil && (titleId?.hasPrefix("0100") == true || titleId?.hasPrefix("0400") == true))
         
-        // Strict Game Filter for folder scans (unless explicitly selected by user via Add Game (.app))
+        // Filter out system utilities and helper apps for automatic folder scans
         if !isSwitchPort && !isExplicit {
-            let appFileName = url.lastPathComponent
             let helperSuffixes = ["Helper.app", "CrashHandler.app", "CrashReporter.app", "Updater.app", "Uninstall.app", "Service.app"]
             if helperSuffixes.contains(where: { appFileName.hasSuffix($0) }) || appFileName.hasPrefix(".") {
                 return nil
@@ -239,63 +251,17 @@ public final class LibraryScanner {
                 return nil
             }
             
-            // Non-game category rejection
-            if Self.nonGameCategories.contains(category) {
-                return nil
-            }
-            
-            // If explicit game category, accept immediately
-            var isVerifiedGame = category.contains("game")
-            
-            // If no category declared, verify game engine / runtime signature
-            if !isVerifiedGame {
-                let contentsURL = url.appendingPathComponent("Contents")
-                
-                // 1. Unity
-                if fm.fileExists(atPath: contentsURL.appendingPathComponent("Frameworks/UnityPlayer.dylib").path) ||
-                   fm.fileExists(atPath: contentsURL.appendingPathComponent("Resources/Data/Managed").path) ||
-                   fm.fileExists(atPath: contentsURL.appendingPathComponent("Resources/Data/boot.config").path) {
-                    isVerifiedGame = true
-                }
-                
-                // 2. Unreal Engine
-                if !isVerifiedGame && (fm.fileExists(atPath: contentsURL.appendingPathComponent("UE4").path) ||
-                                       fm.fileExists(atPath: contentsURL.appendingPathComponent("UE5").path) ||
-                                       fm.fileExists(atPath: contentsURL.appendingPathComponent("Engine/Binaries").path)) {
-                    isVerifiedGame = true
-                }
-                
-                // 3. Godot, Love2D, GameMaker, Steam in Resources
-                let resourcesURL = contentsURL.appendingPathComponent("Resources")
-                if !isVerifiedGame, let rContents = try? fm.contentsOfDirectory(atPath: resourcesURL.path) {
-                    if rContents.contains(where: { $0.hasSuffix(".pck") || $0.hasSuffix(".love") || $0 == "game.unx" || $0 == "game.ios" || $0 == "steam_appid.txt" }) {
-                        isVerifiedGame = true
-                    }
-                }
-                
-                // 4. Steam or Wineskin in MacOS
-                let macosURL = contentsURL.appendingPathComponent("MacOS")
-                if !isVerifiedGame, let mContents = try? fm.contentsOfDirectory(atPath: macosURL.path) {
-                    if mContents.contains(where: { $0 == "steam_appid.txt" || $0 == "wineskinlauncher" }) {
-                        isVerifiedGame = true
-                    }
-                }
-                
-                // 5. Wine / GPTK / PortingKit prefix
-                if !isVerifiedGame && (fm.fileExists(atPath: contentsURL.appendingPathComponent("SharedSupport/prefix/drive_c").path) ||
-                                       fm.fileExists(atPath: resourcesURL.appendingPathComponent("drive_c").path)) {
-                    isVerifiedGame = true
-                }
-            }
-            
-            if !isVerifiedGame {
+            // Non-game category rejection only if explicitly declared
+            if !category.isEmpty && Self.nonGameCategories.contains(category) {
                 return nil
             }
         }
         
         let targetPlatform: TargetPlatform = isSwitchPort ? .macApp : .nonSwitch
         
-        let modDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+        let baseModDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+        let resourcesModDate = (try? url.appendingPathComponent("Contents/Resources").resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+        let modDate = max(baseModDate, resourcesModDate)
         let pathKey = url.standardized.path
 
         // Accurate full on-disk bundle size with cache
@@ -306,7 +272,7 @@ public final class LibraryScanner {
         }
         cacheLock.unlock()
 
-        if size == 0 {
+        if size <= 0 {
             size = calculateDirectorySize(url: url)
             if size == 0 {
                 let romfsImg = url.appendingPathComponent("Contents/Resources/romfs.img")
@@ -321,10 +287,12 @@ public final class LibraryScanner {
                     size = Int64(appSize)
                 }
             }
-            cacheLock.lock()
-            appSizeCache[pathKey] = (modDate: modDate, size: size)
-            saveAppSizeCacheLocked()
-            cacheLock.unlock()
+            if size > 0 {
+                cacheLock.lock()
+                appSizeCache[pathKey] = (modDate: modDate, size: size)
+                saveAppSizeCacheLocked()
+                cacheLock.unlock()
+            }
         }
         
         return PortedGame(
@@ -341,14 +309,24 @@ public final class LibraryScanner {
     
     private func parseIPA(at url: URL) -> PortedGame? {
         let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-        let size = Int64(values?.fileSize ?? 0)
+        let ipaSize = Int64(values?.fileSize ?? 0)
         let modDate = values?.contentModificationDate ?? Date()
         let pathKey = url.standardized.path
         
         cacheLock.lock()
-        if let cached = ipaMetadataCache[pathKey], cached.modDate == modDate, cached.size == size {
+        if let cached = ipaMetadataCache[pathKey], cached.modDate == modDate, cached.ipaSize == ipaSize {
             cacheLock.unlock()
-            return cached.game
+            let totalSize = ipaSize + companionFilesSize(forIPA: url, titleId: cached.game.titleId)
+            return PortedGame(
+                name: cached.game.name,
+                url: cached.game.url,
+                platform: cached.game.platform,
+                sizeBytes: totalSize,
+                modificationDate: cached.game.modificationDate,
+                bundleId: cached.game.bundleId,
+                titleId: cached.game.titleId,
+                versionString: cached.game.versionString
+            )
         }
         cacheLock.unlock()
 
@@ -403,47 +381,99 @@ public final class LibraryScanner {
             bundleId = "org.nxnative.\(tid.lowercased())"
         }
         
+        let normalizedTitleId = titleId?.uppercased()
+        let totalSize = ipaSize + companionFilesSize(forIPA: url, titleId: normalizedTitleId)
+
         let game = PortedGame(
             name: name,
             url: url,
             platform: .ios,
-            sizeBytes: size,
+            sizeBytes: totalSize,
             modificationDate: modDate,
             bundleId: bundleId,
-            titleId: titleId?.uppercased(),
+            titleId: normalizedTitleId,
             versionString: version
         )
         cacheLock.lock()
-        ipaMetadataCache[pathKey] = (modDate: modDate, size: size, game: game)
+        ipaMetadataCache[pathKey] = (modDate: modDate, ipaSize: ipaSize, game: game)
         cacheLock.unlock()
         return game
     }
-    
-    private func calculateDirectorySize(url: URL) -> Int64 {
+
+    /// Computes total on-disk size of game-specific companion files next to an `.ipa`
+    /// (`<stem>.romfs.img`, `<titleId>.romfs.img`, `<stem>.ipa.idx`), avoiding double counting on APFS.
+    private func companionFilesSize(forIPA ipaURL: URL, titleId: String?) -> Int64 {
         let fm = FileManager.default
-        let romfsImg = url.appendingPathComponent("Contents/Resources/romfs.img")
-        if let imgSize = (try? romfsImg.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
-            var total = Int64(imgSize)
-            let macosDir = url.appendingPathComponent("Contents/MacOS")
-            if let exeFiles = try? fm.contentsOfDirectory(at: macosDir, includingPropertiesForKeys: [.fileSizeKey]) {
-                for file in exeFiles {
-                    if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-                        total += Int64(size)
-                    }
-                }
-            }
-            return total
+        let dir = ipaURL.deletingLastPathComponent()
+        let stem = ipaURL.deletingPathExtension().lastPathComponent
+        let stemAlt1 = stem.replacingOccurrences(of: "’", with: "'")
+        let stemAlt2 = stem.replacingOccurrences(of: "'", with: "’")
+        var candidates: [URL] = []
+        for s in Set([stem, stemAlt1, stemAlt2]) where !s.isEmpty {
+            candidates.append(dir.appendingPathComponent("\(s).romfs.img"))
+            candidates.append(dir.appendingPathComponent("\(s).RomFS.img"))
+            candidates.append(dir.appendingPathComponent("\(s).ipa.idx"))
+        }
+        if let tid = titleId?.trimmingCharacters(in: .whitespacesAndNewlines), !tid.isEmpty {
+            candidates.append(dir.appendingPathComponent("\(tid).romfs.img"))
+            candidates.append(dir.appendingPathComponent("\(tid.lowercased()).romfs.img"))
+            candidates.append(dir.appendingPathComponent("\(tid).RomFS.img"))
         }
 
-        guard let files = fm.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var seenPaths = Set<String>()
+        var extraBytes: Int64 = 0
+        for candidate in candidates {
+            guard fm.fileExists(atPath: candidate.path) else { continue }
+            let resolved = candidate.resolvingSymlinksInPath()
+            let key = resolved.standardizedFileURL.path.lowercased()
+            guard !seenPaths.contains(key) else { continue }
+            seenPaths.insert(key)
+            if let vals = try? resolved.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+               vals.isRegularFile == true,
+               let fileSize = vals.fileSize {
+                extraBytes += Int64(fileSize)
+            }
+        }
+        return extraBytes
+    }
+
+    /// Fast POSIX directory size calculator using `fts_open` without per-file Foundation URL overhead.
+    public static func fastDirectorySize(at url: URL, skipPackageDescendants: Bool = false) -> Int64 {
+        let resolvedPath = url.resolvingSymlinksInPath().path
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: resolvedPath, isDirectory: &isDir) else { return 0 }
+        if !isDir.boolValue {
+            let size = (try? FileManager.default.attributesOfItem(atPath: resolvedPath)[.size] as? Int64) ?? 0
+            return size
+        }
+
+        guard let rootDup = strdup(resolvedPath) else { return 0 }
+        defer { free(rootDup) }
+        var argv: [UnsafeMutablePointer<CChar>?] = [rootDup, nil]
+        guard let fts = argv.withUnsafeMutableBufferPointer({ buf in
+            fts_open(buf.baseAddress, FTS_PHYSICAL | FTS_NOCHDIR, nil)
+        }) else {
+            return 0
+        }
+        defer { fts_close(fts) }
+
         var total: Int64 = 0
-        var count = 0
-        for case let file as URL in files {
-            if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize { total += Int64(size) }
-            count += 1
-            if count > 5000 { break }
+        while let ent = fts_read(fts) {
+            let info = Int32(ent.pointee.fts_info)
+            if info == FTS_F {
+                total += Int64(ent.pointee.fts_statp.pointee.st_size)
+            } else if skipPackageDescendants, info == FTS_D, ent.pointee.fts_level > 0, let pathPtr = ent.pointee.fts_path {
+                let pathStr = String(cString: pathPtr)
+                if pathStr.hasSuffix(".app") {
+                    fts_set(fts, ent, FTS_SKIP)
+                }
+            }
         }
         return total
+    }
+
+    public func calculateDirectorySize(url: URL) -> Int64 {
+        Self.fastDirectorySize(at: url, skipPackageDescendants: false)
     }
     
     // MARK: - Zelda OoT Engine Hot-Patching
@@ -486,19 +516,15 @@ public final class LibraryScanner {
         candidateSources.append(URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/gui/Resources/engine/0400486024DEC000/dmhost"))
         candidateSources.append(URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/NxNative_Launcher.app/Contents/Resources/engine/0400486024DEC000/dmhost"))
         
-        guard let sourceHost = candidateSources.first(where: { fm.fileExists(atPath: $0.path) }) else {
+        guard let sourceHost = candidateSources.first(where: { fm.fileExists(atPath: $0.path) }),
+              let sourceData = try? Data(contentsOf: sourceHost) else {
             return false
         }
-        
-        let sourceAttrs = try? fm.attributesOfItem(atPath: sourceHost.path)
-        let targetAttrs = try? fm.attributesOfItem(atPath: targetHost.path)
-        let sourceSize = (sourceAttrs?[.size] as? NSNumber)?.int64Value ?? 0
-        let targetSize = (targetAttrs?[.size] as? NSNumber)?.int64Value ?? 0
-        
-        if sourceSize > 0 && targetSize == sourceSize {
-            let sourceDate = (sourceAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-            let targetDate = (targetAttrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-            if abs(sourceDate - targetDate) < 2.0 {
+
+        let sourceDigest = SHA256.hash(data: sourceData)
+        if let targetData = try? Data(contentsOf: targetHost) {
+            let targetDigest = SHA256.hash(data: targetData)
+            if sourceDigest == targetDigest {
                 return false
             }
         }
@@ -507,6 +533,8 @@ public final class LibraryScanner {
             try? fm.removeItem(at: targetHost)
             try fm.copyItem(at: sourceHost, to: targetHost)
             try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: targetHost.path)
+            _ = self.runProcessWithTimeout(executable: "/usr/bin/xattr", arguments: ["-d", "com.apple.quarantine", targetHost.path], timeoutSeconds: 1.0)
+            _ = self.runProcessWithTimeout(executable: "/usr/bin/codesign", arguments: ["--force", "--sign", "-", targetHost.path], timeoutSeconds: 2.0)
             return true
         } catch {
             return false

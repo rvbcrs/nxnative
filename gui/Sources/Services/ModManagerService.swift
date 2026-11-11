@@ -19,8 +19,7 @@ public final class ModManagerService: ObservableObject {
     private init() {}
 
     public func modsDirectory(for titleId: String) -> URL {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let dir = appSupport.appendingPathComponent("nxnative/\(titleId.uppercased())/mods", isDirectory: true)
+        let dir = SystemDetector.shared.appSupportDirectory.appendingPathComponent("\(titleId.uppercased())/mods", isDirectory: true)
         try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }

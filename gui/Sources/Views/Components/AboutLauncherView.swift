@@ -3,6 +3,7 @@ import AppKit
 
 public struct AboutLauncherView: View {
     @ObservedObject public var viewModel: AppViewModel
+    @ObservedObject private var localizationService = LocalizationService.shared
     @Environment(\.dismiss) private var dismiss
     
     public init(viewModel: AppViewModel) {
@@ -10,7 +11,7 @@ public struct AboutLauncherView: View {
     }
     
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.0"
     }
     
     private var currentCommit: String {
@@ -25,6 +26,7 @@ public struct AboutLauncherView: View {
     }
     
     public var body: some View {
+        let _ = localizationService.effectiveLanguage
         VStack(spacing: 14) {
             // MARK: - Clean App Header
             HStack(spacing: 14) {
@@ -66,6 +68,11 @@ public struct AboutLauncherView: View {
                 }
                 
                 Spacer()
+                
+                NXModalCloseButton(size: 28) {
+                    viewModel.showAboutSheet = false
+                    dismiss()
+                }
             }
             
             Divider().opacity(0.18)
@@ -117,14 +124,14 @@ public struct AboutLauncherView: View {
                 
                 NXGlassContainer(spacing: 8) {
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
-                        creditPill(title: "seedds", role: "nxnative Core Engine", url: "https://github.com/seedds/nxnative")
-                        creditPill(title: "cheemu21", role: "kidwithasword OoT Remake", url: "https://github.com/cheemu21/kid-with-sword-remake")
-                        creditPill(title: "swordboi", role: "swordboiMacNative Fork", url: "https://github.com/Fasen24-AI/swordboiMacNative")
-                        creditPill(title: "d2r-mobile", role: "Execution Architecture", url: "https://github.com/jhaizhou-ops/d2r-mobile")
-                        creditPill(title: "Ryujinx Team", role: "Shader Translator", url: "https://github.com/Ryujinx/Ryujinx")
-                        creditPill(title: "Atmosphère NX", role: "Kernel Semantics", url: "https://github.com/Atmosphere-NX/Atmosphere")
-                        creditPill(title: "LibHac", role: "NSP Filesystem", url: "https://github.com/Thealexbarney/LibHac")
-                        creditPill(title: "Khronos & GameTDB", role: "SPIRV-Cross & Box Art", url: "https://github.com/KhronosGroup/SPIRV-Cross")
+                        creditPill(title: "seedds", role: viewModel.tr("about.credit_nxnative"), url: "https://github.com/seedds/nxnative")
+                        creditPill(title: "cheemu21", role: viewModel.tr("about.credit_oot"), url: "https://github.com/cheemu21/kid-with-sword-remake")
+                        creditPill(title: "swordboi", role: viewModel.tr("about.credit_swordboi"), url: "https://github.com/Fasen24-AI/swordboiMacNative")
+                        creditPill(title: "d2r-mobile", role: viewModel.tr("about.credit_d2r"), url: "https://github.com/jhaizhou-ops/d2r-mobile")
+                        creditPill(title: "Ryujinx Team", role: viewModel.tr("about.credit_ryujinx"), url: "https://github.com/Ryujinx/Ryujinx")
+                        creditPill(title: "Atmosphère NX", role: viewModel.tr("about.credit_atmosphere"), url: "https://github.com/Atmosphere-NX/Atmosphere")
+                        creditPill(title: "LibHac", role: viewModel.tr("about.credit_libhac"), url: "https://github.com/Thealexbarney/LibHac")
+                        creditPill(title: "Khronos & GameTDB", role: viewModel.tr("about.credit_khronos"), url: "https://github.com/KhronosGroup/SPIRV-Cross")
                     }
                 }
             }
@@ -151,6 +158,7 @@ public struct AboutLauncherView: View {
                     Spacer()
                     
                     Button(viewModel.tr("common.close")) {
+                        viewModel.showAboutSheet = false
                         dismiss()
                     }
                     .buttonStyle(NXPrimaryButtonStyle())

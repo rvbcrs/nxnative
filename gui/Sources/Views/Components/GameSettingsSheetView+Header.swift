@@ -48,47 +48,52 @@ extension GameSettingsSheetView {
             
             Spacer()
             
-            Button(action: {
+            NXModalCloseButton(size: 30) {
                 viewModel.gameForSettingsSheet = nil
                 dismiss()
-            }) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(NXTheme.textPrimary)
-                    .frame(width: 30, height: 30)
-                    .nxGlassInteractive(in: Circle())
             }
-            .buttonStyle(NXPressableButtonStyle())
-            .nxNoFocusRing()
-            .focusable(false)
         }
         
-        return Group {
-            if useLiquidGlass {
-                headerContent
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .nxGlassBar(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .padding(.horizontal, 12)
-                    .padding(.top, 10)
-                    .padding(.bottom, 4)
-            } else {
-                headerContent
-                    .padding(18)
-                    .background(
-                        ZStack {
-                            NXTheme.glassSurfaceElevated.opacity(0.7)
-                            Rectangle().fill(.ultraThinMaterial)
-                        }
-                    )
-                    .overlay(
-                        Rectangle()
-                            .frame(height: 1)
-                            .foregroundColor(NXTheme.borderSubtle),
-                        alignment: .bottom
-                    )
+        return VStack(spacing: 0) {
+            headerContent
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .nxGlassBar(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, game.platform == .ios ? 6 : 10)
+
+            if game.platform == .ios {
+                NXLiquidSegmentedPicker(
+                    selection: $viewModel.iosDeploymentTab,
+                    options: [
+                        NXSegmentOption(value: IosDeploymentTab.singleGame, title: L10n.t("nxn_launcher.tab_single"), icon: "iphone.gen3"),
+                        NXSegmentOption(value: IosDeploymentTab.multiPort, title: L10n.t("nxn_launcher.tab_multi"), icon: "square.stack.3d.up.fill")
+                    ]
+                )
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
             }
         }
+        .frame(maxWidth: .infinity)
+        .background(
+            ZStack {
+                NXTheme.canvasObsidian
+                LinearGradient(
+                    colors: [Color.black.opacity(0.85), Color.black.opacity(0.95)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .ignoresSafeArea(edges: .top)
+        )
+        .overlay(
+            Rectangle()
+                .fill(NXTheme.borderSubtle.opacity(0.7))
+                .frame(height: 1),
+            alignment: .bottom
+        )
+        .shadow(color: Color.black.opacity(0.5), radius: 6, x: 0, y: 3)
     }
     
     func coverArtworkSection() -> some View {
@@ -191,10 +196,20 @@ extension GameSettingsSheetView {
                     NXGlassContainer(spacing: 12) {
                         HStack(spacing: 12) {
                             Button(action: {
-                                dismissSettingsAndShowRemove()
+                                dismissSettingsAndShowHide()
                             }) {
                                 HStack(spacing: 6) {
                                     Image(systemName: "eye.slash")
+                                    Text(viewModel.tr("actions.hide_from_library"))
+                                }
+                            }
+                            .buttonStyle(NXSecondaryButtonStyle())
+                            
+                            Button(action: {
+                                dismissSettingsAndShowRemove()
+                            }) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "folder.badge.minus")
                                     Text(viewModel.tr("actions.remove_from_library"))
                                 }
                             }
@@ -218,6 +233,16 @@ extension GameSettingsSheetView {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity)
+    }
+    
+    func dismissSettingsAndShowHide() {
+        let target = game
+        viewModel.gameForSettingsSheet = nil
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            viewModel.gameToHide = target
+            viewModel.showHideConfirm = true
+        }
     }
     
     func dismissSettingsAndShowRemove() {

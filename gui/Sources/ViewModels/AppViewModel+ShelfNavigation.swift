@@ -149,7 +149,7 @@ extension AppViewModel {
 
     public func handleLibraryNavigateDown() {
         if isGameActionMenuPresented {
-            if gameActionFocusedIndex < 6 {
+            if gameActionFocusedIndex < 8 {
                 gameActionFocusedIndex += 1
                 SoundEffectService.shared.play(.focus)
             }

@@ -55,8 +55,8 @@ static NSArray<NSString *> *romfs_document_images(NSString *doc) {
         BOOL okA = romfs_identity_accepts(a);
         BOOL okB = romfs_identity_accepts(b);
         if (okA != okB) return okA ? NSOrderedAscending : NSOrderedDescending;
-        BOOL ea = [a.lastPathComponent.lowercaseString isEqualToString:@"romfs.img"];
-        BOOL eb = [b.lastPathComponent.lowercaseString isEqualToString:@"romfs.img"];
+        BOOL ea = [a.lastPathComponent isEqualToString:@"romfs.img"];
+        BOOL eb = [b.lastPathComponent isEqualToString:@"romfs.img"];
         if (ea != eb) return ea ? NSOrderedAscending : NSOrderedDescending;
         return [a compare:b];
     }];

@@ -37,6 +37,11 @@ public struct InstallerSheetView: View {
                 if viewModel.isInstallingDependency {
                     ProgressView()
                         .controlSize(.small)
+                } else {
+                    NXModalCloseButton(size: 28) {
+                        viewModel.showInstallerSheet = false
+                        dismiss()
+                    }
                 }
             }
             .padding(.horizontal, 4)

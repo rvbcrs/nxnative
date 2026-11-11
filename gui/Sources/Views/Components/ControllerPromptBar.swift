@@ -23,7 +23,19 @@ public struct ControllerPromptBar: View {
                 Spacer()
                 
                 // Dynamic context-sensitive Action button prompts
-                if controllerService.isGamepadConnected {
+                if viewModel.isShowingOnboarding {
+                    if controllerService.isGamepadConnected {
+                        HStack(spacing: 14) {
+                            onboardingControllerPrompts
+                        }
+                        .transaction { $0.animation = nil }
+                    } else {
+                        HStack(spacing: 12) {
+                            onboardingKeyboardPrompts
+                        }
+                        .transaction { $0.animation = nil }
+                    }
+                } else if controllerService.isGamepadConnected {
                     HStack(spacing: 14) {
                         controllerPromptsForCurrentContext
                         
@@ -42,7 +54,7 @@ public struct ControllerPromptBar: View {
                 }
                 
                 // Card size slider attached to the bottom bar as the first option from right to left
-                if viewModel.selectedTab == 0 {
+                if !viewModel.isShowingOnboarding && viewModel.selectedTab == 0 {
                     cardScaleSliderView
                 }
             }

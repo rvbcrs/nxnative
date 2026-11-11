@@ -3,26 +3,55 @@ import CoreText
 
 public enum ShellPalette {
     public static let background = Color(red: 0x14 / 255.0, green: 0x14 / 255.0, blue: 0x18 / 255.0)
+    public static let canvasObsidian = Color(red: 0x0C / 255.0, green: 0x0E / 255.0, blue: 0x14 / 255.0)
     public static let surface = Color(red: 0x1B / 255.0, green: 0x1B / 255.0, blue: 0x22 / 255.0)
     public static let surfaceElevated = Color(red: 0x23 / 255.0, green: 0x23 / 255.0, blue: 0x2E / 255.0)
-    public static let primary = Color(red: 0x6F / 255.0, green: 0x31 / 255.0, blue: 0xFF / 255.0)
-    public static let secondary = Color(red: 0x00 / 255.0, green: 0x84 / 255.0, blue: 0xFF / 255.0)
+    public static let glassSurface = Color(red: 0x16 / 255.0, green: 0x18 / 255.0, blue: 0x24 / 255.0)
+    public static let glassSurfaceElevated = Color(red: 0x1E / 255.0, green: 0x22 / 255.0, blue: 0x32 / 255.0)
+    
+    // Dynamic Primary & Secondary based on active LauncherHighlightTheme
+    public static var primary: Color {
+        NXThemeManager.shared.currentTheme.primaryColor
+    }
+    public static var secondary: Color {
+        NXThemeManager.shared.currentTheme.secondaryColor
+    }
     public static let tertiary = Color(red: 0xAA / 255.0, green: 0x45 / 255.0, blue: 0x00 / 255.0)
+    public static var neonCyan: Color {
+        NXThemeManager.shared.currentTheme.primaryColor
+    }
+    public static var neonViolet: Color {
+        NXThemeManager.shared.currentTheme.secondaryColor
+    }
     public static let cream = Color.white
     public static let ready = Color(red: 0.13, green: 0.77, blue: 0.37)
     public static let attention = Color(red: 1.0, green: 0.78, blue: 0.24)
     public static let muted = Color(red: 0xCD / 255.0, green: 0xD1 / 255.0, blue: 0xE2 / 255.0)
+    public static let borderSubtle = Color.white.opacity(0.12)
+    public static let textPrimary = Color.white
+    public static let textSecondary = Color.white.opacity(0.70)
+    public static let textTertiary = Color.white.opacity(0.45)
     
-    public static let primaryGradient = LinearGradient(
-        colors: [primary, secondary],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
+    public static var primaryGradient: LinearGradient {
+        LinearGradient(
+            colors: [primary, secondary],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    public static var logoGradient: LinearGradient {
+        LinearGradient(
+            colors: [neonCyan, neonViolet],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
     
     public static let specularRim = LinearGradient(
         colors: [
-            Color.white.opacity(0.22),
-            Color.white.opacity(0.08),
+            Color.white.opacity(0.28),
+            Color.white.opacity(0.10),
             Color.white.opacity(0.02)
         ],
         startPoint: .topLeading,
@@ -37,14 +66,39 @@ enum ShellStrings {
     /// Visual QA renders one language's `.lproj` whatever the Mac's language is. Nil in the app.
     nonisolated(unsafe) static var captureBundle: Bundle?
     static var bundle: Bundle { captureBundle ?? .module }
-    static func text(_ key: String.LocalizationValue) -> String { String(localized: key, bundle: bundle) }
+    
+    static func text(_ key: String.LocalizationValue) -> String {
+        if let cap = captureBundle {
+            return String(localized: key, bundle: cap)
+        }
+        let activeLang = NXThemeManager.shared.currentLanguage
+        let enText = String(localized: key, bundle: NXTranslations.englishBundle(in: .module))
+        let tr = NXTranslations.translate(enText, language: activeLang)
+        if tr != enText {
+            return tr
+        }
+        let locBundle = NXTranslations.localizedBundle(in: .module, for: activeLang)
+        let localized = String(localized: key, bundle: locBundle)
+        return NXTranslations.translate(localized, language: activeLang)
+    }
 
     /// A text of a game's `launcher.json` (section, label, note, option label) in the player's language. The file is English and
     /// not ours to change, so the catalog is keyed by that English text. The key is used as it is (a `%` in a note is not a format).
     /// A text with no entry, and an empty one, stays as it is: the player reads English, never a key. `bundle` is a language's
     /// `.lproj` in tests.
-    static func setting(_ text: String, bundle: Bundle = ShellStrings.bundle) -> String {
-        text.isEmpty ? text : bundle.localizedString(forKey: text, value: text, table: nil)
+    static func setting(_ text: String, bundle: Bundle? = nil) -> String {
+        if text.isEmpty { return text }
+        if let customBundle = bundle ?? captureBundle {
+            return customBundle.localizedString(forKey: text, value: text, table: nil)
+        }
+        let activeLang = NXThemeManager.shared.currentLanguage
+        let tr = NXTranslations.translate(text, language: activeLang)
+        if tr != text {
+            return tr
+        }
+        let locBundle = NXTranslations.localizedBundle(in: .module, for: activeLang)
+        let localized = locBundle.localizedString(forKey: text, value: text, table: nil)
+        return NXTranslations.translate(localized, language: activeLang)
     }
 }
 
@@ -88,6 +142,38 @@ extension View {
                     .strokeBorder(ShellPalette.specularRim, lineWidth: 1)
             )
             .shadow(color: Color.black.opacity(0.35), radius: 12, x: 0, y: 4)
+    }
+
+    /// Apple Liquid Glass card modifier with frosted material, specular rim stroke, and soft shadow.
+    func nxLiquidGlassCard(cornerRadius: CGFloat = 18, padding: CGFloat = 16) -> some View {
+        self.padding(padding)
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(ShellPalette.glassSurfaceElevated.opacity(0.68))
+                    .background(
+                        RoundedRectangle(cornerRadius: cornerRadius)
+                            .fill(.ultraThinMaterial)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .strokeBorder(ShellPalette.specularRim, lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.40), radius: 14, x: 0, y: 6)
+    }
+
+    /// Apple Liquid Glass pill capsule modifier with specular highlight.
+    func nxLiquidGlassPill() -> some View {
+        self.background(
+            Capsule()
+                .fill(ShellPalette.glassSurface.opacity(0.65))
+                .background(Capsule().fill(.ultraThinMaterial))
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(ShellPalette.specularRim, lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.25), radius: 8, x: 0, y: 3)
     }
 }
 

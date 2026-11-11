@@ -100,6 +100,15 @@ public final class PatchService {
             logger?("[Repo] Restored \(f) from upstream (resolved merge conflict)", true)
         }
         
+        // First run idempotent Python protector for isolated Zelda: Ocarina of Time (0400486024DEC000) patches
+        let ootResult = runOotPatchScript(nxnativePath: nxnativePath, apply: true)
+        if let msg = ootResult.message {
+            logger?(msg, ootResult.repaired)
+        }
+        if !ootResult.ok, let err = ootResult.error {
+            errorMessages.append(err)
+        }
+        
         for def in EnginePatchRegistry.patches {
             let fileURL = root.appendingPathComponent(def.relativePath)
             guard fm.fileExists(atPath: fileURL.path) else {
@@ -153,5 +162,62 @@ public final class PatchService {
         }
         
         return (appliedCount, skippedCount, errorMessages)
+    }
+
+    /// Executes scripts/apply_oot_patches.py with a strict timeout so Zelda OoT hooks remain intact after any merge.
+    public func runOotPatchScript(
+        nxnativePath: String,
+        apply: Bool = true
+    ) -> (ok: Bool, repaired: Bool, message: String?, error: String?) {
+        let fm = FileManager.default
+        let scriptPath = URL(fileURLWithPath: nxnativePath).appendingPathComponent("scripts/apply_oot_patches.py").path
+        guard fm.fileExists(atPath: scriptPath) else {
+            return (true, false, nil, nil)
+        }
+
+        let pythonPath = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"]
+            .first(where: { fm.fileExists(atPath: $0) }) ?? "/usr/bin/python3"
+
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: pythonPath)
+        p.currentDirectoryURL = URL(fileURLWithPath: nxnativePath)
+        p.arguments = [scriptPath, apply ? "--apply" : "--check"]
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        p.environment = env
+
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = pipe
+
+        do {
+            try p.run()
+        } catch {
+            return (false, false, nil, "[OoT Patch] Could not launch apply_oot_patches.py: \(error.localizedDescription)")
+        }
+
+        let sema = DispatchSemaphore(value: 0)
+        var outData = Data()
+        DispatchQueue.global(qos: .utility).async {
+            outData = pipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            sema.signal()
+        }
+
+        if sema.wait(timeout: .now() + 5.0) == .timedOut {
+            p.terminate()
+            return (false, false, nil, "[OoT Patch] Timed out running apply_oot_patches.py")
+        }
+
+        let text = String(data: outData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if p.terminationStatus != 0 {
+            let summary = text.isEmpty ? "exit code \(p.terminationStatus)" : text
+            return (false, false, nil, "[OoT Patch] Verification failed: \(summary)")
+        }
+        let repaired = text.contains("[REPAIRED]")
+        let msg = repaired
+            ? "[OoT Patch] Restored isolated Zelda: Ocarina of Time enhancements."
+            : "[OoT Patch] Zelda: Ocarina of Time enhancements verified intact."
+        return (true, repaired, msg, nil)
     }
 }

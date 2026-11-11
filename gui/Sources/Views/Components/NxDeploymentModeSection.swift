@@ -8,8 +8,11 @@ public struct NxDeploymentModeSection: View {
     @ObservedObject private var hubService = NxHubDeploymentService.shared
     @ObservedObject private var deviceService = DeviceDeploymentService.shared
     @State private var isHubInstalled: Bool? = nil
+    public var onOpenBatchModal: (() -> Void)? = nil
 
-    public init() {}
+    public init(onOpenBatchModal: (() -> Void)? = nil) {
+        self.onOpenBatchModal = onOpenBatchModal
+    }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -81,6 +84,24 @@ public struct NxDeploymentModeSection: View {
                 }
 
                 Spacer()
+
+                if let onOpenBatch = onOpenBatchModal {
+                    Button(action: onOpenBatch) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "square.stack.3d.up.fill")
+                                .font(.system(size: 10))
+                            Text(L10n.t("nxn_launcher.btn_batch"))
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .foregroundColor(NXTheme.textPrimary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(NXTheme.glassSurfaceElevated)
+                        .cornerRadius(6)
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(NXTheme.borderSubtle, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(8)
             .background(NXTheme.glassSurfaceElevated.opacity(0.6))

@@ -6,6 +6,7 @@ public struct GameStateView: View {
     public var actions: ShellActions
     public var showsExplanation: Bool
     @Environment(\.shellShowHelp) private var showHelp
+    @ObservedObject private var themeManager: NXThemeManager = .shared
     @State private var localHelp = false
     public init(game: GameTile, actions: ShellActions = ShellActions(), showsExplanation: Bool = true) {
         self.game = game
@@ -53,6 +54,7 @@ public struct StateHelpView: View {
     public let game: GameTile
     public var actions: ShellActions
     public var onClose: () -> Void
+    @ObservedObject private var themeManager: NXThemeManager = .shared
     public init(game: GameTile, actions: ShellActions = ShellActions(), onClose: @escaping () -> Void = {}) {
         self.game = game
         self.actions = actions
@@ -112,6 +114,7 @@ public struct StateHelpView: View {
 
 /// No game in the app yet: an empty shelf, said plainly.
 public struct EmptyLibraryView: View {
+    @ObservedObject private var themeManager: NXThemeManager = .shared
     public init() {}
     public var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -133,9 +136,9 @@ public struct EmptyLibraryView: View {
                 }
             }.padding(.bottom, 14).accessibilityHidden(true)
             SectionHeading(title: "NxN Launcher")
-            Text("Seus jogos portados").shellType(ShellType.heroTitle(30))
+            Text(ShellStrings.text("Your games")).shellType(ShellType.heroTitle(30))
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Envie jogos diretamente do NxNative Launcher no Mac para jogar no iPhone e iPad.")
+            Text(ShellStrings.text("Your games will appear here when they are included in this app."))
                 .shellText(15).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(28).frame(maxWidth: 460, alignment: .leading)

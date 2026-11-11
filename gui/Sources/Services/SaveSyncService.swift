@@ -213,8 +213,7 @@ public final class SaveSyncService: ObservableObject {
                 try? fileManager.removeItem(at: localSave)
             } else if !fileManager.fileExists(atPath: localSave.path) {
                 // Also check save.work in case it has uncommitted saves
-                let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                let workDir = appSupport.appendingPathComponent("nxnative/\(upperTitle)/save.work", isDirectory: true)
+                let workDir = SystemDetector.shared.appSupportDirectory.appendingPathComponent("\(upperTitle)/save.work", isDirectory: true)
                 if fileManager.fileExists(atPath: workDir.path) {
                     try? copyDirectoryContents(from: workDir, to: cloudSaveDir)
                 }
@@ -267,9 +266,8 @@ public final class SaveSyncService: ObservableObject {
 
     /// Reverts an individual game from an iCloud symlink back to a genuine local directory in Application Support.
     public func revertToLocalSave(for titleId: String) {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let upperTitle = titleId.uppercased()
-        let titleFolder = appSupport.appendingPathComponent("nxnative/\(upperTitle)", isDirectory: true)
+        let titleFolder = SystemDetector.shared.appSupportDirectory.appendingPathComponent(upperTitle, isDirectory: true)
         let saveFolder = titleFolder.appendingPathComponent("save", isDirectory: true)
         
         if let dest = try? fileManager.destinationOfSymbolicLink(atPath: saveFolder.path) {
@@ -293,8 +291,7 @@ public final class SaveSyncService: ObservableObject {
     }
 
     private func updateEnvFileWithCloudSave(titleId: String, cloudSavePath: String, cloudSyncPath: String? = nil) {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let envFile = appSupport.appendingPathComponent("nxnative/\(titleId.uppercased())/env.txt")
+        let envFile = SystemDetector.shared.appSupportDirectory.appendingPathComponent("\(titleId.uppercased())/env.txt")
         var lines: [String] = []
         if let existing = try? String(contentsOf: envFile, encoding: .utf8) {
             lines = existing.components(separatedBy: .newlines).filter { 
@@ -392,8 +389,7 @@ public final class SaveSyncService: ObservableObject {
         let srcDir = resolvedSaveDirectory(forTitleId: titleId)
         guard fileManager.fileExists(atPath: srcDir.path) else { return nil }
 
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let backupsDir = appSupport.appendingPathComponent("nxnative/\(titleId.uppercased())/backups", isDirectory: true)
+        let backupsDir = SystemDetector.shared.appSupportDirectory.appendingPathComponent("\(titleId.uppercased())/backups", isDirectory: true)
         try? fileManager.createDirectory(at: backupsDir, withIntermediateDirectories: true)
 
         let timestamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
@@ -410,8 +406,7 @@ public final class SaveSyncService: ObservableObject {
 
     // MARK: - Local Save Compatibility
     public func macSaveDirectory(for titleId: String) -> URL {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let base = appSupport.appendingPathComponent("nxnative/\(titleId.uppercased())", isDirectory: true)
+        let base = SystemDetector.shared.appSupportDirectory.appendingPathComponent(titleId.uppercased(), isDirectory: true)
         let saveDir = base.appendingPathComponent("save", isDirectory: true)
         let workDir = base.appendingPathComponent("save.work", isDirectory: true)
 
@@ -456,8 +451,7 @@ public final class SaveSyncService: ObservableObject {
         let saveDir = resolvedSaveDirectory(forTitleId: titleId)
         guard fileManager.fileExists(atPath: saveDir.path) else { return nil }
 
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let backupRoot = appSupport.appendingPathComponent("nxnative/\(titleId.uppercased())/backups", isDirectory: true)
+        let backupRoot = SystemDetector.shared.appSupportDirectory.appendingPathComponent("\(titleId.uppercased())/backups", isDirectory: true)
         try? fileManager.createDirectory(at: backupRoot, withIntermediateDirectories: true)
 
         let timestamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
@@ -492,8 +486,7 @@ public final class SaveSyncService: ObservableObject {
     // MARK: - Safe iCloud Disabling & Reversion to Local Storage
     @discardableResult
     public func disableCloudSyncAndRevertLocal() -> Int {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let nxRoot = appSupport.appendingPathComponent("nxnative", isDirectory: true)
+        let nxRoot = SystemDetector.shared.appSupportDirectory
         guard let titleDirs = try? fileManager.contentsOfDirectory(atPath: nxRoot.path) else { return 0 }
         
         var revertedCount = 0

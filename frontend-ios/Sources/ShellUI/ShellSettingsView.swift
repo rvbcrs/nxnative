@@ -54,6 +54,7 @@ struct ShellSettingsView: View {
     var onClose: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.shellFocus) private var focus
+    @ObservedObject private var themeManager: NXThemeManager = .shared
     /// Counts the changes in the defaults, so the rows read the store again.
     @State private var revision = 0
 
@@ -67,39 +68,24 @@ struct ShellSettingsView: View {
                             Text(ShellStrings.text("Settings")).shellType(ShellType.pageTitle)
                                 .lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
                             Spacer(minLength: 8)
-                            Button(action: onClose) { Text(ShellStrings.text("Done")) }
-                                .buttonStyle(ChipButtonStyle())
-                                .accessibilityIdentifier("shellSettings.close")
-                                .shellTarget("shs.close", radius: 22, action: onClose)
+                            Button(action: onClose) {
+                                ZStack {
+                                    Circle()
+                                        .fill(ShellPalette.surfaceElevated.opacity(0.85))
+                                        .background(Circle().fill(.ultraThinMaterial))
+                                    Circle()
+                                        .strokeBorder(ShellPalette.specularRim, lineWidth: 1)
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundColor(.white)
+                                }
+                                .frame(width: 32, height: 32)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(ShellStrings.text("Close"))
+                            .accessibilityIdentifier("shellSettings.close")
+                            .shellTarget("shs.close", radius: 16, action: onClose)
                         }.id("shs.top")
-                        SettingsGroup(title: ShellStrings.text("Game data")) {
-                            SourceRow(symbol: "folder", title: store.dataFolderName ?? ShellStrings.text("No folder chosen"),
-                                      note: ShellStrings.text("Games look for their data here. Keep one romfs.img per game in any folder inside. Each game is found by the image itself, so the folder names do not matter. Each game can also have a folder of its own.")) {
-                                Button(ShellStrings.text("Choose folder…")) { actions.onPickShellData() }
-                                    .buttonStyle(ShellButtonStyle(fills: true)).accessibilityIdentifier("shellSettings.data")
-                                    .shellTarget("shs.data") { actions.onPickShellData() }
-                                if store.dataFolderName != nil {
-                                    Button(ShellStrings.text("Remove")) { actions.onClearShellData() }
-                                        .buttonStyle(ShellButtonStyle(fills: true)).accessibilityIdentifier("shellSettings.data.remove")
-                                        .shellTarget("shs.data.remove") { actions.onClearShellData() }
-                                }
-                            }
-                        }
-                        SettingsGroup(title: ShellStrings.text("Cloud saves")) {
-                            SourceRow(symbol: store.cloudSavesFolderName == nil ? "icloud.slash" : "icloud",
-                                      title: store.cloudSavesFolderName ?? ShellStrings.text("Off"),
-                                      note: ShellStrings.text("Games without a folder of their own save here. Choose the same iCloud Drive folder you use on your Mac.")) {
-                                Button(ShellStrings.text("Choose folder…")) { actions.onPickShellCloud() }
-                                    .buttonStyle(ShellButtonStyle(fills: true)).accessibilityIdentifier("shellSettings.cloud")
-                                    .shellTarget("shs.cloud") { actions.onPickShellCloud() }
-                                if store.cloudSavesFolderName != nil {
-                                    Button(ShellStrings.text("Turn off")) { actions.onClearShellCloud() }
-                                        .buttonStyle(ShellButtonStyle(fills: true)).accessibilityIdentifier("shellSettings.cloud.off")
-                                        .accessibilityLabel(ShellStrings.text("Turn off cloud saves"))
-                                        .shellTarget("shs.cloud.off") { actions.onClearShellCloud() }
-                                }
-                            }
-                        }
                         SettingsGroup(title: ShellStrings.text("Touch controls")) {
                             TouchControlsPreview(size: store.touchSize, stick: store.touchStick, layout: store.touchLayout)
                             TouchControlsNote()

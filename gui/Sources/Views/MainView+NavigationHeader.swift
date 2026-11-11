@@ -43,8 +43,8 @@ extension MainView {
                     }
                 }
                 
-                // Right: Build & Readiness Status Indicator (on non-hero tabs or during active build)
-                if viewModel.selectedTab != 0 || viewModel.isBuilding {
+                // Right: Build & Provisioning Status Indicator
+                if viewModel.selectedTab != 0 || viewModel.isBuilding || shouldShowProvisioningPill {
                     statusIsland
                 }
             }
@@ -141,8 +141,67 @@ extension MainView {
         }
     }
     
+    private var shouldShowProvisioningPill: Bool {
+        guard !viewModel.isShowingOnboarding else { return false }
+        let isActiveTask = viewModel.isInstallingDependency ||
+            viewModel.isCloningRepository ||
+            (viewModel.isProvisioningBusy && !viewModel.provisioningStatus.isEmpty)
+        if isActiveTask { return true }
+        let needsClt = !viewModel.prerequisites.xcode.isAvailable &&
+            !viewModel.prerequisites.allSatisfied &&
+            viewModel.provisioningStatus == viewModel.tr("provisioning.needs_clt")
+        return needsClt
+    }
+
     private var statusIsland: some View {
         HStack(spacing: 8) {
+            if shouldShowProvisioningPill {
+                let needsClt = !viewModel.prerequisites.xcode.isAvailable &&
+                    !viewModel.isInstallingDependency &&
+                    !viewModel.isCloningRepository &&
+                    !viewModel.isProvisioningBusy
+                let statusText = viewModel.provisioningStatus.isEmpty
+                    ? (viewModel.installerCurrentItem.map { viewModel.tr("provisioning.installing_item", $0) } ?? viewModel.tr("common.installing"))
+                    : viewModel.provisioningStatus
+
+                Button(action: {
+                    SoundEffectService.shared.play(.click)
+                    if needsClt {
+                        viewModel.selectedTab = 4
+                        viewModel.activeSettingsCategory = .toolchain
+                    } else {
+                        viewModel.showInstallerSheet = true
+                    }
+                }) {
+                    HStack(spacing: 6) {
+                        if needsClt {
+                            Image(systemName: "wrench.and.screwdriver.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(NXTheme.tertiary)
+                        } else {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                        Text(statusText)
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .nxGlassBar(
+                        in: Capsule(),
+                        tint: (needsClt ? NXTheme.tertiary : NXTheme.secondary).opacity(0.32),
+                        fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.82),
+                        fallbackStroke: (needsClt ? NXTheme.tertiary : NXTheme.secondary).opacity(0.55)
+                    )
+                }
+                .buttonStyle(NXPressableButtonStyle())
+                .help(viewModel.tr("provisioning.pill_help"))
+                .nxNoFocusRing()
+                .nxGlassTransition(.materialize)
+            }
+
             if viewModel.isBuilding {
                 HStack(spacing: 6) {
                     ProgressView()
@@ -207,9 +266,10 @@ internal struct AddGameHeaderButton: View {
         }
         .buttonStyle(.plain)
         .nxNoFocusRing()
-        .help("Add Game (ROM, NUP, .app, or Folder)")
+        .help(viewModel.tr("library.add_game_card"))
         .onHover { isHovered = $0 }
     }
 }
+
 
 

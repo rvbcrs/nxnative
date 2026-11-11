@@ -43,6 +43,29 @@ public struct LibraryEmptyDropView: View {
                 HStack(spacing: 12) {
                     Button(action: {
                         SoundEffectService.shared.play(.click)
+                        viewModel.openUnifiedGamePicker()
+                    }) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "plus.circle.fill")
+                            Text(viewModel.tr("library.add_game_card"))
+                        }
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .contentShape(Capsule())
+                        .nxGlassInteractive(
+                            in: Capsule(),
+                            tint: NXTheme.primary.opacity(0.85),
+                            isSelected: true,
+                            fallbackFill: NXTheme.primary,
+                            fallbackSelectedFill: NXTheme.primary
+                        )
+                    }
+                    .buttonStyle(NXPressableButtonStyle())
+                    .nxNoFocusRing()
+
+                    Button(action: {
+                        SoundEffectService.shared.play(.click)
                         viewModel.selectAdditionalGameFolder()
                     }) {
                         HStack(spacing: 8) {
@@ -55,10 +78,10 @@ public struct LibraryEmptyDropView: View {
                         .contentShape(Capsule())
                         .nxGlassInteractive(
                             in: Capsule(),
-                            tint: NXTheme.primary.opacity(0.80),
-                            isSelected: true,
-                            fallbackFill: NXTheme.primary,
-                            fallbackSelectedFill: NXTheme.primary
+                            tint: NXTheme.glassSurfaceElevated,
+                            isSelected: false,
+                            fallbackFill: NXTheme.glassSurfaceElevated,
+                            fallbackSelectedFill: NXTheme.glassSurfaceElevated
                         )
                     }
                     .buttonStyle(NXPressableButtonStyle())
@@ -107,24 +130,11 @@ public struct LibraryEmptyDropView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(32)
-        .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
-            var urls: [URL] = []
-            let group = DispatchGroup()
-            
-            for provider in providers {
-                group.enter()
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    defer { group.leave() }
-                    if let fileURL = url {
-                        urls.append(fileURL)
-                    }
-                }
-            }
-            
-            group.notify(queue: .main) {
+        .onDrop(of: AppViewModel.acceptedDropTypes, isTargeted: $isTargeted) { providers in
+            AppViewModel.extractURLs(from: providers) { urls in
                 if !urls.isEmpty {
                     SoundEffectService.shared.play(.click)
-                    viewModel.handleDroppedURLs(urls)
+                    viewModel.handleDroppedURLs(urls, openPortModalForSingleGame: true)
                 }
             }
             return true

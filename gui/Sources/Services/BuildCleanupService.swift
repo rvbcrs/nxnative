@@ -87,8 +87,7 @@ public final class BuildCleanupService {
 
     // MARK: - Image and Artwork Cache Audit
     public var imageCacheDirectories: [URL] {
-        let appSup = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let base = appSup.appendingPathComponent("nxnative")
+        let base = SystemDetector.shared.appSupportDirectory
         return [
             base.appendingPathComponent("covers"),
             base.appendingPathComponent("artwork")

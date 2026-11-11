@@ -112,44 +112,6 @@ public enum EnginePatchRegistry {
             }
         ),
         
-        // 4. Dynamic shader library fallback in nvn_mtl.m
-        EnginePatchDefinition(
-            id: "nvn_shader_fallback",
-            name: "Dynamic Shader Chain Fallback (nvn_mtl.m)",
-            summary: "Loads packaged metallib chains even if translation hash changed",
-            relativePath: "dm/gfx/nvn/nvn_mtl.m",
-            checkToken: "g_active_chain",
-            applyTransform: { content in
-                let target = "g_msl_dir = [NSString stringWithFormat:@\"%@/b-%s\", m ? @(m) : [NSString stringWithFormat:@\"%s%s/build/cache/metal_shader_cache\", getenv(\"DM_ROOT\") ?: getenv(\"HOME\"), getenv(\"DM_ROOT\") ? \"\" : \"/dm-work\"], DMSH_CHAIN];"
-                let replacement = """
-g_msl_dir = [NSString stringWithFormat:@"%@/b-%s", m ? @(m) : [NSString stringWithFormat:@"%s%s/build/cache/metal_shader_cache", getenv("DM_ROOT") ?: getenv("HOME"), getenv("DM_ROOT") ? "" : "/dm-work"], DMSH_CHAIN];
-    g_active_chain = @DMSH_CHAIN;
-    if (![NSFileManager.defaultManager fileExistsAtPath:g_msl_dir] && m) {
-        NSArray *sub = [NSFileManager.defaultManager contentsOfDirectoryAtPath:@(m) error:nil];
-        for (NSString *s in sub) {
-            if ([s hasPrefix:@"b-"]) {
-                NSString *candidate = [@(m) stringByAppendingPathComponent:s];
-                BOOL isDir = NO;
-                if ([NSFileManager.defaultManager fileExistsAtPath:candidate isDirectory:&isDir] && isDir) {
-                    g_msl_dir = candidate;
-                    g_active_chain = [s substringFromIndex:2];
-                    MLOG("using packaged shader library directory %s (chain %s)", g_msl_dir.UTF8String, g_active_chain.UTF8String);
-                    break;
-                }
-            }
-        }
-    }
-"""
-                let declTarget = "static NSString *g_shmap_path, *g_msl_dir;"
-                let declRepl = "static NSString *g_shmap_path, *g_msl_dir, *g_active_chain;"
-                
-                guard content.contains(target) && content.contains(declTarget) else { return nil }
-                var res = content.replacingOccurrences(of: declTarget, with: declRepl)
-                res = res.replacingOccurrences(of: target, with: replacement)
-                return res
-            }
-        ),
-        
         // 6. Default Mac App naming in build_ipa_from_nsp.py
         EnginePatchDefinition(
             id: "mac_app_naming",
@@ -271,25 +233,64 @@ static int present_itv(const win_t *o) { int c = fps_present_cap(), k = atomic_l
                 return nil
             }
         ),
-        
-        // 11. iOS Shell Shader Chain Fallback (build_shell.sh)
+
+        // 11. Zelda: Ocarina of Time Isolated Engine Module
         EnginePatchDefinition(
-            id: "build_shell_shader_chain_fallback",
-            name: "iOS Shell Shader Chain Fallback (build_shell.sh)",
-            summary: "Enables multi-game deployment using runtime shader chain fallback without re-extracting games.",
-            relativePath: "dm/ios/tools/build_shell.sh",
-            checkToken: "using runtime shader chain fallback",
+            id: "oot_enhancements_inc",
+            name: "Zelda OoT Isolated Engine Module (oot_enhancements.inc)",
+            summary: "Isolates OoT memory release, rt_lossy, pool skip, CAS & Stage-1 frame blend strictly to Title ID 0400486024DEC000",
+            relativePath: "dm/gfx/nvn/oot_enhancements.inc",
+            checkToken: "OOT_ENH_FRAMEGEN",
             applyTransform: { content in
-                let target = "if m.get('chain') != chain: sys.exit(f'[RED] {p}: built for shader chain {m.get(\"chain\")}, this checkout is {chain}: build the game again')"
-                let repl = """
-    if m.get('chain') != chain:
-        if os.environ.get('DM_ALLOW_OTHER_CHAIN', '1') == '0':
-            sys.exit(f'[RED] {p}: built for shader chain {m.get("chain")}, this checkout is {chain}: build the game again')
-        else:
-            sys.stderr.write(f'[WARN] {p}: built for shader chain {m.get("chain")}, this checkout is {chain} (using runtime shader chain fallback)\\n')
-"""
-                guard content.contains(target) else { return nil }
-                return content.replacingOccurrences(of: target, with: repl)
+                return content
+            }
+        ),
+
+        // 12. Zelda: Ocarina of Time Metal Present Blend Shader
+        EnginePatchDefinition(
+            id: "oot_present_blend",
+            name: "Zelda OoT Stage-1 Blend Shader (present.metal)",
+            summary: "Provides the Metal fs_blend fragment shader used by DM_FRAMEGEN=1 in Zelda OoT",
+            relativePath: "dm/gfx/msl/present.metal",
+            checkToken: "fragment float4 fs_blend(",
+            applyTransform: { content in
+                return content // Handled cleanly by scripts/apply_oot_patches.py
+            }
+        ),
+
+        // 13. Zelda: Ocarina of Time Profile Overrides (game.tsv)
+        EnginePatchDefinition(
+            id: "oot_game_tsv",
+            name: "Zelda OoT Profile Optimizations (game.tsv)",
+            summary: "Preserves rt_lossy, tex_release, pool_skip_retired, upscaler_chain, and memory layout across upstream merges",
+            relativePath: "dm/games/0400486024DEC000/game.tsv",
+            checkToken: "upscaler_chain\tf8965bffbdf51d78,d17eefaff4f0bc23,a335c1db6270c355",
+            applyTransform: { content in
+                return content // Handled cleanly by scripts/apply_oot_patches.py
+            }
+        ),
+
+        // 14. Zelda: Ocarina of Time NSO Frame Step & Fixed Res Patches (patches.py)
+        EnginePatchDefinition(
+            id: "oot_patches_py",
+            name: "Zelda OoT Frame-Step & Fixed-Res Patch (patches.py)",
+            summary: "Preserves FRAME_STEP, v131072, render_scale, and MATCH_FRAME_STEP across upstream merges",
+            relativePath: "dm/games/0400486024DEC000/patches.py",
+            checkToken: "def render_scale(ctx):",
+            applyTransform: { content in
+                return content // Handled cleanly by scripts/apply_oot_patches.py
+            }
+        ),
+
+        // 15. Zelda: Ocarina of Time nvn_mtl.m Hooks
+        EnginePatchDefinition(
+            id: "oot_nvn_mtl_hooks",
+            name: "Zelda OoT Metal Backend Hooks (nvn_mtl.m)",
+            summary: "Verifies minimal is_oot_game() hooks in nvn_mtl.m for memory release, CAS, and Stage-1 Frame Blend",
+            relativePath: "dm/gfx/nvn/nvn_mtl.m",
+            checkToken: "#define OOT_ENH_FRAMEGEN",
+            applyTransform: { content in
+                return content // Handled cleanly by scripts/apply_oot_patches.py
             }
         )
     ]

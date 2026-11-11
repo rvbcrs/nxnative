@@ -62,7 +62,15 @@ extension SaveSyncService {
                 return
             }
 
-            let isHubTarget = bundleId == "org.nxnative.shell" || bundleId.hasPrefix("org.nxnative.shell")
+            let lowerBid = bundleId.lowercased()
+            let detectedHubBid = NxHubDeploymentService.shared.detectedHubBundleId?.lowercased()
+            let isHubTarget = bundleId == NxHubDeploymentService.hubBundleId ||
+                (detectedHubBid != nil && lowerBid == detectedHubBid) ||
+                lowerBid == "org.nxnative.shell" ||
+                lowerBid == "org.nxnative.launcher" ||
+                lowerBid.hasPrefix("org.nxnative.shell") ||
+                lowerBid.hasSuffix(".hub") ||
+                lowerBid.hasSuffix(".shell")
             let realBundleId = isHubTarget ? bundleId : (DeviceDeploymentService.shared.findBundleId(for: titleId, gameName: gameName, on: device) ?? bundleId)
             let tempDir = self.fileManager.temporaryDirectory.appendingPathComponent("nxnative_restore_\(UUID().uuidString)", isDirectory: true)
             defer { try? self.fileManager.removeItem(at: tempDir) }
@@ -101,85 +109,134 @@ extension SaveSyncService {
                 }
             }
 
-            // Transfer staged files to device container using devicectl
+            // Transfer staged files to device container (USB AFC first, devicectl fallback)
             var transferSuccess = false
-
-            // 1. Copy save directory to Documents/save
-            let copySaveProc = Process()
-            copySaveProc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-            copySaveProc.arguments = [
-                "devicectl", "device", "copy", "to",
-                "--device", device.id,
-                "--domain-type", "appDataContainer",
-                "--domain-identifier", realBundleId,
-                "--source", stagedSave.path,
-                "--destination", "Documents",
-                "-q"
-            ]
-            let wd = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
-            wd.schedule(deadline: .now() + 30.0)
-            wd.setEventHandler { [weak copySaveProc] in if let p = copySaveProc, p.isRunning { p.terminate() } }
-            if (try? copySaveProc.run()) != nil {
-                wd.resume()
-                copySaveProc.waitUntilExit()
-                wd.cancel()
-                transferSuccess = (copySaveProc.terminationStatus == 0)
-            }
-
-            // 2. Also copy save.dmsync if present to Documents/save.dmsync
             let stagedDmsync = tempDir.appendingPathComponent("save.dmsync")
-            if self.fileManager.fileExists(atPath: stagedDmsync.path) {
-                let copyDmProc = Process()
-                copyDmProc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-                copyDmProc.arguments = [
-                    "devicectl", "device", "copy", "to",
-                    "--device", device.id,
-                    "--domain-type", "appDataContainer",
-                    "--domain-identifier", realBundleId,
-                    "--source", stagedDmsync.path,
-                    "--destination", "Documents/save.dmsync",
-                    "-q"
-                ]
-                let wdDm = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
-                wdDm.schedule(deadline: .now() + 20.0)
-                wdDm.setEventHandler { [weak copyDmProc] in if let p = copyDmProc, p.isRunning { p.terminate() } }
-                if (try? copyDmProc.run()) != nil {
-                    wdDm.resume()
-                    copyDmProc.waitUntilExit()
-                    wdDm.cancel()
+            let afcPath = AppleAfcTransferService.resolveAfcClientTool()
+            let usbUdid = AppleAfcTransferService.resolveHardwareUDID(for: device)
+
+            if isHubTarget {
+                // Hub multi-game layout: keep saves isolated inside Documents/games/<TitleId>/save
+                let hubGameFolder = tempDir.appendingPathComponent("games/\(titleId.uppercased())", isDirectory: true)
+                try? self.fileManager.createDirectory(at: hubGameFolder, withIntermediateDirectories: true)
+                let hubSaveInner = hubGameFolder.appendingPathComponent("save", isDirectory: true)
+                try? self.fileManager.copyItem(at: stagedSave, to: hubSaveInner)
+                if self.fileManager.fileExists(atPath: stagedDmsync.path) {
+                    try? self.fileManager.copyItem(at: stagedDmsync, to: hubGameFolder.appendingPathComponent("save.dmsync"))
                 }
-            }
 
-            // 3. If Hub structure or target, copy into Documents/games/<TitleId>/save
-            let hubGameFolder = tempDir.appendingPathComponent("games/\(titleId.uppercased())", isDirectory: true)
-            try? self.fileManager.createDirectory(at: hubGameFolder, withIntermediateDirectories: true)
-            let hubSaveInner = hubGameFolder.appendingPathComponent("save", isDirectory: true)
-            try? self.fileManager.copyItem(at: stagedSave, to: hubSaveInner)
-            if self.fileManager.fileExists(atPath: stagedDmsync.path) {
-                try? self.fileManager.copyItem(at: stagedDmsync, to: hubGameFolder.appendingPathComponent("save.dmsync"))
-            }
-
-            let gamesContainer = tempDir.appendingPathComponent("games", isDirectory: true)
-            let copyHubProc = Process()
-            copyHubProc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-            copyHubProc.arguments = [
-                "devicectl", "device", "copy", "to",
-                "--device", device.id,
-                "--domain-type", "appDataContainer",
-                "--domain-identifier", realBundleId,
-                "--source", gamesContainer.path,
-                "--destination", "Documents",
-                "-q"
-            ]
-            let wdHub = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
-            wdHub.schedule(deadline: .now() + 30.0)
-            wdHub.setEventHandler { [weak copyHubProc] in if let p = copyHubProc, p.isRunning { p.terminate() } }
-            if (try? copyHubProc.run()) != nil {
-                wdHub.resume()
-                copyHubProc.waitUntilExit()
-                wdHub.cancel()
-                if copyHubProc.terminationStatus == 0 {
+                let gamesContainer = tempDir.appendingPathComponent("games", isDirectory: true)
+                if let afc = afcPath, let udid = usbUdid,
+                   AppleAfcTransferService.transferDirectoryViaAfcClient(
+                       afcPath: afc,
+                       udid: udid,
+                       domainId: realBundleId,
+                       localDirectoryURL: gamesContainer,
+                       destinationSubpath: "Documents/games"
+                   ) {
                     transferSuccess = true
+                }
+
+                if !transferSuccess {
+                    let copyHubProc = Process()
+                    copyHubProc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+                    copyHubProc.arguments = [
+                        "devicectl", "device", "copy", "to",
+                        "--device", device.id,
+                        "--domain-type", "appDataContainer",
+                        "--domain-identifier", realBundleId,
+                        "--source", gamesContainer.path,
+                        "--destination", "Documents",
+                        "-q"
+                    ]
+                    let wdHub = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
+                    wdHub.schedule(deadline: .now() + 30.0)
+                    wdHub.setEventHandler { [weak copyHubProc] in if let p = copyHubProc, p.isRunning { p.terminate() } }
+                    if (try? copyHubProc.run()) != nil {
+                        wdHub.resume()
+                        copyHubProc.waitUntilExit()
+                        wdHub.cancel()
+                        transferSuccess = (copyHubProc.terminationStatus == 0)
+                    } else {
+                        wdHub.cancel()
+                    }
+                }
+            } else {
+                // Standalone game app layout: Documents/save and Documents/save.dmsync
+                if let afc = afcPath, let udid = usbUdid {
+                    let saveOk = AppleAfcTransferService.transferDirectoryViaAfcClient(
+                        afcPath: afc,
+                        udid: udid,
+                        domainId: realBundleId,
+                        localDirectoryURL: stagedSave,
+                        destinationSubpath: "Documents/save"
+                    )
+                    if saveOk {
+                        transferSuccess = true
+                        if self.fileManager.fileExists(atPath: stagedDmsync.path) {
+                            let dmsyncSize = Int64((try? self.fileManager.attributesOfItem(atPath: stagedDmsync.path)[.size] as? Int64) ?? 0)
+                            if dmsyncSize > 0 {
+                                _ = AppleAfcTransferService.transferFileViaAfcClient(
+                                    afcPath: afc,
+                                    udid: udid,
+                                    domainId: realBundleId,
+                                    resolvedSourceURL: stagedDmsync,
+                                    destinationSubpath: "Documents/save.dmsync",
+                                    expectedSize: dmsyncSize,
+                                    device: device
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if !transferSuccess {
+                    let copySaveProc = Process()
+                    copySaveProc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+                    copySaveProc.arguments = [
+                        "devicectl", "device", "copy", "to",
+                        "--device", device.id,
+                        "--domain-type", "appDataContainer",
+                        "--domain-identifier", realBundleId,
+                        "--source", stagedSave.path,
+                        "--destination", "Documents",
+                        "-q"
+                    ]
+                    let wd = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
+                    wd.schedule(deadline: .now() + 30.0)
+                    wd.setEventHandler { [weak copySaveProc] in if let p = copySaveProc, p.isRunning { p.terminate() } }
+                    if (try? copySaveProc.run()) != nil {
+                        wd.resume()
+                        copySaveProc.waitUntilExit()
+                        wd.cancel()
+                        transferSuccess = (copySaveProc.terminationStatus == 0)
+                    } else {
+                        wd.cancel()
+                    }
+
+                    if self.fileManager.fileExists(atPath: stagedDmsync.path) {
+                        let copyDmProc = Process()
+                        copyDmProc.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+                        copyDmProc.arguments = [
+                            "devicectl", "device", "copy", "to",
+                            "--device", device.id,
+                            "--domain-type", "appDataContainer",
+                            "--domain-identifier", realBundleId,
+                            "--source", stagedDmsync.path,
+                            "--destination", "Documents/save.dmsync",
+                            "-q"
+                        ]
+                        let wdDm = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
+                        wdDm.schedule(deadline: .now() + 20.0)
+                        wdDm.setEventHandler { [weak copyDmProc] in if let p = copyDmProc, p.isRunning { p.terminate() } }
+                        if (try? copyDmProc.run()) != nil {
+                            wdDm.resume()
+                            copyDmProc.waitUntilExit()
+                            wdDm.cancel()
+                        } else {
+                            wdDm.cancel()
+                        }
+                    }
                 }
             }
 

@@ -5,6 +5,7 @@ import ShellUI
 /// launch arguments of the demo (initial selection and so on) are not part of it.
 public struct ShellHostView: View {
     @Bindable private var model: ShellHostModel
+    @ObservedObject private var themeManager: NXThemeManager = .shared
     private let initialSelection: String?
     private let initialDetailOpen: Bool
 
@@ -23,7 +24,7 @@ public struct ShellHostView: View {
                 if model.launchingGame {
                     ZStack {
                         Color.black.opacity(0.45).ignoresSafeArea()
-                        ProgressView { Text("Preparing game…", bundle: .module) }
+                        ProgressView { Text(verbatim: hostText("Preparing game…")) }
                             .padding(24)
                             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
                             .accessibilityIdentifier("launch.progress")
@@ -36,6 +37,9 @@ public struct ShellHostView: View {
             } message: { Text(model.notice ?? "") }
             .onAppear { model.startControllers() }
             .onDisappear { model.stopControllers() }
+            .onChange(of: themeManager.currentLanguage) { _, _ in
+                model.refreshAll()
+            }
     }
 }
 

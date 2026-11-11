@@ -168,6 +168,8 @@ public struct SystemRepoCard: View {
                         Button(action: { viewModel.updateErrorBanner = nil }) {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundColor(NXTheme.textMuted)
+                                .padding(4)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(NXPressableButtonStyle())
                     }
@@ -188,6 +190,8 @@ public struct SystemRepoCard: View {
                         Button(action: { viewModel.updateSuccessBanner = nil }) {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundColor(NXTheme.textMuted)
+                                .padding(4)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(NXPressableButtonStyle())
                     }

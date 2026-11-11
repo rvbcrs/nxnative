@@ -6,9 +6,12 @@ public struct NxDeploymentBatchModalView: View {
     @ObservedObject public var viewModel: AppViewModel
     @ObservedObject private var hubService = NxHubDeploymentService.shared
     @ObservedObject private var deviceService = DeviceDeploymentService.shared
+    @ObservedObject private var ipaHealth = IpaHealthService.shared
+    @ObservedObject private var repairCoordinator = IpaRepairDeployCoordinator.shared
     @Environment(\.dismiss) private var dismiss
+    @State private var initiatedBatchOrRepair: Bool = false
 
-    @State private var selectedGameIds: Set<UUID> = []
+    @State private var selectedGameIds: Set<String> = []
     @State private var isDeploying: Bool = false
     @State private var currentBatchStatus: String = ""
     @State private var validationError: String? = nil
@@ -18,32 +21,18 @@ public struct NxDeploymentBatchModalView: View {
     }
 
     private var availableGames: [PortedGame] {
-        return viewModel.libraryGames
+        return viewModel.libraryGames.filter { game in
+            game.platform == .ios || game.url.pathExtension.lowercased() == "ipa"
+        }
     }
 
     private var selectedGamesList: [PortedGame] {
-        return availableGames.filter { selectedGameIds.contains($0.id) }
+        return availableGames.filter { selectedGameIds.contains($0.stableId) }
     }
 
     private var totalSelectedSizeFormatted: String {
-        let fm = FileManager.default
-        var total: Int64 = 0
-        for g in selectedGamesList {
-            let parentDir = g.url.deletingLastPathComponent()
-            let candidates = [
-                parentDir.appendingPathComponent("RomFS.img"),
-                parentDir.appendingPathComponent("romfs.img"),
-                g.url.appendingPathComponent("romfs.img")
-            ]
-            var s: Int64 = 0
-            for c in candidates where fm.fileExists(atPath: c.path) {
-                s = (try? fm.attributesOfItem(atPath: c.path)[.size] as? Int64) ?? 0
-                break
-            }
-            if s == 0 {
-                s = (try? fm.attributesOfItem(atPath: g.url.path)[.size] as? Int64) ?? 0
-            }
-            total += s
+        let total = selectedGamesList.reduce(Int64(0)) { acc, g in
+            acc + hubService.estimatedTransferSizeBytes(for: g)
         }
         return ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
     }
@@ -80,7 +69,7 @@ public struct NxDeploymentBatchModalView: View {
 
             footerBar
         }
-        .frame(width: 540)
+        .frame(width: 560)
         .background(NXTheme.canvasObsidian)
         .cornerRadius(18)
         .overlay(
@@ -89,9 +78,35 @@ public struct NxDeploymentBatchModalView: View {
         )
         .onAppear {
             // Select all games by default for convenience
-            selectedGameIds = Set(availableGames.map { $0.id })
+            let allIds = Set(availableGames.map { $0.stableId })
+            if selectedGameIds.isEmpty {
+                selectedGameIds = allIds
+            } else {
+                selectedGameIds = selectedGameIds.intersection(allIds)
+                if selectedGameIds.isEmpty {
+                    selectedGameIds = allIds
+                }
+            }
             deviceService.refreshDevicesAndTeams()
+            ipaHealth.inspectBatchAsync(games: availableGames)
         }
+        .onChange(of: availableGames.map { $0.stableId }) { newIds in
+            let validSet = Set(newIds)
+            selectedGameIds = selectedGameIds.intersection(validSet)
+            if selectedGameIds.isEmpty && !validSet.isEmpty {
+                selectedGameIds = validSet
+            }
+            ipaHealth.inspectBatchAsync(games: availableGames)
+        }
+        .onChange(of: deviceService.activeDeployment.isRunning) { isRunning in
+            if isRunning && initiatedBatchOrRepair {
+                dismiss()
+            }
+        }
+    }
+
+    private var failingSelectedGames: [PortedGame] {
+        selectedGamesList.filter { ipaHealth.cachedReport(for: $0)?.hasIpaDefect == true }
     }
 
     private var headerBar: some View {
@@ -112,24 +127,22 @@ public struct NxDeploymentBatchModalView: View {
             Spacer()
 
             Button(action: {
-                if selectedGameIds.count == availableGames.count {
+                if selectedGamesList.count == availableGames.count {
                     selectedGameIds.removeAll()
                 } else {
-                    selectedGameIds = Set(availableGames.map { $0.id })
+                    selectedGameIds = Set(availableGames.map { $0.stableId })
                 }
             }) {
-                Text(selectedGameIds.count == availableGames.count ? L10n.t("nxn_launcher.deselect_all") : L10n.t("nxn_launcher.select_all"))
+                Text(selectedGamesList.count == availableGames.count ? L10n.t("nxn_launcher.deselect_all") : L10n.t("nxn_launcher.select_all"))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundColor(NXTheme.modalIconColor)
             }
             .buttonStyle(.plain)
 
-            Button(action: { dismiss() }) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 16))
-                    .foregroundColor(NXTheme.textSecondary)
+            NXModalCloseButton(size: 28) {
+                viewModel.showNxDeploymentBatchModal = false
+                dismiss()
             }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
@@ -137,13 +150,13 @@ public struct NxDeploymentBatchModalView: View {
     }
 
     private func gameRow(game: PortedGame) -> some View {
-        let isSelected = selectedGameIds.contains(game.id)
+        let isSelected = selectedGameIds.contains(game.stableId)
         return HStack(spacing: 12) {
             Button(action: {
                 if isSelected {
-                    selectedGameIds.remove(game.id)
+                    selectedGameIds.remove(game.stableId)
                 } else {
-                    selectedGameIds.insert(game.id)
+                    selectedGameIds.insert(game.stableId)
                 }
             }) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
@@ -156,19 +169,21 @@ public struct NxDeploymentBatchModalView: View {
                 Text(game.name)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(NXTheme.textPrimary)
-                Text("ID: \(game.titleId ?? "N/A")  ·  Versão: \(game.versionString ?? "1.0.0")")
+                Text("ID: \(game.titleId ?? "N/A")  ·  \(L10n.t("about.version")): \(game.versionString ?? "1.0.0")")
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundColor(NXTheme.modalDescription)
             }
 
             Spacer()
 
+            IpaHealthBadgeView(report: ipaHealth.cachedReport(for: game))
+
             if SaveSyncService.shared.locateExistingSave(titleId: game.titleId ?? "", gameName: game.name) != nil {
                 HStack(spacing: 4) {
                     Image(systemName: "icloud.fill")
                         .font(.system(size: 10))
                         .foregroundColor(NXTheme.secondary)
-                    Text("Save iCloud")
+                    Text(L10n.t("nxn_launcher.save_icloud_badge"))
                         .font(.system(size: 9, weight: .medium))
                         .foregroundColor(NXTheme.secondary)
                 }
@@ -188,52 +203,224 @@ public struct NxDeploymentBatchModalView: View {
     }
 
     private var footerBar: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(selectedGameIds.count) de \(availableGames.count) selecionado(s)")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(NXTheme.textPrimary)
-                Text("Tamanho total estimado: \(totalSelectedSizeFormatted)")
-                    .font(.system(size: 10))
-                    .foregroundColor(NXTheme.modalDescription)
-            }
-
-            Spacer()
-
-            Button("Cancelar") {
-                dismiss()
-            }
-            .buttonStyle(.plain)
-            .foregroundColor(NXTheme.textSecondary)
-
-            Button(action: startBatchDeployment) {
-                HStack(spacing: 6) {
-                    if isDeploying {
-                        ProgressView()
-                            .scaleEffect(0.6)
-                            .frame(width: 14, height: 14)
-                    } else {
-                        Image(systemName: "arrow.up.forward.app.fill")
-                            .font(.system(size: 12))
-                    }
-                    Text(isDeploying ? "Enviando..." : String(format: L10n.t("nxn_launcher.send_batch_btn"), selectedGameIds.count))
-                        .font(.system(size: 12, weight: .bold))
+        VStack(spacing: 10) {
+            if repairCoordinator.isRepairing {
+                IpaRepairProgressCard()
+            } else if !failingSelectedGames.isEmpty && !isDeploying {
+                let detailLines = failingSelectedGames.compactMap { g -> String? in
+                    guard let report = ipaHealth.cachedReport(for: g),
+                          let issue = report.issues.first(where: { $0.requiresIpaRebuild }) else { return nil }
+                    return "• \(g.name): \(issue.localizedSummary)"
                 }
-                .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(selectedGameIds.isEmpty ? Color.gray.opacity(0.4) : NXTheme.primary)
-                .cornerRadius(10)
+                IpaRepairWarningBanner(
+                    title: L10n.t("ipa_health.warn_title_multi", failingSelectedGames.count),
+                    subtitle: L10n.t("ipa_health.warn_subtitle_multi"),
+                    detailLines: detailLines,
+                    actionTitle: L10n.t("ipa_health.action_repair_deploy_multi", failingSelectedGames.count),
+                    errorMessage: repairCoordinator.lastErrorMessage,
+                    isCritical: failingSelectedGames.contains { ipaHealth.cachedReport(for: $0)?.isUnusableArchive == true },
+                    isActionDisabled: repairCoordinator.isRepairing || viewModel.isBuilding
+                ) {
+                    initiatedBatchOrRepair = true
+                    validationError = nil
+                    repairCoordinator.startRepairAndDeploy(
+                        target: .multiPort(selectedGames: selectedGamesList, failingGames: failingSelectedGames),
+                        viewModel: viewModel,
+                        device: deviceService.selectedDevice,
+                        team: deviceService.selectedSigningTeam
+                    ) { ok, msg in
+                        DispatchQueue.main.async {
+                            if !ok && !msg.isEmpty {
+                                self.validationError = msg
+                            } else if ok && self.deviceService.selectedDevice == nil && !msg.isEmpty {
+                                self.currentBatchStatus = msg
+                            }
+                            self.ipaHealth.inspectBatchAsync(games: self.availableGames)
+                        }
+                    }
+                }
             }
-            .buttonStyle(.plain)
-            .disabled(selectedGameIds.isEmpty || isDeploying)
+
+            if !currentBatchStatus.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView().scaleEffect(0.6).frame(width: 14, height: 14)
+                    Text(currentBatchStatus)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(NXTheme.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 4)
+            }
+
+            if let infoMsg = repairCoordinator.lastInfoMessage, !infoMsg.isEmpty, failingSelectedGames.isEmpty {
+                IpaInfoStatusBanner(message: infoMsg) {
+                    repairCoordinator.lastInfoMessage = nil
+                }
+            }
+
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.t("nxn_launcher.selected_count_format", selectedGamesList.count, availableGames.count))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(NXTheme.textPrimary)
+                    Text(L10n.t("nxn_launcher.total_size_format", totalSelectedSizeFormatted))
+                        .font(.system(size: 10))
+                        .foregroundColor(NXTheme.modalDescription)
+                }
+
+                Spacer()
+
+                Button(L10n.t("common.cancel")) {
+                    dismiss()
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(NXTheme.textSecondary)
+
+                // Export RomFS & Data button
+                Button(action: startExportGameData) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "folder.badge.gearshape")
+                            .font(.system(size: 11))
+                        Text(L10n.t("nxn_launcher.export_data_btn"))
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundColor(NXTheme.textPrimary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(NXTheme.glassSurfaceElevated)
+                    .cornerRadius(8)
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(NXTheme.borderSubtle, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedGamesList.isEmpty || isDeploying || repairCoordinator.isRepairing)
+
+                // Export .ipa Multi-Game button
+                Button(action: startExportIPA) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.down.doc.fill")
+                            .font(.system(size: 11))
+                        Text(L10n.t("nxn_launcher.export_ipa_btn"))
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundColor(NXTheme.textPrimary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(NXTheme.glassSurfaceElevated)
+                    .cornerRadius(8)
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(NXTheme.secondary, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedGamesList.isEmpty || isDeploying || repairCoordinator.isRepairing)
+
+                // Send to Connected Device
+                Button(action: startMultiPortDeployment) {
+                    HStack(spacing: 6) {
+                        if isDeploying {
+                            ProgressView()
+                                .scaleEffect(0.6)
+                                .frame(width: 14, height: 14)
+                        } else {
+                            Image(systemName: "arrow.up.forward.app.fill")
+                                .font(.system(size: 12))
+                        }
+                        Text(isDeploying ? L10n.t("nxn_launcher.sending_progress_format", 1, max(1, selectedGamesList.count)) : L10n.t("nxn_launcher.install_on_device_btn"))
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(selectedGamesList.isEmpty ? Color.gray.opacity(0.4) : NXTheme.primary)
+                    .cornerRadius(8)
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedGamesList.isEmpty || isDeploying || repairCoordinator.isRepairing)
+            }
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
         .background(NXTheme.glassSurfaceElevated.opacity(0.85))
     }
 
-    private func startBatchDeployment() {
+    private func startExportIPA() {
+        guard !selectedGamesList.isEmpty else { return }
+        let panel = NSSavePanel()
+        panel.title = "Salvar Pacote IPA do NxN Launcher (Multi-Port)"
+        panel.nameFieldStringValue = "NxN_Launcher.ipa"
+        panel.allowedContentTypes = [.init(filenameExtension: "ipa")!]
+        panel.canCreateDirectories = true
+
+        if panel.runModal() == .OK, let url = panel.url {
+            isDeploying = true
+            currentBatchStatus = "Preparando exportação do IPA Multi-Port..."
+            let teamId = deviceService.selectedSigningTeam?.id ?? ""
+
+            hubService.exportBatchIPA(
+                games: selectedGamesList,
+                outputIPAURL: url,
+                teamId: teamId,
+                onProgress: { status, fraction in
+                    DispatchQueue.main.async {
+                        self.currentBatchStatus = status
+                    }
+                },
+                completion: { success, msg in
+                    DispatchQueue.main.async {
+                        self.isDeploying = false
+                        if success {
+                            SoundEffectService.shared.play(.click)
+                            self.validationError = nil
+                            self.dismiss()
+                            NSWorkspace.shared.activateFileViewerSelecting([url])
+                        } else {
+                            SoundEffectService.shared.play(.error)
+                            self.validationError = msg
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    private func startExportGameData() {
+        guard !selectedGamesList.isEmpty else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Selecionar Pasta de Destino ou Unidade USB-C Externa"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.prompt = "Exportar Dados para iOS"
+
+        if panel.runModal() == .OK, let url = panel.url {
+            isDeploying = true
+            currentBatchStatus = "Exportando arquivos de jogos..."
+
+            hubService.exportBatchGameData(
+                games: selectedGamesList,
+                destinationFolderURL: url,
+                onProgress: { status, fraction in
+                    DispatchQueue.main.async {
+                        self.currentBatchStatus = status
+                    }
+                },
+                completion: { success, msg in
+                    DispatchQueue.main.async {
+                        self.isDeploying = false
+                        if success {
+                            SoundEffectService.shared.play(.click)
+                            self.validationError = nil
+                            self.dismiss()
+                            NSWorkspace.shared.activateFileViewerSelecting([url.appendingPathComponent("games")])
+                        } else {
+                            SoundEffectService.shared.play(.error)
+                            self.validationError = msg
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    private func startMultiPortDeployment() {
         guard let device = deviceService.selectedDevice else {
             validationError = "Nenhum dispositivo iOS conectado selecionado."
             return

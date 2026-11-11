@@ -23,17 +23,39 @@ public struct LauncherUpdateSheet: View {
         self.viewModel = viewModel
     }
     
+    private var currentVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.0"
+    }
+    
+    private var targetVersion: String {
+        if let remote = viewModel.updateInfo?.remoteCommit, !remote.isEmpty {
+            let clean = remote.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+            if !clean.isEmpty && clean.count < 10 { return clean }
+        }
+        return currentVersion
+    }
+    
     private var v2Categories: [HighlightCategory] {
         [
             HighlightCategory(
-                title: "v2.0.1 Highlights: Controls, Zelda OoT Defaults & Updates",
+                title: "v2.1.0 Highlights: Onboarding, DMG Updater & Rate-Limit Protection",
                 icon: "sparkles",
                 color: Color(red: 0.18, green: 0.82, blue: 0.44),
                 points: [
-                    "Per-Game Gamepad Remap Toggle: Dedicated switch in controller settings to enable/disable auto remapping, passing 1:1 native controller inputs to avoid conflicts with in-game remapping.",
-                    "Zelda: OoT Remake Default Configuration: Automatic setup with 60 FPS on, Game Mode ON, Handheld 720p, AMD CAS Ultra Boost (35%), native fixed resolution OFF, and Microphone support enabled.",
-                    "Smart Startup Updates: Clean application launch—startup update alert only triggers when the installed version is different from the GitLab repository.",
-                    "Streamlined About Modal: Cleaned UI with direct GitLab integration and formal acknowledgements to kidwithasword and swordboi community repositories."
+                    "Guided Onboarding Wizard: First-launch setup flow checking Xcode Command Line Tools, Homebrew, .NET, Python, Switch encryption keys, and local artwork.",
+                    "Direct DMG Self-Updater: One-click GitLab release DMG download, mount, bundle swap, and automatic relaunch even outside git checkouts.",
+                    "Rate-Limit-Safe GitLab Sync: Adds 30-minute cooldowns on background fetches, eliminates redundant mirror retries, and adds 429 API backoff.",
+                    "Localized Menu Bar Controls: Native macOS menu bar items synchronized with the active GUI language."
+                ]
+            ),
+            HighlightCategory(
+                title: "iOS & iPadOS: AFC USB RomFS, IPA Health & Themes",
+                icon: "ipad.and.iphone",
+                color: Color(red: 0.85, green: 0.45, blue: 0.95),
+                points: [
+                    "Apple File Conduit (AFC) USB RomFS Transfer: Direct USB transfer, cryptographic RomFS identity verification, and cached device checks.",
+                    "IPA Package Health & Auto-Repair: Detects missing executables, Info.plist entries, or shader libraries before iOS deployment.",
+                    "iOS Shell Visual Overhaul: Refined controller layout, interactive feedback, and selectable Liquid Glass / Console visual themes."
                 ]
             ),
             HighlightCategory(
@@ -41,58 +63,28 @@ public struct LauncherUpdateSheet: View {
                 icon: "shield.fill",
                 color: Color(red: 0.35, green: 0.65, blue: 1.0),
                 points: [
-                    "60 FPS Cutscenes: Automated bypass of NDVE neural upscaler, eliminating 20 FPS drops in intro & cutscenes.",
-                    "Engine 60 FPS Frame Pacing: Native frame_step vsync matching for authentic 1.0x game speed at smooth 60 FPS.",
-                    "AMD FidelityFX CAS: Contrast Adaptive Sharpening with interactive Liquid Glass slider in game settings.",
-                    "Custom Resolution Overlays: Built-in 1080p, 1440p, 4K, and Ultrawide display profiles.",
-                    "Pink & Black Textures Elimination: Preserves CPU texture buffers & tracks dirty regions (DM_TEX_RELEASE=1).",
-                    "Foliage Mesh Shader Fix: 1024 threadgroups limit stops GPU page faults on M2 Max / M3 / M4 / M5 chips.",
-                    "HMMA Shader Speedup: MSL compile time dropped from 932s down to 3.5s with byte-identical output."
+                    "4K & Resolution Scaling Profiles: Dedicated OoT render-scale patcher (720p, 1080p, 1440p, 4K, Ultrawide) plus prebuilt dmhost binary.",
+                    "Isolated Patching (0400486024DEC000): Keeps upstream runtime clean while preserving 60 FPS cutscenes, AMD CAS slider, and foliage fixes.",
+                    "Pink Texture & HMMA Fixes: Preserves CPU texture buffers (DM_TEX_RELEASE=1) and cuts HMMA MSL compilation from 932s to 3.5s."
                 ]
             ),
             HighlightCategory(
-                title: "Apple Liquid Glass UI (PS5-Style Console Deck)",
-                icon: "sparkles",
-                color: Color(red: 0.35, green: 0.65, blue: 1.0),
-                points: [
-                    "Cinematic Full-Screen Promo Art: Dynamic high-res backgrounds behind entire window with adaptive ambient lighting.",
-                    "Unified Game Info Deck: Game status, action controls, and metadata placed directly above cards without modal shifts.",
-                    "Bottom-Pinned Game Gallery: Console-grade carousel with proportional card scaling and hover lighting.",
-                    "Categorized Library Navigation: Instant sub-tabs for Nintendo Switch 1 & 2, iOS & iPadOS, and Non-Ported ROMs.",
-                    "Full Gamepad Navigation: D-Pad, Thumbsticks, and A/B buttons navigate seamlessly across all views and modals."
-                ]
-            ),
-            HighlightCategory(
-                title: "Core Engine & Metal 4 Sync (Upstream)",
+                title: "Upstream Core Engine & NativeAOT (seedds/nxnative)",
                 icon: "bolt.fill",
                 color: Color.yellow,
                 points: [
-                    "Upstream Sync (seedds/nxnative): Merged latest Metal 4 engine updates, shader translation optimizations, and pool bounds.",
-                    "Pipeline Archive Prewarming: Prewarms 120+ task/mesh pipelines in archive to eliminate runtime stutter.",
-                    "Atomic Memory Ordering: Explicit acquire/release ordering (ldxr/stxr bit 15) for lockless multi-threading safety.",
-                    "Sampler CRC-16 Cache Fix: Resolves texture sampler cache collisions for Super Mario Odyssey and others."
+                    "NativeAOT & Shader Cache Sync: Merged upstream Metal 4 / Vulkan advances, pipeline archive prewarming, and counter report fixes.",
+                    "Atomic Memory & Sampler Fixes: Explicit acquire/release ordering and CRC-16 sampler cache fix for smooth compatibility across 155+ titles.",
+                    "Strict Per-Game Gamepad Toggle: 1:1 native controller passthrough option without conflicting auto-remap."
                 ]
             ),
             HighlightCategory(
-                title: "iOS & iPadOS Deployment & Cloud Cross-Save",
-                icon: "ipad.and.iphone",
-                color: Color(red: 0.85, green: 0.45, blue: 0.95),
-                points: [
-                    "Standalone 1-by-1 Game Deployment: Direct deployment and renewal to iPhone & iPad via devicectl / AltServer.",
-                    "Verification Caching: Skips redundant 15GB+ RomFS transfers if already verified on target device.",
-                    "Shader Library File Splitting (--shader-files): Supports installing large IPA packages reliably.",
-                    "Smart iCloud Cross-Save: Best-effort non-blocking sync between Mac, iPhone, and iPad."
-                ]
-            ),
-            HighlightCategory(
-                title: "Zero-Hang Launcher & Fast Build Pipeline",
+                title: "Apple Liquid Glass UI & Zero-Hang Launcher",
                 icon: "lock.shield.fill",
                 color: Color(red: 0.30, green: 0.85, blue: 0.75),
                 points: [
-                    "Launch Watchdog: 6-second watchdog guaranteeing UI responsiveness and zero lockup.",
-                    "Bounded Subprocesses: Strict 2.0s timeouts on auxiliary commands (xattr, codesign, xcrun).",
-                    "Preserved Environment: Complete system environment inheritance preventing SIGSEGV in dmhost.",
-                    "Single-Click Auto-Updater: Animated liquid glass progress bar and automatic relaunch."
+                    "PS5-Style Console Deck: Full-screen promo art, unified info deck, categorized Switch 1/2 & iOS library, and full gamepad navigation.",
+                    "Launch Watchdog & Bounded Subprocesses: 6s anti-hang launch watchdog, 2.0s subprocess timeouts, and preserved host environment."
                 ]
             )
         ]
@@ -149,25 +141,17 @@ public struct LauncherUpdateSheet: View {
                 Text(viewModel.tr("update_modal.title"))
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
-                Text(viewModel.updateInfo?.hasUpdate == true ? "Upgrade Available: v2.0.0 → v2.0.1" : "NxNative Launcher v2.0.1 (Latest Release)")
+                Text(viewModel.updateInfo?.hasUpdate == true ? "Upgrade Available: v\(currentVersion) → v\(targetVersion)" : "NxNative Launcher v\(currentVersion) (Latest Release)")
                     .font(.system(size: 12))
                     .foregroundColor(NXTheme.modalDescription)
             }
             
             Spacer()
 
-            Button(action: {
-                SoundEffectService.shared.play(.click)
+            NXModalCloseButton(size: 28) {
+                viewModel.showUpdateSheet = false
                 dismiss()
-            }) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(NXTheme.textSecondary)
-                    .frame(width: 28, height: 28)
-                    .background(Color.white.opacity(0.08))
-                    .clipShape(Circle())
             }
-            .buttonStyle(PlainButtonStyle())
         }
     }
     
@@ -221,7 +205,7 @@ public struct LauncherUpdateSheet: View {
                 NXLiquidSegmentedPicker(
                     selection: $selectedTab,
                     options: [
-                        NXSegmentOption(id: .highlights, title: "v2.0.1 Highlights", icon: "sparkles"),
+                        NXSegmentOption(id: .highlights, title: "v\(targetVersion) Highlights", icon: "sparkles"),
                         NXSegmentOption(id: .commits, title: "Git Commits (\(viewModel.updateInfo?.commitMessages.count ?? 0))", icon: "list.bullet")
                     ]
                 )
@@ -253,11 +237,11 @@ public struct LauncherUpdateSheet: View {
             
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text("NxNative Launcher 2.0.1")
+                    Text("NxNative Launcher \(targetVersion)")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
                     
-                    Text(viewModel.updateInfo?.hasUpdate == true ? "v2.0.0 → v2.0.1" : "v2.0.1")
+                    Text(viewModel.updateInfo?.hasUpdate == true ? "v\(currentVersion) → v\(targetVersion)" : "v\(currentVersion)")
                         .font(.system(size: 11, weight: .heavy, design: .monospaced))
                         .foregroundColor(NXTheme.primary)
                         .padding(.horizontal, 6)
@@ -346,7 +330,7 @@ public struct LauncherUpdateSheet: View {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundColor(Color(red: 0.13, green: 0.77, blue: 0.37))
-                    Text("Local repository is fully synchronized with GitLab origin/main.")
+                    Text(viewModel.tr("update_modal.up_to_date_desc"))
                         .font(.system(size: 11.5))
                         .foregroundColor(NXTheme.modalDescription)
                     Spacer()
@@ -433,7 +417,7 @@ public struct LauncherUpdateSheet: View {
             .frame(height: 10)
             .padding(.horizontal, 16)
             
-            Text("Please do not close the app. NxNative Launcher will relaunch automatically.")
+            Text(viewModel.tr("update_modal.do_not_close"))
                 .font(.system(size: 10.5))
                 .foregroundColor(NXTheme.textMuted)
                 .padding(.bottom, 6)
@@ -515,9 +499,10 @@ public struct LauncherUpdateSheet: View {
                 
                 Button(action: {
                     SoundEffectService.shared.play(.click)
+                    viewModel.showUpdateSheet = false
                     dismiss()
                 }) {
-                    Text("Close")
+                    Text(viewModel.tr("common.close"))
                 }
                 .buttonStyle(NXSecondaryButtonStyle())
                 

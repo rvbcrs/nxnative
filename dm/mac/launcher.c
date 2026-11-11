@@ -182,10 +182,20 @@ int main(int argc, char **argv) {
         return 1;
     }
     const char *home = getenv("HOME"); if (!home || !*home) return 1;
+    const char *data_dir = getenv("NXNATIVE_DATA_DIR");
+    const char *logs_dir = getenv("NXNATIVE_LOGS_DIR");
     char sup[PATH_MAX], save[PATH_MAX], temp[PATH_MAX], logs[PATH_MAX], log[PATH_MAX], prev[PATH_MAX];
-    snprintf(sup, sizeof sup, "%s/Library/Application Support/nxnative/%s", home, id);
+    if (data_dir && *data_dir) {
+        snprintf(sup, sizeof sup, "%s/%s", data_dir, id);
+    } else {
+        snprintf(sup, sizeof sup, "%s/Library/Application Support/nxnative/%s", home, id);
+    }
     snprintf(save, sizeof save, "%s/save", sup); snprintf(temp, sizeof temp, "%s/temp", sup);
-    snprintf(logs, sizeof logs, "%s/Library/Logs/nxnative", home);
+    if (logs_dir && *logs_dir) {
+        snprintf(logs, sizeof logs, "%s", logs_dir);
+    } else {
+        snprintf(logs, sizeof logs, "%s/Library/Logs/nxnative", home);
+    }
     snprintf(log, sizeof log, "%s/%s.log", logs, id); snprintf(prev, sizeof prev, "%s/%s.prev.log", logs, id);
     mkdirs(save); mkdirs(temp); mkdirs(logs);
     rename(log, prev);

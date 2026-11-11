@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import SwiftUI
+import Combine
 
 @MainActor
 public final class MenuBarManager: NSObject, ObservableObject, NSMenuDelegate {
@@ -17,6 +18,8 @@ public final class MenuBarManager: NSObject, ObservableObject, NSMenuDelegate {
     internal var statusItem: NSStatusItem?
     internal weak var mainWindow: NSWindow?
     internal weak var viewModel: AppViewModel?
+    private var cancellables = Set<AnyCancellable>()
+    private var observersConfigured = false
 
     @Published public private(set) var isMinimizedToMenuBar: Bool = false
 
@@ -29,6 +32,55 @@ public final class MenuBarManager: NSObject, ObservableObject, NSMenuDelegate {
         setupStatusItem()
         observeWindows()
         setupNotificationObservers()
+        setupReactiveLocalizationObservers(with: viewModel)
+        refreshLocalizedUI()
+        // SwiftUI App.commands populates/updates NSApp.mainMenu asynchronously after startup.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            self?.refreshLocalizedUI()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            self?.syncMainMenuLocalization()
+        }
+    }
+
+    private func setupReactiveLocalizationObservers(with viewModel: AppViewModel) {
+        cancellables.removeAll()
+
+        LocalizationService.shared.$currentLanguage
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self = self else { return }
+                self.refreshLocalizedUI()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                    self?.refreshLocalizedUI()
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) { [weak self] in
+                    self?.syncMainMenuLocalization()
+                }
+            }
+            .store(in: &cancellables)
+
+        viewModel.$runningGameTitle
+            .combineLatest(viewModel.$isBuilding)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _, _ in
+                self?.refreshLocalizedUI()
+            }
+            .store(in: &cancellables)
+    }
+
+    public func refreshLocalizedUI() {
+        if let button = statusItem?.button {
+            if let vm = viewModel, let activeGame = vm.runningGameTitle {
+                button.toolTip = "NxNative Launcher — \(L10n.t("menubar.status_playing", activeGame))"
+            } else {
+                button.toolTip = "NxNative Launcher — \(L10n.t("menubar.status_idle"))"
+            }
+        }
+        if let menu = statusItem?.menu {
+            menuNeedsUpdate(menu)
+        }
+        syncMainMenuLocalization()
     }
 
     public var currentIconStyle: MenuBarIconStyle {
@@ -86,6 +138,9 @@ public final class MenuBarManager: NSObject, ObservableObject, NSMenuDelegate {
     }
 
     private func setupNotificationObservers() {
+        guard !observersConfigured else { return }
+        observersConfigured = true
+
         NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification,
             object: nil,
@@ -113,6 +168,36 @@ public final class MenuBarManager: NSObject, ObservableObject, NSMenuDelegate {
         }
 
         NotificationCenter.default.addObserver(
+            forName: NSApplication.didFinishLaunchingNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshLocalizedUI()
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.syncMainMenuLocalization()
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: NSMenu.didBeginTrackingNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.syncMainMenuLocalization()
+            }
+        }
+
+        NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification,
             object: nil,
             queue: .main
@@ -120,7 +205,7 @@ public final class MenuBarManager: NSObject, ObservableObject, NSMenuDelegate {
             Task { @MainActor [weak self] in
                 guard let self = self else { return }
                 if self.isMinimizedToMenuBar || !(self.viewModel?.isBuilding ?? false) {
-                    MemoryOptimizer.shared.scheduleIdleOptimization(viewModel: self.viewModel, delay: 5.0)
+                    MemoryOptimizer.shared.scheduleIdleOptimization(viewModel: self.viewModel, delay: 5.0, purgeThumbnails: true)
                 }
             }
         }
@@ -188,6 +273,7 @@ public final class MenuBarManager: NSObject, ObservableObject, NSMenuDelegate {
 
     // MARK: - NSMenuDelegate
     public func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu === statusItem?.menu else { return }
         menu.removeAllItems()
 
         let (statusTitle, statusImageName): (String, String) = {

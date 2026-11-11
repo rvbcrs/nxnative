@@ -154,20 +154,51 @@ extension GameSettingsIosDeploymentView {
                 .foregroundColor(NXTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if deployment.errorCategory == .signatureVerificationFailed {
-                HStack(spacing: 8) {
-                    Button(action: {
-                        SoundEffectService.shared.play(.click)
-                        let deployURL = deviceService.resolveDeployableURL(for: game)
-                        deviceService.revealInFinder(fileURL: deployURL)
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "folder")
-                            Text(L10n.t("settings_modal.open_ipa_folder"))
+            let detailLower = deployment.detailMessage.lowercased()
+            let hasIpaFailureReason = deployment.errorCategory == .invalidIPA
+                || singleGameIpaReport?.hasIpaDefect == true
+                || detailLower.contains(".ipa")
+                || detailLower.contains("descompactar")
+                || detailLower.contains("corromp")
+                || detailLower.contains("unzip")
+
+            if hasIpaFailureReason || deployment.errorCategory == .signatureVerificationFailed {
+                VStack(alignment: .leading, spacing: 8) {
+                    if hasIpaFailureReason {
+                        if let err = repairCoordinator.lastErrorMessage, !err.isEmpty {
+                            Text(err)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+
+                        Button(action: {
+                            SoundEffectService.shared.play(.click)
+                            triggerSingleRepairAndDeploy()
+                        }) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "wrench.and.screwdriver.fill")
+                                Text(L10n.t("ipa_health.action_repair_deploy_single", currentSingleModeTitle))
+                            }
+                        }
+                        .buttonStyle(NXPrimaryButtonStyle())
+                        .disabled(repairCoordinator.isRepairing || (viewModel ?? AppViewModel.shared)?.isBuilding == true)
                     }
-                    .buttonStyle(NXSecondaryButtonStyle())
-                    .controlSize(.small)
+
+                    if deployment.errorCategory == .signatureVerificationFailed {
+                        Button(action: {
+                            SoundEffectService.shared.play(.click)
+                            let deployURL = deviceService.resolveDeployableURL(for: game)
+                            deviceService.revealInFinder(fileURL: deployURL)
+                        }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "folder")
+                                Text(L10n.t("settings_modal.open_ipa_folder"))
+                            }
+                        }
+                        .buttonStyle(NXSecondaryButtonStyle())
+                        .controlSize(.small)
+                    }
                 }
                 .padding(.top, 4)
             }
@@ -332,7 +363,7 @@ extension GameSettingsIosDeploymentView {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.counterclockwise.icloud.fill")
                             .font(.system(size: 11))
-                        Text("Restaurar Save")
+                        Text(L10n.t("nxn_launcher.restore_save_btn"))
                             .font(.system(size: 11, weight: .medium))
                     }
                 }
@@ -347,42 +378,209 @@ extension GameSettingsIosDeploymentView {
                 ? L10n.t("settings_modal.renew_button", deviceTargetName)
                 : L10n.t("settings_modal.install_button", deviceTargetName)
 
-            Button(action: {
-                guard let dev = deviceService.selectedDevice else { return }
-                SoundEffectService.shared.play(.click)
-                let deployURL = deviceService.resolveDeployableURL(for: game)
+            if hubService.deploymentMode == .consoleHub {
+                Button(action: {
+                    guard let dev = deviceService.selectedDevice else { return }
+                    SoundEffectService.shared.play(.click)
+                    hubService.deployToHub(
+                        game: game,
+                        device: dev,
+                        team: deviceService.selectedSigningTeam
+                    ) { success, msg in
+                        DispatchQueue.main.async {
+                            SoundEffectService.shared.play(success ? .click : .error)
+                        }
+                    }
+                }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.stack.3d.up.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text(L10n.t("nxn_launcher.send_to_hub_btn"))
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 7)
+                }
+                .buttonStyle(NXPrimaryButtonStyle())
+                .disabled(deviceService.selectedDevice == nil || deviceService.isDetecting || deviceService.activeDeployment.isRunning)
+            } else {
+                Button(action: {
+                    guard let dev = deviceService.selectedDevice else { return }
+                    SoundEffectService.shared.play(.click)
+                    let deployURL = deviceService.resolveDeployableURL(for: game)
 
-                // Validate that we have an iOS deployable package (.ipa or iOS .app)
-                if deployURL.pathExtension.lowercased() != "ipa" && !deviceService.isIosAppBundle(deployURL) {
-                    deviceService.failDeployment(
-                        category: .invalidIPA,
-                        title: "Pacote iOS (.ipa) Não Encontrado",
-                        detail: "O jogo '\(game.name)' foi portado apenas para macOS (.app).\n\nPara instalar ou renovar no iPhone ou iPad, realize o porte selecionando a plataforma 'iOS' para gerar o arquivo .ipa."
-                    )
-                    SoundEffectService.shared.play(.error)
-                    return
-                }
+                    // Validate that we have an iOS deployable package (.ipa or iOS .app)
+                    if deployURL.pathExtension.lowercased() != "ipa" && !deviceService.isIosAppBundle(deployURL) {
+                        deviceService.failDeployment(
+                            category: .invalidIPA,
+                            title: "Pacote iOS (.ipa) Não Encontrado",
+                            detail: "O jogo '\(game.name)' foi portado apenas para macOS (.app).\n\nPara instalar ou renovar no iPhone ou iPad, realize o porte selecionando a plataforma 'iOS' para gerar o arquivo .ipa."
+                        )
+                        SoundEffectService.shared.play(.error)
+                        return
+                    }
 
-                deviceService.installApp(
-                    appBundleURL: deployURL,
-                    on: dev,
-                    team: deviceService.selectedSigningTeam,
-                    game: game
-                ) { success, _ in
-                    SoundEffectService.shared.play(success ? .click : .error)
+                    deviceService.installApp(
+                        appBundleURL: deployURL,
+                        on: dev,
+                        team: deviceService.selectedSigningTeam,
+                        game: game
+                    ) { success, _ in
+                        SoundEffectService.shared.play(success ? .click : .error)
+                    }
+                }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: isDeployed ? "arrow.triangle.2.circlepath" : "arrow.down.to.line.circle.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text(buttonTitle)
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 7)
                 }
-            }) {
-                HStack(spacing: 6) {
-                    Image(systemName: isDeployed ? "arrow.triangle.2.circlepath" : "arrow.down.to.line.circle.fill")
-                        .font(.system(size: 12, weight: .bold))
-                    Text(buttonTitle)
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 7)
+                .buttonStyle(NXPrimaryButtonStyle())
+                .disabled(deviceService.selectedDevice == nil || deviceService.isDetecting || deviceService.activeDeployment.isRunning)
             }
-            .buttonStyle(NXPrimaryButtonStyle())
-            .disabled(deviceService.selectedDevice == nil || deviceService.isDetecting)
+        }
+    }
+
+    // MARK: - IPA Health Inspection & Auto Repair Helpers
+
+    internal var currentSingleModeTitle: String {
+        hubService.deploymentMode == .consoleHub
+            ? L10n.t("nxn_launcher.mode_hub_title")
+            : L10n.t("nxn_launcher.mode_standalone_title")
+    }
+
+    internal var singleGameIpaReport: IpaHealthReport? {
+        ipaHealth.cachedReport(for: game)
+    }
+
+    internal var multiPortFailingSelectedGames: [PortedGame] {
+        selectedMultiPortGames.filter { ipaHealth.cachedReport(for: $0)?.hasIpaDefect == true }
+    }
+
+    internal var multiPortStaleHubGames: [NxHubDeploymentService.StaleHubGameEntry] {
+        guard hubService.deploymentMode == .consoleHub else { return [] }
+        let excluded = Set(selectedMultiPortGames.compactMap { $0.titleId?.uppercased() })
+        let allKnown = viewModel?.libraryGames ?? AppViewModel.shared?.libraryGames ?? availableIpaGames
+        return hubService.staleOtherHubGames(excludingTitleIds: excluded, knownPortedGames: allKnown)
+    }
+
+    internal func refreshIpaHealthAndHubState() {
+        var targets: [PortedGame] = [game]
+        for g in availableIpaGames where g.stableId != game.stableId {
+            targets.append(g)
+        }
+        ipaHealth.inspectBatchAsync(games: targets) { _ in
+            self.refreshStaleHubList()
+            if self.singleGameIpaReport?.hasIpaDefect != true && self.multiPortFailingSelectedGames.isEmpty {
+                // Do not keep a stale repair failure banner if inspected packages are now healthy
+                self.repairCoordinator.lastErrorMessage = nil
+            }
+        }
+        refreshStaleHubList()
+    }
+
+    internal func refreshStaleHubList() {
+        guard hubService.deploymentMode == .consoleHub else {
+            staleHubGames = []
+            return
+        }
+        let excluded: Set<String> = game.titleId.map { [$0.uppercased()] } ?? []
+        let allKnown = viewModel?.libraryGames ?? AppViewModel.shared?.libraryGames ?? availableIpaGames
+        staleHubGames = hubService.staleOtherHubGames(
+            excludingTitleIds: excluded,
+            knownPortedGames: allKnown
+        )
+    }
+
+    internal func pruneOldHubEntries(_ entries: [NxHubDeploymentService.StaleHubGameEntry]? = nil) {
+        let targets = entries ?? staleHubGames
+        guard !targets.isEmpty else { return }
+        let tids = Set(targets.map { $0.titleID })
+        _ = hubService.pruneGamesFromHub(titleIds: tids)
+        refreshStaleHubList()
+    }
+
+    internal func updateStaleHubEntries(excluding customExcluded: Set<String>? = nil) {
+        let targets = customExcluded != nil ? multiPortStaleHubGames : staleHubGames
+        guard !targets.isEmpty, !isUpdatingStaleHub else { return }
+        isUpdatingStaleHub = true
+        let library = hubService.loadShellLibrary()
+        let currentExcluded: Set<String> = customExcluded ?? (game.titleId.map { [$0.uppercased()] } ?? [])
+        let allKnown = viewModel?.libraryGames ?? AppViewModel.shared?.libraryGames ?? availableIpaGames
+        let dev = deviceService.selectedDevice ?? ConnectedAppleDevice(
+            id: "hub-refresh",
+            name: "NxN Launcher",
+            model: "iPhone",
+            osVersion: "iOS",
+            isPaired: true,
+            isAvailable: false
+        )
+
+        DeviceDeploymentService.shared.activeDeployment = DeploymentProgressInfo()
+        DeviceDeploymentService.shared.activeDeployment.isRunning = true
+        DeviceDeploymentService.shared.activeDeployment.phase = .compiling
+        DeviceDeploymentService.shared.activeDeployment.progressFraction = 0.08
+        DeviceDeploymentService.shared.activeDeployment.statusMessage = L10n.t("ipa_health.hub_stale_update_btn")
+
+        hubService.refreshFrameworksForHub(
+            games: library.games,
+            device: dev,
+            team: deviceService.selectedSigningTeam,
+            excludingTitleIds: currentExcluded,
+            knownPortedGames: allKnown
+        ) { ok, err in
+            DispatchQueue.main.async {
+                self.isUpdatingStaleHub = false
+                if ok {
+                    DeviceDeploymentService.shared.activeDeployment.isRunning = false
+                    DeviceDeploymentService.shared.activeDeployment.phase = .idle
+                    DeviceDeploymentService.shared.activeDeployment.progressFraction = 0.0
+                    DeviceDeploymentService.shared.activeDeployment.statusMessage = ""
+                    DeviceDeploymentService.shared.activeDeployment.detailMessage = ""
+                    SoundEffectService.shared.play(.click)
+                } else {
+                    DeviceDeploymentService.shared.activeDeployment.isRunning = false
+                    DeviceDeploymentService.shared.activeDeployment.phase = .failed
+                    DeviceDeploymentService.shared.activeDeployment.statusMessage = L10n.t("ipa_health.hub_stale_update_btn")
+                    DeviceDeploymentService.shared.activeDeployment.detailMessage = err ?? ""
+                    SoundEffectService.shared.play(.error)
+                }
+                self.refreshStaleHubList()
+            }
+        }
+    }
+
+    internal func triggerSingleRepairAndDeploy() {
+        guard let vm = viewModel ?? AppViewModel.shared else { return }
+        repairCoordinator.startRepairAndDeploy(
+            target: .individual(game: game, mode: hubService.deploymentMode),
+            viewModel: vm,
+            device: deviceService.selectedDevice,
+            team: deviceService.selectedSigningTeam
+        ) { _, _ in
+            DispatchQueue.main.async {
+                self.refreshIpaHealthAndHubState()
+            }
+        }
+    }
+
+    internal func triggerMultiPortRepairAndDeploy() {
+        guard let vm = viewModel ?? AppViewModel.shared else { return }
+        let selected = selectedMultiPortGames
+        let failing = multiPortFailingSelectedGames
+        guard !failing.isEmpty else { return }
+        repairCoordinator.startRepairAndDeploy(
+            target: .multiPort(selectedGames: selected, failingGames: failing),
+            viewModel: vm,
+            device: deviceService.selectedDevice,
+            team: deviceService.selectedSigningTeam
+        ) { _, _ in
+            DispatchQueue.main.async {
+                self.refreshIpaHealthAndHubState()
+            }
         }
     }
 }

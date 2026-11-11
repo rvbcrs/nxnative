@@ -50,6 +50,23 @@ extension Translations {
         "port_modal.requirements_needed": "Action Required to Port Game",
         "port_modal.open_system_settings": "Open Settings",
         "library.rescan_tooltip": "Rescan Game Folders & Subfolders",
-        "library.rescan_now": "Scan Library"
+        "library.rescan_now": "Scan Library",
+        "build.disk_space_low": "Insufficient Disk Space",
+        "build.no_task_title": "No Active Build Task",
+        "build.try_again": "Try Again",
+        "build.copy_error": "Copy Error",
+        "settings_modal.open_ipa_folder_help": "Reveal the generated .ipa package in Finder",
+        "system.repair_all_help": "Verify and install any missing system tools and dependencies",
+        "controls.select_player_modal_title": "Select Player (1 - 8)",
+        "controls.no_controller_connected": "No physical controller connected",
+        "controls.connected_controllers_count": "%d controller(s) connected",
+        "controls.default_preset": "Default Preset",
+        "controls.active_badge": "Active",
+        "controls.keyboard_label": "Keyboard:",
+        "controls.gamepad_label": "Gamepad:",
+        "controls.mac_keyboard_title": "Mac Keyboard",
+        "controls.gamepad_active_status": "Gamepad Active",
+        "controls.keyboard_active_status": "No Gamepad (Keyboard Active)",
+        "update_modal.do_not_close": "Please do not close the app. NxNative Launcher will relaunch automatically."
     ]
 }

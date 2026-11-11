@@ -308,10 +308,17 @@ public struct SquareGameCardView: View {
     @ViewBuilder
     private var removalMenuButtons: some View {
         Button {
+            viewModel.gameToHide = game
+            viewModel.showHideConfirm = true
+        } label: {
+            Label(viewModel.tr("actions.hide_from_library"), systemImage: "eye.slash")
+        }
+
+        Button {
             viewModel.gameToRemove = game
             viewModel.showRemoveConfirm = true
         } label: {
-            Label(viewModel.tr("actions.remove_from_library"), systemImage: "eye.slash")
+            Label(viewModel.tr("actions.remove_from_library"), systemImage: "folder.badge.minus")
         }
 
         Button(role: .destructive) {
@@ -393,8 +400,9 @@ public struct SquareGameCardView: View {
                         Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
                     )
             )
+            .contentShape(Capsule())
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(NXPressableButtonStyle())
         .padding(max(3.5, 6.0 * cardScale))
     }
 }

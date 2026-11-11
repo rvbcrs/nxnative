@@ -4,7 +4,18 @@ import ShellUI
 /// The host layer's own words, from `Resources/Localizable.xcstrings` (English source, like ShellUI). The catalog is generated from
 /// `frontend/l10n/*.json` (`ios.host.*`) by `tools/l10n_shell_catalogs.py`: change a text there, not in the catalog.
 func hostText(_ key: String.LocalizationValue) -> String {
-    String(localized: key, bundle: HostStrings.bundle)
+    if let cap = HostStrings.captureBundle {
+        return String(localized: key, bundle: cap)
+    }
+    let activeLang = NXThemeManager.shared.currentLanguage
+    let enText = String(localized: key, bundle: NXTranslations.englishBundle(in: .module))
+    let tr = NXTranslations.translate(enText, language: activeLang)
+    if tr != enText {
+        return tr
+    }
+    let locBundle = NXTranslations.localizedBundle(in: .module, for: activeLang)
+    let localized = String(localized: key, bundle: locBundle)
+    return NXTranslations.translate(localized, language: activeLang)
 }
 
 enum HostStrings {

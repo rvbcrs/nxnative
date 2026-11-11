@@ -114,23 +114,36 @@ public final class DeviceDeploymentService: ObservableObject {
         guard !isDetecting else { return }
         isDetecting = true
 
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self = self else { return }
-            let devices = self.fetchConnectedDevices()
-            let teams = self.fetchSigningIdentities()
+        discoverConnectedDevicesAsync { _, _ in }
+    }
 
+    /// Runs bounded device + signing team discovery on a background queue, updating published device state immediately
+    /// when `devicectl` finishes and invoking `completion` on `DispatchQueue.main`.
+    public func discoverConnectedDevicesAsync(
+        completion: @escaping ([ConnectedAppleDevice], [DeveloperSigningTeam]) -> Void
+    ) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else {
+                DispatchQueue.main.async { completion([], []) }
+                return
+            }
+
+            let devices = self.fetchConnectedDevices()
             DispatchQueue.main.async {
                 self.connectedDevices = devices
-                self.signingTeams = teams
-
                 if self.selectedDevice == nil || !devices.contains(where: { $0.id == self.selectedDevice?.id }) {
                     self.selectedDevice = devices.first
                 }
+            }
+
+            let teams = self.fetchSigningIdentities()
+            DispatchQueue.main.async {
+                self.signingTeams = teams
                 if self.selectedSigningTeam == nil || !teams.contains(where: { $0.id == self.selectedSigningTeam?.id }) {
                     self.selectedSigningTeam = teams.first
                 }
-
                 self.isDetecting = false
+                completion(devices, teams)
             }
         }
     }
@@ -220,8 +233,27 @@ public final class DeviceDeploymentService: ObservableObject {
             var targetAppURL = appBundleURL
             var stagedRomfsURL: URL? = nil
 
-            // 1. If given an .ipa archive, extract Payload/*.app with cache support
+            // 1. If given an .ipa archive, validate integrity and extract Payload/*.app with cache support
             if appBundleURL.pathExtension.lowercased() == "ipa" {
+                if !isHubBootstrap {
+                    let health = IpaHealthService.shared.inspectSync(ipaURL: appBundleURL, titleIdHint: game?.titleId)
+                    if health.isUnusableArchive {
+                        DispatchQueue.main.async {
+                            self.failDeployment(
+                                category: .invalidIPA,
+                                title: "Pacote .ipa Corrompido ou Incompleto",
+                                detail: health.detailedExplanation
+                            )
+                        }
+                        return
+                    }
+                    if health.hasIpaDefect {
+                        DispatchQueue.main.async {
+                            self.activeDeployment.logLines.append("[WARN] Aviso no .ipa: \(health.detailedExplanation.replacingOccurrences(of: "\n", with: " "))")
+                        }
+                    }
+                }
+
                 let (appURL, romfsURL, extractError) = self.prepareExtractedApp(from: appBundleURL)
                 guard let extractedURL = appURL else {
                     DispatchQueue.main.async {
@@ -237,19 +269,12 @@ public final class DeviceDeploymentService: ObservableObject {
                 stagedRomfsURL = romfsURL
             }
 
-            // Also check if RomFS was built separately next to the IPA or game bundle
-            if stagedRomfsURL == nil {
-                let parentDir = appBundleURL.deletingLastPathComponent()
-                let candidates = [
-                    parentDir.appendingPathComponent("RomFS.img"),
-                    parentDir.appendingPathComponent("romfs.img")
-                ]
-                for c in candidates where FileManager.default.fileExists(atPath: c.path) {
-                    stagedRomfsURL = c
-                    DispatchQueue.main.async {
-                        self.activeDeployment.logLines.append("[OK] Detected external RomFS image: \(c.lastPathComponent)")
-                    }
-                    break
+            // Also check if RomFS was built separately next to the IPA or game bundle (game-specific stem/TitleID first!)
+            if stagedRomfsURL == nil,
+               let match = self.resolveExternalRomfsCandidate(near: appBundleURL, appBundle: targetAppURL) {
+                stagedRomfsURL = match
+                DispatchQueue.main.async {
+                    self.activeDeployment.logLines.append("[OK] Detected external RomFS image: \(match.lastPathComponent)")
                 }
             }
 
@@ -283,6 +308,59 @@ public final class DeviceDeploymentService: ObservableObject {
         }
     }
 
+    private func resolveExternalRomfsCandidate(near sourceURL: URL, appBundle: URL? = nil) -> URL? {
+        let fm = FileManager.default
+        let parentDir = sourceURL.deletingLastPathComponent()
+        let stem = sourceURL.deletingPathExtension().lastPathComponent
+
+        let expectedIdentity: RomfsExpectedIdentity? = {
+            if let bundle = appBundle, let id = RomfsIdentityVerifier.readIdentity(fromAppBundle: bundle) {
+                return id
+            }
+            if sourceURL.pathExtension.lowercased() == "ipa",
+               let id = RomfsIdentityVerifier.readIdentity(fromIpa: sourceURL) {
+                return id
+            }
+            return nil
+        }()
+
+        var candidates: [URL] = []
+        for s in RomfsIdentityVerifier.filenameVariants(of: stem) {
+            candidates.append(parentDir.appendingPathComponent("\(s).romfs.img"))
+            candidates.append(parentDir.appendingPathComponent("\(s).RomFS.img"))
+        }
+
+        var titleId: String? = expectedIdentity?.titleId
+        if titleId == nil,
+           let bundle = appBundle,
+           let bid = extractBundleIdentifier(from: bundle),
+           let range = bid.range(of: "(?:0100|0400)[0-9A-Fa-f]{12}", options: .regularExpression) {
+            titleId = String(bid[range]).uppercased()
+        }
+        if let tid = titleId {
+            candidates.append(parentDir.appendingPathComponent("\(tid).romfs.img"))
+            candidates.append(parentDir.appendingPathComponent("\(tid.lowercased()).romfs.img"))
+            candidates.append(parentDir.appendingPathComponent("\(tid).RomFS.img"))
+        }
+
+        candidates.append(parentDir.appendingPathComponent("RomFS.img"))
+        candidates.append(parentDir.appendingPathComponent("romfs.img"))
+
+        for c in candidates {
+            guard fm.fileExists(atPath: c.path) else { continue }
+            let resolved = c.resolvingSymlinksInPath()
+            if RomfsIdentityVerifier.verifyLocalImage(at: resolved, expected: expectedIdentity).valid {
+                return resolved
+            }
+        }
+
+        if let game = currentDeployingGame ?? AppViewModel.shared?.libraryGames.first(where: { $0.url.standardizedFileURL == sourceURL.standardizedFileURL }),
+           let hubMatched = NxHubDeploymentService.shared.locateRomfsImage(for: game, expectedIdentity: expectedIdentity) {
+            return hubMatched
+        }
+        return nil
+    }
+
     // MARK: - App Extraction with Fast Cache
     private func prepareExtractedApp(from ipaURL: URL) -> (URL?, URL?, String?) {
         let fm = FileManager.default
@@ -290,14 +368,30 @@ public final class DeviceDeploymentService: ObservableObject {
         let size = values?.fileSize ?? 0
         let mtime = Int(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)
 
-        let safeName = ipaURL.deletingPathExtension().lastPathComponent.replacingOccurrences(of: " ", with: "_")
-        let cacheDir = fm.urls(for: .cachesDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("nxnative/deploy_cache/\(safeName)_\(size)_\(mtime)")
+        let rawStem = ipaURL.deletingPathExtension().lastPathComponent
+        let safeName = rawStem.replacingOccurrences(of: " ", with: "_")
+        let deployCacheRoot = SystemDetector.shared.cachesDirectory.appendingPathComponent("deploy_cache")
+        let currentFolderName = "\(safeName)_\(size)_\(mtime)"
+        let cacheDir = deployCacheRoot.appendingPathComponent(currentFolderName)
+
+        // Prune older deploy_cache folders for the same game stem so stale v1.0.0 romfs.img images never shadow updates.
+        if let existingCaches = try? fm.contentsOfDirectory(at: deployCacheRoot, includingPropertiesForKeys: nil) {
+            let stalePrefixes = RomfsIdentityVerifier.filenameVariants(of: rawStem)
+                .map { $0.replacingOccurrences(of: " ", with: "_") + "_" }
+            for entry in existingCaches where entry.lastPathComponent != currentFolderName {
+                let entryName = entry.lastPathComponent
+                let entryForms = [entryName, entryName.precomposedStringWithCanonicalMapping, entryName.decomposedStringWithCanonicalMapping]
+                if stalePrefixes.contains(where: { pref in entryForms.contains(where: { $0.hasPrefix(pref) }) }) {
+                    try? fm.removeItem(at: entry)
+                }
+            }
+        }
 
         let payloadDir = cacheDir.appendingPathComponent("Payload")
         let stagedRomfs = cacheDir.appendingPathComponent("romfs.img")
 
         let stageEmbeddedRomfs: (URL) -> URL? = { appURL in
+            let expectedId = RomfsIdentityVerifier.readIdentity(fromAppBundle: appURL)
             let embedded = appURL.appendingPathComponent("romfs.img")
             if fm.fileExists(atPath: embedded.path) {
                 if !fm.fileExists(atPath: stagedRomfs.path) {
@@ -307,13 +401,13 @@ public final class DeviceDeploymentService: ObservableObject {
                 }
             }
             if fm.fileExists(atPath: stagedRomfs.path) {
-                return stagedRomfs
+                if RomfsIdentityVerifier.verifyLocalImage(at: stagedRomfs, expected: expectedId).valid {
+                    return stagedRomfs
+                }
+                // Stale or mismatched cached image — discard it and search canonical sources instead.
+                try? fm.removeItem(at: stagedRomfs)
             }
-            let nextDoorRomfs = ipaURL.deletingLastPathComponent().appendingPathComponent("RomFS.img")
-            if fm.fileExists(atPath: nextDoorRomfs.path) {
-                return nextDoorRomfs
-            }
-            return nil
+            return self.resolveExternalRomfsCandidate(near: ipaURL, appBundle: appURL)
         }
 
         // Check if cache already contains a valid extracted .app
@@ -343,46 +437,83 @@ public final class DeviceDeploymentService: ObservableObject {
         }
 
         let extractTimeout = max(60.0, (Double(size) / (25.0 * 1024.0 * 1024.0)) + 30.0)
+        let expectedBytes = max(Int64(1), Int64(size))
 
-        // Try using /usr/bin/ditto -x -k first (fast multithreaded unpacker on macOS) with dynamic watchdog
-        let ditto = Process()
-        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        ditto.arguments = ["-x", "-k", ipaURL.path, cacheDir.path]
-        try? ditto.run()
-
-        let dittoWatchdog = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
-        dittoWatchdog.schedule(deadline: .now() + extractTimeout)
-        dittoWatchdog.setEventHandler { [weak ditto] in
-            if let d = ditto, d.isRunning {
-                d.terminate()
-            }
-        }
-        dittoWatchdog.resume()
-        ditto.waitUntilExit()
-        dittoWatchdog.cancel()
-
-        // Fallback to /usr/bin/unzip if ditto failed
-        if ditto.terminationStatus != 0 {
-            let unzip = Process()
-            unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-            unzip.arguments = ["-q", "-o", ipaURL.path, "-d", cacheDir.path]
-            try? unzip.run()
-
-            let unzipWatchdog = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
-            unzipWatchdog.schedule(deadline: .now() + extractTimeout)
-            unzipWatchdog.setEventHandler { [weak unzip] in
-                if let u = unzip, u.isRunning {
-                    u.terminate()
+        func directoryAllocatedSize(_ url: URL) -> Int64 {
+            guard let enumerator = fm.enumerator(
+                at: url,
+                includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey],
+                options: [.skipsHiddenFiles]
+            ) else { return 0 }
+            var total: Int64 = 0
+            for case let fileURL as URL in enumerator {
+                let vals = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+                if vals?.isRegularFile == true {
+                    total += Int64(vals?.fileSize ?? 0)
                 }
             }
-            unzipWatchdog.resume()
-            unzip.waitUntilExit()
-            unzipWatchdog.cancel()
+            return total
         }
 
-        guard let items = try? fm.contentsOfDirectory(atPath: payloadDir.path),
+        @discardableResult
+        func runBoundedExtract(executable: String, arguments: [String]) -> Int32 {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: executable)
+            proc.arguments = arguments
+            proc.standardOutput = Pipe()
+            proc.standardError = Pipe()
+
+            let startTime = Date()
+            let progressTimer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+            progressTimer.schedule(deadline: .now() + 0.4, repeating: 0.4)
+            progressTimer.setEventHandler { [weak self, weak proc] in
+                guard let proc = proc, proc.isRunning else { return }
+                let elapsed = Date().timeIntervalSince(startTime)
+                if elapsed >= extractTimeout {
+                    proc.terminate()
+                    return
+                }
+                if let s = self {
+                    if !s.activeDeployment.isRunning {
+                        proc.terminate()
+                        return
+                    }
+                    let extracted = directoryAllocatedSize(cacheDir)
+                    let ratio = min(0.96, max(0.05, Double(extracted) / Double(expectedBytes)))
+                    let mapped = 0.15 + ratio * 0.13
+                    DispatchQueue.main.async {
+                        if s.activeDeployment.isRunning {
+                            s.activeDeployment.progressFraction = max(s.activeDeployment.progressFraction, mapped)
+                            s.activeDeployment.detailMessage = "Unpacked \(s.formatByteSize(extracted)) of \(s.formatByteSize(expectedBytes))..."
+                        }
+                    }
+                }
+            }
+
+            do {
+                try proc.run()
+                progressTimer.resume()
+                proc.waitUntilExit()
+                progressTimer.cancel()
+                return proc.terminationStatus
+            } catch {
+                progressTimer.cancel()
+                return -1
+            }
+        }
+
+        var status = runBoundedExtract(executable: "/usr/bin/ditto", arguments: ["-x", "-k", ipaURL.path, cacheDir.path])
+        if status != 0 && self.activeDeployment.isRunning {
+            try? fm.removeItem(at: cacheDir)
+            try? fm.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+            status = runBoundedExtract(executable: "/usr/bin/unzip", arguments: ["-q", "-o", ipaURL.path, "-d", cacheDir.path])
+        }
+
+        guard status == 0,
+              let items = try? fm.contentsOfDirectory(atPath: payloadDir.path),
               let appFolder = items.first(where: { $0.hasSuffix(".app") }) else {
-            return (nil, nil, "The .ipa archive does not contain a valid Payload/*.app directory.")
+            try? fm.removeItem(at: cacheDir)
+            return (nil, nil, "The .ipa archive could not be extracted or does not contain a valid Payload/*.app directory.")
         }
 
         let appURL = payloadDir.appendingPathComponent(appFolder)

@@ -6,16 +6,18 @@
 # 🎮 Supported Games & Platform Features Timeline
 > **Live Upstream Synchronization**: Verified compatibility matrix directly derived from [`seedds/nxnative`](https://github.com/seedds/nxnative) game profiles and host bring-up suites.
 
-[![Total Games](https://img.shields.io/badge/Verified%20Titles-149%20Playable-success.svg)](#complete-verified-games-catalog) [![Core Engine](https://img.shields.io/badge/Core%20Engine-seedds%2Fnxnative-informational.svg)](https://github.com/seedds/nxnative) [![4GB Ready](https://img.shields.io/badge/4GB%20RAM-34%20Games-blue.svg)](#hardware-tier-guide) [![8GB Ready](https://img.shields.io/badge/8GB%20RAM-109%20Games-purple.svg)](#hardware-tier-guide) [![16GB Enthusiast](https://img.shields.io/badge/16GB%20RAM-149%20Games-orange.svg)](#hardware-tier-guide)
+[![Total Games](https://img.shields.io/badge/Verified%20Titles-155%20Playable-success.svg)](#complete-verified-games-catalog) [![Core Engine](https://img.shields.io/badge/Core%20Engine-seedds%2Fnxnative-informational.svg)](https://github.com/seedds/nxnative) [![4GB Ready](https://img.shields.io/badge/4GB%20RAM-37%20Games-blue.svg)](#hardware-and-ram-tier-guide) [![8GB Ready](https://img.shields.io/badge/8GB%20RAM-114%20Games-purple.svg)](#hardware-and-ram-tier-guide) [![16GB Enthusiast](https://img.shields.io/badge/16GB%20RAM-155%20Games-orange.svg)](#hardware-and-ram-tier-guide)
 
-### 📑 Quick Navigation
-- [💻 Hardware & RAM Tier Guide](#hardware-ram-tier-guide)
-- [📚 Complete Verified Games Catalog (149 Titles)](#complete-verified-games-catalog)
-- [🚀 Platform Features Timeline (Newest to Oldest)](#platform-features-timeline-newest-to-oldest)
-- [🔄 How to Port an Unlisted Game](#how-to-port-an-unlisted-game)
+### Quick Navigation
+- [Hardware & RAM Tier Guide](#hardware-and-ram-tier-guide)
+- [Complete Verified Games Catalog (155 Titles)](#complete-verified-games-catalog)
+- [Platform Features Timeline (Newest to Oldest)](#platform-features-timeline)
+- [How to Port an Unlisted Game](#how-to-port-an-unlisted-game)
 
 ---
-## 💻 Hardware & RAM Tier Guide (Requires macOS 26.6+ Tahoe / iOS 26.0+ & Metal 4)
+## Hardware and RAM Tier Guide
+
+> **Requires macOS 26.6+ Tahoe / iOS 26.0+ & Metal 4**
 
 > [!IMPORTANT]
 > **OS & Metal 4 Requirement**: Because `nxnative` performs ahead-of-time native recompilation into ARM64 Mach-O code and translates shaders to **Apple Metal 4** (`MTL4CommandQueue`, `MTL4Compiler`, `MTL4MeshRenderPipelineDescriptor`), you **must run macOS 26.6 or later (macOS Tahoe)** with **Xcode 27.2+** on Mac, and **iOS 26.0+ / iPadOS 26.0+** on iPhone/iPad. Earlier OS versions (macOS 13–15, iOS 18) do not include Metal 4.
@@ -24,18 +26,18 @@ Use this guide to assess your Apple Silicon device's expected performance:
 
 | Memory Tier | Mac Hardware (Apple Silicon) | iPhone / iPad Hardware | Playable Titles | Target Performance |
 | :--- | :--- | :--- | :---: | :--- |
-| **4 GB RAM** | M1, M2, M3, M4 (Any Mac) | iPhone 15 Pro, 16 Pro, iPad Pro M1+ | **34 games** | Native 60 FPS • Lightweight 2D/3D |
-| **6 GB RAM** | M1, M2, M3, M4 (Any Mac) | iPhone 15 Pro, 16 Pro, iPad Pro M1+ | **87 games** | Native 60 FPS • Standard 3D Titles |
-| **8 GB RAM** | M1/M2/M3/M4 with 8GB+ RAM | iPhone 15 Pro / 16 / 16 Pro, iPad Air/Pro M1+ | **109 games** | 1080p/4K 60 FPS • Flagship 3D Open World |
-| **16 GB+ RAM**| M1 Pro/Max, M2 Pro/Max, M3 Pro/Max, M4 Pro | iPhone 16 Pro / iPad Pro M2/M4 | **149 games (100%)** | 4K 60 FPS • Heavyweight Unreal / Monolith Games |
+| **4 GB RAM** | M1, M2, M3, M4 (Any Mac) | iPhone 15 Pro, 16 Pro, iPad Pro M1+ | **37 games** | Native 60 FPS • Lightweight 2D/3D |
+| **6 GB RAM** | M1, M2, M3, M4 (Any Mac) | iPhone 15 Pro, 16 Pro, iPad Pro M1+ | **90 games** | Native 60 FPS • Standard 3D Titles |
+| **8 GB RAM** | M1/M2/M3/M4 with 8GB+ RAM | iPhone 15 Pro / 16 / 16 Pro, iPad Air/Pro M1+ | **114 games** | 1080p/4K 60 FPS • Flagship 3D Open World |
+| **16 GB+ RAM**| M1 Pro/Max, M2 Pro/Max, M3 Pro/Max, M4 Pro | iPhone 16 Pro / iPad Pro M2/M4 | **155 games (100%)** | 4K 60 FPS • Heavyweight Unreal / Monolith Games |
 
 > [!TIP]
 > **Unified Memory Advantage**: macOS and iOS share memory dynamically between the CPU and Metal GPU. A Mac with 8GB Unified Memory can run 83% of the catalog, while 16GB handles 100% of tested titles with high-resolution textures.
 
 ---
-## 📚 Complete Verified Games Catalog
+## Complete Verified Games Catalog
 
-Currently tracking **149 tested game profiles** (143 NVN, 3 OpenGL, 4 Vulkan):
+Currently tracking **155 tested game profiles** (149 NVN, 3 OpenGL, 4 Vulkan):
 
 | Game Title | Title ID | Tested Build | Engine & Backend | Min RAM (Mac) | Min iOS Silicon | Highlights & Notes |
 | :--- | :---: | :---: | :--- | :---: | :---: | :--- |
@@ -90,12 +92,12 @@ Currently tracking **149 tested game profiles** (143 NVN, 3 OpenGL, 4 Vulkan):
 | [FINAL FANTASY RESONANCE, Asian release](dm/games/0100B8A026F14000/README.md) | `0100B8A026F14000` | 1.0.1 | Unreal Engine 5.6.1 • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [FINAL FANTASY TACTICS - The Ivalice Chronicles](dm/games/010038B015560000/README.md) | `010038B015560000` | 1.4.0 | Square Enix's engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [FINAL FANTASY X/X-2 HD Remaster](dm/games/0100BC300CB48000/README.md) | `0100BC300CB48000` | 1.0.0 (base) | PhyreEngine (Virtuos) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
-| [Fire Emblem Engage](dm/games/0100A6301214E000/README.md) | `0100A6301214E000` | 2.0.0 | Unity 2020.3.18f1 IL2CPP, Wwise • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 2.0.0** |
+| [Fire Emblem Engage](dm/games/0100A6301214E000/README.md) | `0100A6301214E000` | 2.0.0 | Unity 2020.3.18f1 IL2CPP, Wwise • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps** |
 | [Fire Emblem Fortune's Weave](dm/games/04007EF01F8AE000/README.md) | `04007EF01F8AE000` | v131072 (Switch 2) | Intelligent Systems' engine, NintendoWare • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a dump, up to 120 fps |
 | [Fire Emblem: Three Houses](dm/games/010055D009F78000/README.md) | `010055D009F78000` | 1.2.0 | Koei Tecmo's KTGL • **NVN** | **8 GB** | A18+ (8GB) | ⚡ **60 fps with 1.2.0** |
 | [Ghost Trick: Phantom Detective](dm/games/010029B018432000/README.md) | `010029B018432000` | 1.0.0 (base) | Capcom's RE Engine, Wwise • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Hades](dm/games/0100535012974000/README.md) | `0100535012974000` | 1.0.38233 | Supergiant Games' engine (The Forge) • **Vulkan** | **6 GB** | A17 Pro+ (8GB) | Playable |
-| [Hades II](dm/games/0100A00019DE0000/README.md) | `0100A00019DE0000` | base game | Supergiant Games' engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
+| [Hades II](dm/games/0100A00019DE0000/README.md) | `0100A00019DE0000` | 1.0.141667 (and base game) | Supergiant Games' engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Hollow Knight](dm/games/0100633007D48000/README.md) | `0100633007D48000` | 1.5.12620 | Unity 6000.0.61f1 IL2CPP, FMOD • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Hollow Knight: Silksong](dm/games/010013C00E930000/README.md) | `010013C00E930000` | 1.0.30000 | Unity 6000.0.50f1 IL2CPP • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Hyrule Warriors: Age of Calamity](dm/games/01002B00111A2000/README.md) | `01002B00111A2000` | 1.3.0 | Koei Tecmo's KTGL • **NVN** | **6 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.3.0** |
@@ -115,23 +117,25 @@ Currently tracking **149 tested game profiles** (143 NVN, 3 OpenGL, 4 Vulkan):
 | [Mario vs. Donkey Kong](dm/games/0100B99019412000/README.md) | `0100B99019412000` | 1.0.1 (cartridge base) | Nintendo (sead / agl / gsys) • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Metroid Dread](dm/games/010093801237C000/README.md) | `010093801237C000` | 2.1.0 | MercurySteam's engine • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Metroid Prime Remastered](dm/games/010012101468C000/README.md) | `010012101468C000` | 1.0.0 (base) | Retro Studios' engine • **NVN** | **8 GB** | A18+ (8GB) | Playable |
-| [Minecraft Dungeons II](dm/games/0100A7C01B792000/README.md) | `0100A7C01B792000` | 1.1.3.0 | Unreal Engine 5, Wwise, Havok • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
+| [Minecraft Dungeons II](dm/games/0100A7C01B792000/README.md) | `0100A7C01B792000` | 1.1.3.0 | Unreal Engine 5, Wwise, Havok • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps, up to 120 on the Mac** |
 | [Monster Hunter Rise](dm/games/0100B04011742000/README.md) | `0100B04011742000` | 16.0.2 | Capcom's RE Engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 16.0.2** |
 | [Monster Train 2](dm/games/010051701FB46000/README.md) | `010051701FB46000` | 1.1.1 | Unity 2022.3.54f1 IL2CPP • **NVN** | **4 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.1.1** |
 | [Need for Speed: Hot Pursuit Remastered](dm/games/010029B0118E8000/README.md) | `010029B0118E8000` | 1.0.3 | Criterion's engine (Stellar Entertainment port) • **NVN** | **6 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.0.3** |
 | [NieR:Automata The End of YoRHa Edition](dm/games/010056B015FE8000/README.md) | `010056B015FE8000` | 1.0.3 | PlatinumGames' engine • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.0.3** |
 | [NieR:Automata The End of YoRHa Edition, Asian release](dm/games/0100B8E016F76000/README.md) | `0100B8E016F76000` | 1.0.3 | PlatinumGames' engine • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
-| [OCTOPATH TRAVELER](dm/games/010057D006492000/README.md) | `010057D006492000` | 1.0.5 | Unreal Engine 4.18 • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
+| [OCTOPATH TRAVELER](dm/games/010057D006492000/README.md) | `010057D006492000` | 1.0.5 | Unreal Engine 4.18 • **NVN** | **6 GB** | A17 Pro+ (8GB) | ⚡ **60 fps** |
 | [Octopath Traveler 0](dm/games/01005270232F2000/README.md) | `01005270232F2000` | 1.0.5 | Unreal Engine 5 • **NVN** | **4 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.0.5** |
 | [OCTOPATH TRAVELER II](dm/games/0100A3501946E000/README.md) | `0100A3501946E000` | 1.1.1 | Unreal Engine 4.27 • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.1.1** |
 | [ŌKAMI HD](dm/games/0100276009872000/README.md) | `0100276009872000` | 1.0.0 (base) | Clover Studio's PS2 engine, remastered; CRIWARE • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
+| [Ori and the Blind Forest: Definitive Edition](dm/games/010061D00DB74000/README.md) | `010061D00DB74000` | 1.0.2 | Unity 2018.4.1f1 IL2CPP, FMOD • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
+| [Ori and the Will of the Wisps](dm/games/01008DD013200000/README.md) | `01008DD013200000` | 1.2.1 | Unity 2018.4.24f1 IL2CPP, Wwise • **NVN** | **8 GB** | A18+ (8GB) | Playable |
 | [Paper Mario: The Origami King](dm/games/0100A3900C3E2000/README.md) | `0100A3900C3E2000` | 1.0.1 | Intelligent Systems' engine on NintendoWare • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Paper Mario: The Thousand-Year Door](dm/games/0100ECD018EBE000/README.md) | `0100ECD018EBE000` | 1.0.1 | Intelligent Systems' engine on NintendoWare • **NVN** | **8 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.0.1** |
 | [Patrick's Parabox](dm/games/0100E44016C22000/README.md) | `0100E44016C22000` | 1.0.1 | Unity 2020.3.30f1 IL2CPP • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Persona 4 Golden](dm/games/010062B01525C000/README.md) | `010062B01525C000` | 1.0.2 | Atlus in-house (CRI middleware) • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Persona 5 Royal](dm/games/01005CA01580E000/README.md) | `01005CA01580E000` | 1.0.2 | Atlus GFD / Needle (CRI middleware) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Pikmin 4](dm/games/0100B7C00933A000/README.md) | `0100B7C00933A000` | 1.1.1 | Unreal Engine 4.26.2 • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps, up to 120 on the Mac** |
-| [Pokémon Brilliant Diamond](dm/games/0100000011D90000/README.md) | `0100000011D90000` | 1.3.0 | Unity 2019.4.27f1 IL2CPP • **NVN** | **8 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.3.0** |
+| [Pokémon Brilliant Diamond](dm/games/0100000011D90000/README.md) | `0100000011D90000` | 1.3.0 | Unity 2019.4.27f1 IL2CPP • **NVN** | **8 GB** | A17 Pro+ (8GB) | ⚡ **60 fps** |
 | [Pokémon Legends: Arceus](dm/games/01001F5010DFA000/README.md) | `01001F5010DFA000` | 1.1.1 | Game Freak's engine (between Sword's and Trinity) • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Pokémon Legends: Z-A](dm/games/0100F43008C44000/README.md) | `0100F43008C44000` | 2.0.2 | Game Freak's Trinity engine • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Pokémon Pokopia](dm/games/0400A3A01EE4C000/README.md) | `0400A3A01EE4C000` | v655360 (Switch 2) | Koei Tecmo's KTGL • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a dump |
@@ -143,9 +147,11 @@ Currently tracking **149 tested game profiles** (143 NVN, 3 OpenGL, 4 Vulkan):
 | [Portal 2](dm/games/0100ABD01785C000/README.md) | `0100ABD01785C000` | 1.0.3 | Valve's Source engine (21 NROs) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Princess Peach: Showtime!](dm/games/01007A3009184000/README.md) | `01007A3009184000` | 1.0.0 | Unreal Engine 4.27 (Good-Feel), Wwise • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.0.0** |
 | [Raging Loop](dm/games/010020400E1C2000/README.md) | `010020400E1C2000` | 1.0.0 (base) | Unity 2018.3.10f1 IL2CPP • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
+| [Red Dead Redemption](dm/games/01007820196A6000/README.md) | `01007820196A6000` | 1.0.7 | Rockstar's RAGE (Double Eleven port) • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Return of the Obra Dinn](dm/games/010032E00E6E2000/README.md) | `010032E00E6E2000` | 1.0.1 | Unity 2017.4.28f1 IL2CPP • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Rhythm Heaven Groove](dm/games/0100D9F01D474000/README.md) | `0100D9F01D474000` | 1.0.0 (base) | Nintendo's own 2D engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [ROMANCE OF THE THREE KINGDOMS 8 REMAKE](dm/games/0100C2A01A730000/README.md) | `0100C2A01A730000` | 1.1.3 | Koei Tecmo's KTGL • **NVN** | **6 GB** | A17 Pro+ (8GB) | controller only |
+| [ROMANCE OF THE THREE KINGDOMS XIV: Diplomacy and Strategy Expansion Pack](dm/games/0100ED7012DB2000/README.md) | `0100ED7012DB2000` | 1.0.10 | Koei Tecmo's KTGL • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
 | [Sea of Stars](dm/games/01008C0016544000/README.md) | `01008C0016544000` | 2.0.59001 | Unity 2021.3.25f1 IL2CPP • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
 | [SHIN MEGAMI TENSEI V: Vengeance](dm/games/010069C01AB82000/README.md) | `010069C01AB82000` | 1.0.3 | Unreal Engine 4.27 • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.0.3** |
 | [Silver Pines](dm/games/0100D5B026844000/README.md) | `0100D5B026844000` | 1.0.0 (base) | Unity 6000.3.15f1 IL2CPP • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
@@ -159,7 +165,7 @@ Currently tracking **149 tested game profiles** (143 NVN, 3 OpenGL, 4 Vulkan):
 | [Streets of Rage 4](dm/games/0100EC9010258000/README.md) | `0100EC9010258000` | 1.0.9 | MonoGame (C# → C++ by BRUTE) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Subnautica](dm/games/0100429011144000/README.md) | `0100429011144000` | 1.23.83358 | Unity 2019.4.36f1 IL2CPP, FMOD • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Subnautica: Below Zero](dm/games/010014C011146000/README.md) | `010014C011146000` | 1.23.55063 | Unity 2019.4.36f1 IL2CPP, FMOD • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
-| [Super Mario 3D All-Stars](dm/games/010049900F546000/README.md) | `010049900F546000` | 1.1.4 | a launcher (sead / agl), [Super Mario 64](010049900F546001/README.md) (Nintendo's N64 layer), [Super Mario Sunshine](010049900F546002/README.md) (NERD's Hagi); Galaxy is 32-bit ARM • **NVN, Vulkan** | **6 GB** | A17 Pro+ (8GB) | Super Mario 64 and Sunshine; Galaxy is 32-bit ARM, which Apple silicon cannot run |
+| [Super Mario 3D All-Stars](dm/games/010049900F546000/README.md) | `010049900F546000` | 1.1.4 | a launcher (sead / agl), [Super Mario 64](dm/games/010049900F546001/README.md) (Nintendo's N64 layer), [Super Mario Sunshine](dm/games/010049900F546002/README.md) (NERD's Hagi); Galaxy is 32-bit ARM • **NVN, Vulkan** | **6 GB** | A17 Pro+ (8GB) | Super Mario 64 and Sunshine; Galaxy is 32-bit ARM, which Apple silicon cannot run |
 | [Super Mario 3D World + Bowser's Fury](dm/games/010028600EBDA000/README.md) | `010028600EBDA000` | 1.2.2 | Nintendo EPD (sead / agl, NintendoWare) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Super Mario Bros. Wonder](dm/games/010015100B514000/README.md) | `010015100B514000` | 1.2.1 (and 1.0.0) | Nintendo EPD (sead / agl) • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
 | [Super Mario Galaxy](dm/games/010099C022B96000/README.md) | `010099C022B96000` | 1.3.1 | NERD's Hagi Wii layer (recompiled PowerPC) • **Vulkan** | **4 GB** | A17 Pro+ (8GB) | Playable |
@@ -179,7 +185,9 @@ Currently tracking **149 tested game profiles** (143 NVN, 3 OpenGL, 4 Vulkan):
 | [The Legend of Zelda: Ocarina of Time](dm/games/0400486024DEC000/README.md) | `0400486024DEC000` | v131072 (Switch 2) | Nintendo EPD's sead, agl, gsys, Havok, CRIWARE • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a NUP |
 | [The Legend of Zelda: Skyward Sword HD](dm/games/01002DA013484000/README.md) | `01002DA013484000` | 1.0.1 | Nintendo's Wii-era engine, ported by Tantalus • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [The Legend of Zelda: Tears of the Kingdom](dm/games/0100F2C0115B6000/README.md) | `0100F2C0115B6000` | 1.4.3 | Nintendo EPD (sead / agl / gsys) • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.4.3** |
+| [The Rogue Prince of Persia](dm/games/01008D9022462000/README.md) | `01008D9022462000` | 1.1.0 | Unity 6000.0.64f1 IL2CPP, FMOD • **NVN** | **4 GB** | A17 Pro+ (8GB) | ⚡ **60 fps, up to 120 on the Mac** |
 | [TRIANGLE STRATEGY](dm/games/0100CC80140F8000/README.md) | `0100CC80140F8000` | 1.1.1 | Unreal Engine 4.27 • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.1.1** |
+| [TUNIC](dm/games/0100DA801624E000/README.md) | `0100DA801624E000` | 1.0.3 | Unity 2020.3.36f1 IL2CPP, FMOD • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Unicorn Overlord](dm/games/010069401ADB8000/README.md) | `010069401ADB8000` | 1.05 | Vanillaware's engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Unicorn Overlord, Asian release](dm/games/010054B01AD92000/README.md) | `010054B01AD92000` | 1.05 | Vanillaware's engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Well Dweller](dm/games/0100217023F6C000/README.md) | `0100217023F6C000` | 1.0.0 | GameMaker Studio 2 (its runner) • **OpenGL** | **6 GB** | A17 Pro+ (8GB) | Playable |
@@ -190,11 +198,19 @@ Currently tracking **149 tested game profiles** (143 NVN, 3 OpenGL, 4 Vulkan):
 | [Yoshi's Crafted World](dm/games/01006000040C2000/README.md) | `01006000040C2000` | 1.0.1 | Unreal Engine 4.18 era (Good-Feel) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 
 ---
-## 🚀 Platform Features Timeline (Newest to Oldest)
+## Platform Features Timeline
 
 A complete, deduplicated chronology of every milestone and capability introduced to the NxNative platform:
 
-### 🌟 Current Build (v1.9.7 / Latest) — *November 2026*
+### v2.1.0 — *November 2026*
+> **Onboarding Wizard, Direct DMG Auto-Updater, iOS AFC USB RomFS & Upstream NativeAOT Sync**
+
+- **Guided Onboarding Wizard**: First-run setup assistant checking Xcode CLI tools, Homebrew, .NET, Python, Switch decryption keys, and local artwork assets.
+- **Direct DMG Self-Updater & Rate-Limit Protection**: Installs GitLab `.dmg` releases directly from the launcher, adds 30-minute cooldowns on background fetches, eliminates redundant mirror retries, and handles HTTP 429 API backoff.
+- **iOS AFC USB Transfer & IPA Auto-Repair**: Direct USB RomFS transfer with cryptographic identity verification, package health checks, and updated iOS shell visual themes.
+- **Zelda: Ocarina of Time (`0400486024DEC000`) 4K Render-Scale & Isolated Patching**: Dedicated render-scale patcher (720p/1080p/1440p/4K/Ultrawide), prebuilt `dmhost`, and isolated patch workflow alongside upstream NativeAOT / Vulkan / MSAA advances.
+
+### Current Build (v1.9.7) — *November 2026*
 > **The Legend of Zelda: Ocarina of Time (Switch 2), Bundled ZBIC NSO Decompression & 144+ Native macOS Games**
 
 - **The Legend of Zelda: Ocarina of Time (`0400486024DEC000` - Switch 2) Support**: Full Switch 2 profile (`v0` & `v131072`), NVN2 task/mesh shader translation to Metal, Ampere `F2IP`/`LDSM` fixes, NDVE compute movie scaling, `pool_skip_retired` scene transition memory optimization, Kokiri Forest GPU heightmap preservation, and SDK 22 Ocarina note-playing service stubs.
@@ -286,7 +302,7 @@ A complete, deduplicated chronology of every milestone and capability introduced
 
 ---
 
-## 🔄 How to Port an Unlisted Game
+## How to Port an Unlisted Game
 
 Want to run a game not currently listed in the catalog? Follow these steps:
 

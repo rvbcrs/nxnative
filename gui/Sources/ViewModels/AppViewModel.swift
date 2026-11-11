@@ -26,6 +26,7 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         public static let savedLibraryCardScale = "NXNative_SavedLibraryCardScale"
         public static let savedLauncherLanguage = "NXNative_SavedLauncherLanguage"
         public static let savedHiddenGamePaths = "NXNative_SavedHiddenGamePaths"
+        public static let savedRemovedGamePaths = "NXNative_SavedRemovedGamePaths"
         public static let savedRomfsSeparate = "NXNative_SavedRomfsSeparate"
         public static let savedAutoRomfsSplitLimitGB = "NXNative_SavedAutoRomfsSplitLimitGB"
         public static let savedCustomCertP12Path = "NXNative_SavedCustomCertP12Path"
@@ -39,7 +40,25 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         public static let savedLastPlayedDates = "NXNative_SavedLastPlayedDates"
         public static let savedActiveGroupFilter = "NXNative_SavedActiveGroupFilter"
         public static let savedActiveSortOption = "NXNative_SavedActiveSortOption"
+        public static let hasCompletedOnboarding = "NXNative_HasCompletedOnboarding"
     }
+    
+    // MARK: - Onboarding (First-Launch Full-Screen Flow)
+    @Published public var isShowingOnboarding: Bool = false
+    @Published public var onboardingStep: OnboardingStep = .language
+    @Published public var onboardingLanguageFocusIndex: Int = 0
+    @Published public var onboardingProgress: Double = 0.0
+    @Published public var onboardingStatusMessage: String = ""
+    @Published public var onboardingSubstatusMessage: String = ""
+    @Published public var onboardingIsInstalling: Bool = false
+    @Published public var onboardingWaitingForAppleCLT: Bool = false
+    @Published public var onboardingInstallError: String? = nil
+    @Published public var onboardingEstimatedTotalBytes: Int64 = 0
+    @Published public var onboardingComponentCount: Int = 0
+    internal var onboardingStepStart: Double = 0.0
+    internal var onboardingStepEnd: Double = 0.0
+    internal var onboardingPollTimer: DispatchSourceTimer? = nil
+    internal var onboardingTrickleTimer: DispatchSourceTimer? = nil
     
     // MARK: - Workspace & Paths
     @Published public var defaultInstallPath: String = ""
@@ -60,6 +79,8 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
     internal var nextCloneAttempt: Date = .distantPast
     internal var nextDependencyAttempt: Date = .distantPast
     internal var nextMetalAttempt: Date = .distantPast
+    internal var isAutoProvisioningDependencies: Bool = false
+    internal var hasCompletedInitialProvisioningPass: Bool = false
     
     // MARK: - Keys
     @Published public var prodKeysPath: String = "" {
@@ -111,6 +132,12 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
     @Published public var gameForPortModal: SelectableGame? = nil
     @Published public var autoDeployToDeviceOnFinish: Bool = false
     @Published public var buildingGameId: String? = nil
+
+    // MARK: - Repair & Re-Port Queue Overrides (Transient per-build, never persisted)
+    internal var repairOverrideOutputFolder: URL? = nil
+    internal var repairOverrideAppName: String? = nil
+    internal var repairOverrideRomfsSeparate: Bool? = nil
+    internal var repairOverrideAllowOtherMetal: Bool? = nil
     
     public func isGameAlreadyPorted(_ selectable: SelectableGame) -> Bool {
         let cleanSelectable = GameScanner.shared.cleanGameTitle(selectable.name).lowercased()
@@ -188,9 +215,11 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
             if let game = gameForSettingsSheet {
                 activeSettingsConfig = GameRuntimeConfig.load(for: game)
                 settingsModalFocusIndex = 0
+                iosDeploymentTab = .multiPort
             }
         }
     }
+    @Published public var iosDeploymentTab: IosDeploymentTab = .multiPort
     @Published public var activeSettingsConfig: GameRuntimeConfig = GameRuntimeConfig()
     internal var runtimeConfigCache: [String: GameRuntimeConfig] = [:]
     @Published public var settingsModalFocusIndex: Int = 0
@@ -226,23 +255,35 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
             UserDefaults.standard.set(Array(hiddenGamePaths), forKey: StorageKeys.savedHiddenGamePaths)
         }
     }
+    @Published public var removedGamePaths: Set<String> = [] {
+        didSet {
+            UserDefaults.standard.set(Array(removedGamePaths), forKey: StorageKeys.savedRemovedGamePaths)
+        }
+    }
+    @Published public var gameToHide: PortedGame? = nil
+    @Published public var showHideConfirm: Bool = false
     @Published public var gameToRemove: PortedGame? = nil
     @Published public var showRemoveConfirm: Bool = false
     @Published public var gameToTrash: PortedGame? = nil
     @Published public var showTrashConfirm: Bool = false
     
     // MARK: - Non-Switch Games & Filtering & Sorting
+    internal var isInitializing: Bool = true
     @Published public var savedNonSwitchAppPaths: [String] = [] {
         didSet {
             UserDefaults.standard.set(savedNonSwitchAppPaths, forKey: StorageKeys.savedNonSwitchAppPaths)
-            refreshLibrary()
+            if !isInitializing {
+                refreshLibrary()
+            }
         }
     }
     @Published public var nonSwitchGameFolders: [URL] = [] {
         didSet {
             let paths = nonSwitchGameFolders.map { $0.path }
             UserDefaults.standard.set(paths, forKey: StorageKeys.savedNonSwitchGameFolders)
-            refreshLibrary()
+            if !isInitializing {
+                refreshLibrary()
+            }
         }
     }
     @Published public var lastPlayedTimestamps: [String: Double] = [:] {
@@ -287,13 +328,36 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         PlayTimeService.shared.formattedPlayTime(for: game)
     }
     
-    public func addNonSwitchGame(url: URL) {
-        let path = url.standardized.path
-        guard FileManager.default.fileExists(atPath: path), url.pathExtension.lowercased() == "app" else { return }
+    public func addNonSwitchGame(url: URL, autoRefresh: Bool = true) {
+        let clean = url.standardizedFileURL
+        let path = clean.path
+        guard FileManager.default.fileExists(atPath: path), clean.pathExtension.lowercased() == "app" else { return }
+        hiddenGamePaths.remove(path)
+        hiddenGamePaths.remove(url.path)
+        hiddenGamePaths.remove(clean.standardized.path)
+        removedGamePaths.remove(path)
+        removedGamePaths.remove(url.path)
+        removedGamePaths.remove(clean.standardized.path)
         if !savedNonSwitchAppPaths.contains(path) {
             var paths = savedNonSwitchAppPaths
             paths.append(path)
             savedNonSwitchAppPaths = paths
+        }
+        let parent = clean.deletingLastPathComponent().standardizedFileURL
+        if !nonSwitchGameFolders.contains(where: { $0.standardizedFileURL.path == parent.path }) {
+            nonSwitchGameFolders.append(parent)
+        }
+        if !gameFolders.contains(where: { $0.standardizedFileURL.path == parent.path }) {
+            gameFolders.append(parent)
+        }
+        if autoRefresh {
+            DispatchQueue.main.async {
+                self.selectedTab = 0
+                self.refreshLibrary(focusOnOutputURL: clean)
+                SoundEffectService.shared.play(.click)
+                let name = clean.deletingPathExtension().lastPathComponent
+                self.logs.append(LogEntry(level: .success, message: "Added \(name) to Library."))
+            }
         }
     }
     
@@ -341,6 +405,12 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
     @Published public var showAboutSheet: Bool = false
     @Published public var showUpdateSheet: Bool = false
     @Published public var showControlsGuideSheet: Bool = false
+    @Published public var showNxDeploymentBatchModal: Bool = false
+    
+    public func openNxDeploymentBatchModal() {
+        SoundEffectService.shared.play(.click)
+        showNxDeploymentBatchModal = true
+    }
     @Published public var isCheckingUpdate: Bool = false
     @Published public var updateInfo: UpdateInfo? = nil
     @Published public var isApplyingUpdate: Bool = false
@@ -534,6 +604,9 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         didSet {
             UserDefaults.standard.set(launcherLanguage.rawValue, forKey: StorageKeys.savedLauncherLanguage)
             LocalizationService.shared.currentLanguage = launcherLanguage
+            DispatchQueue.main.async {
+                MenuBarManager.shared.refreshLocalizedUI()
+            }
         }
     }
     
@@ -590,6 +663,7 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         installer.delegate = self
         updateChecker.delegate = self
         
+        SystemDetector.shared.ensureStorageDirectoriesAndSymlinks()
         let root = SystemDetector.shared.resolveRootDirectory()
         self.defaultInstallPath = root.path
         
@@ -749,6 +823,9 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         if let savedHidden = UserDefaults.standard.stringArray(forKey: StorageKeys.savedHiddenGamePaths) {
             self.hiddenGamePaths = Set(savedHidden)
         }
+        if let savedRemoved = UserDefaults.standard.stringArray(forKey: StorageKeys.savedRemovedGamePaths) {
+            self.removedGamePaths = Set(savedRemoved)
+        }
         
         // Force one-time cleanup of legacy image cache containing old eShop icons / uncropped console headers
         let legacyCacheCleanKey = "nxnative_cleaned_legacy_image_cache_v2_2_0"
@@ -757,11 +834,12 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
             UserDefaults.standard.set(true, forKey: legacyCacheCleanKey)
         }
         
+        self.isInitializing = false
+        evaluateInitialOnboardingState()
         InputProfileManager.shared.exportActiveMappingToDisk(libraryFolder: self.libraryFolder)
         loadLibraryCache()
         scanAllGameFolders()
         refreshLibrary()
-        checkForUpdates(showModalIfAvailable: true)
         loadCompatibleGames()
         updateDockIcon()
         setupWindowMinimizeIconObserver()
@@ -775,10 +853,15 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
             self.scanAllGameFolders()
         }
         
-        NotificationService.shared.requestAuthorization()
         setupControllerNavigation()
         detectSDKVersion()
-        startAutoProvisioning()
+        if !isShowingOnboarding {
+            checkForUpdates(showModalIfAvailable: true)
+            NotificationService.shared.requestAuthorization()
+            startAutoProvisioning()
+        } else {
+            recalculateOnboardingEstimate()
+        }
         
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
@@ -792,7 +875,6 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = []
         panel.prompt = "Select .p12 Certificate"
         panel.message = "Choose your custom Apple Developer Certificate (.p12)."
         if panel.runModal() == .OK, let url = panel.url {
@@ -805,7 +887,6 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = []
         panel.prompt = "Select .mobileprovision"
         panel.message = "Choose your custom Provisioning Profile (.mobileprovision)."
         if panel.runModal() == .OK, let url = panel.url {

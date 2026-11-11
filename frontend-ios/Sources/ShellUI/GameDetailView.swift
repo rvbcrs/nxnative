@@ -10,6 +10,7 @@ public struct GameDetailView: View {
     /// Off where the game's cover and title are already in view, as beside the library's hero.
     public var showsHeader: Bool
     @Environment(\.shellAskDelete) private var askDelete
+    @ObservedObject private var themeManager: NXThemeManager = .shared
     public init(detail: GameDetail, actions: ShellActions = ShellActions(), showsPrimaryAction: Bool = true, showsHeader: Bool = true) {
         self.detail = detail
         self.actions = actions
@@ -20,14 +21,14 @@ public struct GameDetailView: View {
         VStack(alignment: .leading, spacing: 30) {
             if showsHeader || showsPrimaryAction { header }
             ForEach(detail.sections) { section in
-                group(section.title) {
+                group(ShellStrings.setting(section.title)) {
                     // The button mapping is one row here and opens a card of its own, as a long choice list does.
                     if section.id == PadMappingRows.sectionID {
                         PadMappingEntryRow(gameID: detail.id, rows: section.rows, targetID: "set.row.padMapping")
                     } else {
                         ForEach(section.rows) { row in
                             // Equatable on its row: a change re-renders the changed row only, not every row of the game.
-                            SettingControl(gameID: detail.id, row: row) { actions.onChange(detail.id, row.id, $0) }.equatable()
+                            SettingControl(gameID: detail.id, row: row, language: themeManager.currentLanguage) { actions.onChange(detail.id, row.id, $0) }.equatable()
                             if row.id != section.rows.last?.id { divider }
                         }
                     }
@@ -178,10 +179,14 @@ struct SettingControl: View, Equatable {
     let row: SettingRow
     /// The focus ids of the row's controls start with this, so a panel can tell its own from the library's.
     var targetPrefix = "set.row."
+    var language: AppLanguage = NXThemeManager.shared.currentLanguage
     let change: (String) -> Void
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.gameID == rhs.gameID && lhs.row == rhs.row }
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.gameID == rhs.gameID && lhs.row == rhs.row && lhs.language == rhs.language
+    }
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.shellPickChoice) private var pickChoice
+    @ObservedObject private var themeManager: NXThemeManager = .shared
     /// The row's width, once measured, for the segmented-or-list rule.
     @State private var width: CGFloat?
     var body: some View {
@@ -231,18 +236,18 @@ struct SettingControl: View, Equatable {
     }
     private var label: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(row.label).shellType(ShellType.settingLabel).fixedSize(horizontal: false, vertical: true)
-            if !row.note.isEmpty { Text(row.note).shellType(ShellType.note).foregroundStyle(.white.opacity(0.5)).fixedSize(horizontal: false, vertical: true) }
+            Text(ShellStrings.setting(row.label)).shellType(ShellType.settingLabel).fixedSize(horizontal: false, vertical: true)
+            if !row.note.isEmpty { Text(ShellStrings.setting(row.note)).shellType(ShellType.note).foregroundStyle(.white.opacity(0.5)).fixedSize(horizontal: false, vertical: true) }
             if row.fromShell { FromSettingsMark() }
         }
     }
     private func segmented(_ rows: [[SettingOption]]) -> some View {
-        SegmentedChoice(label: row.label, rows: rows, value: row.value, targetPrefix: "\(targetPrefix)\(row.id).", enabled: row.enabled,
+        SegmentedChoice(label: ShellStrings.setting(row.label), rows: rows, value: row.value, targetPrefix: "\(targetPrefix)\(row.id).", enabled: row.enabled,
                         change: change)
     }
     /// Many or long options: label and current value in one compact row that opens the list.
     private func valueRow(_ options: [SettingOption]) -> some View {
-        ChoiceValueRow(row: row, valueLabel: options.first { $0.id == row.value }?.label ?? row.value) {
+        ChoiceValueRow(row: row, valueLabel: ShellStrings.setting(options.first { $0.id == row.value }?.label ?? row.value)) {
             pickChoice?(ChoiceRequest(gameID: gameID, row: row))
         }
         .shellTarget("\(targetPrefix)\(row.id)", enabled: row.enabled, radius: 11) { pickChoice?(ChoiceRequest(gameID: gameID, row: row)) }
@@ -274,15 +279,16 @@ struct SegmentedChoice: View {
                 EqualRow(spacing: 2) {
                     ForEach(options) { option in
                         let chosen = value == option.id
+                        let optLabel = ShellStrings.setting(option.label)
                         Button { change(option.id) } label: {
-                            Text(option.label).shellText(13.5, chosen ? .bold : .medium).lineLimit(1)
+                            Text(optLabel).shellText(13.5, chosen ? .bold : .medium).lineLimit(1)
                                 .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 40)
                                 .foregroundStyle(chosen ? .black : .white.opacity(0.75))
                                 .background(chosen ? ShellPalette.cream : .clear, in: RoundedRectangle(cornerRadius: 8))
                                 .contentShape(RoundedRectangle(cornerRadius: 8))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(label + ", " + option.label)
+                        .accessibilityLabel(label + ", " + optLabel)
                         .accessibilityAddTraits(chosen ? .isSelected : [])
                         .shellTarget(targetPrefix + option.id, enabled: enabled, radius: 8) { change(option.id) }
                     }

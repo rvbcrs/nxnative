@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import UniformTypeIdentifiers
 
 private var isSwitchingToManualOrder = false
 
@@ -14,9 +15,7 @@ extension AppViewModel {
 
     // MARK: - Library Operations (Privacy-guarded)
     private var libraryCacheURL: URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("nxnative")
-        try? FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
+        let appSupport = SystemDetector.shared.appSupportDirectory
         return appSupport.appendingPathComponent("library_cache.json")
     }
 
@@ -26,7 +25,10 @@ extension AppViewModel {
               !cached.isEmpty else {
             return
         }
-        let visible = LibraryOrder.apply(to: cached.filter { !self.hiddenGamePaths.contains($0.url.standardized.path) })
+        let visible = LibraryOrder.apply(to: cached.filter {
+            !self.hiddenGamePaths.contains($0.url.standardized.path) &&
+            !self.removedGamePaths.contains($0.url.standardized.path)
+        })
         self.libraryGames = visible
         self.reconcileLibraryFocusState()
     }
@@ -62,12 +64,22 @@ extension AppViewModel {
             }
         }
         
+        for folder in gameFolders {
+            let std = folder.standardizedFileURL
+            if !searchDirs.contains(where: { $0.standardizedFileURL.path == std.path }) {
+                searchDirs.append(std)
+            }
+        }
+        
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             let extraURLs = self.savedNonSwitchAppPaths.map { URL(fileURLWithPath: $0) }
             let games = LibraryScanner.shared.scan(directories: searchDirs, extraAppURLs: extraURLs)
             DispatchQueue.main.async {
-                let visible = LibraryOrder.apply(to: games.filter { !self.hiddenGamePaths.contains($0.url.standardized.path) })
+                let visible = LibraryOrder.apply(to: games.filter {
+                    !self.hiddenGamePaths.contains($0.url.standardized.path) &&
+                    !self.removedGamePaths.contains($0.url.standardized.path)
+                })
                 self.libraryGames = visible
                 self.saveLibraryCache(games: visible)
                 self.reconcileLibraryFocusState(preferredPortedURL: focusOnOutputURL)
@@ -83,6 +95,7 @@ extension AppViewModel {
                         }
                     }
                     DeviceDeploymentService.shared.syncInstalledApps(with: visible)
+                    MemoryOptimizer.shared.scheduleIdleOptimization(viewModel: self, delay: 2.0, purgeThumbnails: false)
                 }
             }
         }
@@ -114,8 +127,18 @@ extension AppViewModel {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
     
-    public func removeGameFromLibrary(_ game: PortedGame) {
+    public func hideGameFromLibrary(_ game: PortedGame) {
         hiddenGamePaths.insert(game.url.standardized.path)
+        SoundEffectService.shared.play(.click)
+        logs.append(LogEntry(level: .info, message: "Hidden from library: \(game.name) (can be restored in Settings)"))
+        refreshLibrary()
+    }
+
+    public func removeGameFromLibrary(_ game: PortedGame) {
+        let stdPath = game.url.standardized.path
+        removedGamePaths.insert(stdPath)
+        hiddenGamePaths.remove(stdPath)
+        savedNonSwitchAppPaths.removeAll { $0 == stdPath || $0 == game.url.path }
         SoundEffectService.shared.play(.click)
         logs.append(LogEntry(level: .warning, message: "Removed from library: \(game.name) (files preserved on disk)"))
         refreshLibrary()
@@ -136,11 +159,21 @@ extension AppViewModel {
         refreshLibrary()
     }
 
+    public func restoreAllRemovedGames() {
+        let count = removedGamePaths.count
+        removedGamePaths.removeAll()
+        SoundEffectService.shared.play(.click)
+        logs.append(LogEntry(level: .success, message: "Restored \(count) removed games to library"))
+        refreshLibrary()
+    }
+
     public func deleteGameToTrash(_ game: PortedGame) {
         do {
             var resultingURL: NSURL?
             try FileManager.default.trashItem(at: game.url, resultingItemURL: &resultingURL)
             hiddenGamePaths.remove(game.url.standardized.path)
+            removedGamePaths.remove(game.url.standardized.path)
+            savedNonSwitchAppPaths.removeAll { $0 == game.url.standardized.path || $0 == game.url.path }
             ArtworkStore.shared.clearCache(for: game)
             SoundEffectService.shared.play(.click)
             logs.append(LogEntry(level: .warning, message: "Moved game to Trash: \(game.name)"))
@@ -161,19 +194,27 @@ extension AppViewModel {
         openPortModalIfFound: Bool = false
     ) {
         var isDir: ObjCBool = false
-        let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+        let clean = url.standardizedFileURL
+        let exists = FileManager.default.fileExists(atPath: clean.path, isDirectory: &isDir)
         let folderURL: URL
         let targetFileURL: URL?
         if exists && !isDir.boolValue {
-            folderURL = url.deletingLastPathComponent().standardizedFileURL
-            targetFileURL = preferredFileURL ?? url
+            folderURL = clean.deletingLastPathComponent().standardizedFileURL
+            targetFileURL = preferredFileURL ?? clean
+        } else if clean.pathExtension.lowercased() == "app" {
+            folderURL = clean.deletingLastPathComponent().standardizedFileURL
+            targetFileURL = preferredFileURL ?? clean
+            addNonSwitchGame(url: clean, autoRefresh: false)
         } else {
-            folderURL = url.standardizedFileURL
+            folderURL = clean
             targetFileURL = preferredFileURL
         }
 
         if !gameFolders.contains(where: { $0.standardizedFileURL.path == folderURL.path }) {
             gameFolders.append(folderURL)
+        }
+        if !nonSwitchGameFolders.contains(where: { $0.standardizedFileURL.path == folderURL.path }) {
+            nonSwitchGameFolders.append(folderURL)
         }
         isUpdatingSelectedGameFolderFromAdd = true
         selectedGameFolder = folderURL
@@ -184,6 +225,7 @@ extension AppViewModel {
             preferredFolderURL: preferredFolderURL ?? (isDir.boolValue ? folderURL : nil),
             openPortModalIfFound: openPortModalIfFound
         )
+        refreshLibrary(focusOnOutputURL: targetFileURL)
     }
     
     public func removeGameFolder(_ url: URL) {
@@ -202,7 +244,14 @@ extension AppViewModel {
         preferredFolderURL: URL? = nil,
         openPortModalIfFound: Bool = false
     ) {
-        guard !gameFolders.isEmpty || preferredFileURL != nil else {
+        var allFolders = gameFolders
+        for folder in nonSwitchGameFolders {
+            let std = folder.standardizedFileURL
+            if !allFolders.contains(where: { $0.standardizedFileURL.path == std.path }) {
+                allFolders.append(std)
+            }
+        }
+        guard !allFolders.isEmpty || preferredFileURL != nil else {
             detectedFiles = []
             detectedGames = []
             if !isBuilding {
@@ -211,7 +260,7 @@ extension AppViewModel {
             reconcileLibraryFocusState()
             return
         }
-        let folders = gameFolders
+        let folders = allFolders
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var files = GameScanner.shared.scan(directories: folders)
             if let prefFile = preferredFileURL {
@@ -280,10 +329,18 @@ extension AppViewModel {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.treatsFilePackagesAsDirectories = false
-        panel.allowedContentTypes = []
-        panel.delegate = GameFilePickerDelegate.sharedRomsOnly
+        panel.delegate = GameFilePickerDelegate.sharedWithApps
+        
+        var allowedTypes: [UTType] = [.application, .package, .folder, .zip]
+        for ext in ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "ipa"] {
+            if let t = UTType(filenameExtension: ext) {
+                allowedTypes.append(t)
+            }
+        }
+        panel.allowedContentTypes = allowedTypes
+        
         panel.prompt = tr("common.choose")
-        panel.message = "Select game files (.nsp, .nsz, .xci, .xcz, .nup) or folders holding them."
+        panel.message = "Select game files (.nsp, .nsz, .nzs, .xci, .xcz, .nup, .app) or folders holding them."
         
         if panel.runModal() == .OK {
             handleDroppedURLs(panel.urls, openPortModalForSingleGame: selectedTab == 0)

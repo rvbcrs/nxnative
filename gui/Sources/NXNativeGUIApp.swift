@@ -19,12 +19,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct NXNativeGUIApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var viewModel = AppViewModel()
+    @ObservedObject private var localizationService = LocalizationService.shared
     
     var body: some Scene {
+        let _ = localizationService.effectiveLanguage
         WindowGroup {
             MainView(viewModel: viewModel)
                 .frame(minWidth: 920, idealWidth: 1280, maxWidth: .infinity, minHeight: 640, idealHeight: 800, maxHeight: .infinity)
                 .preferredColorScheme(.dark)
+                .onOpenURL { url in
+                    viewModel.handleDroppedURLs([url], openPortModalForSingleGame: true)
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 800)
@@ -33,14 +38,14 @@ struct NXNativeGUIApp: App {
             SidebarCommands()
             
             CommandGroup(replacing: .appInfo) {
-                Button("About NxNative Launcher") {
+                Button(L10n.t("about.title")) {
                     SoundEffectService.shared.play(.click)
                     viewModel.showAboutSheet = true
                 }
             }
             
             CommandGroup(after: .appInfo) {
-                Button("Check for Updates...") {
+                Button(L10n.t("about.check_updates")) {
                     SoundEffectService.shared.play(.click)
                     viewModel.openUpdateCheckerAndAutoInstall()
                 }
@@ -57,7 +62,7 @@ struct NXNativeGUIApp: App {
             }
             
             CommandGroup(replacing: .appTermination) {
-                Button("Quit NxNative Launcher") {
+                Button(L10n.t("menubar.quit")) {
                     NSApplication.shared.terminate(nil)
                 }
                 .keyboardShortcut("q", modifiers: [.command])

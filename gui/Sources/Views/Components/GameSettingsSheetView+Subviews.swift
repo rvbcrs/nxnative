@@ -87,9 +87,28 @@ extension GameSettingsSheetView {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .nxGlassBar(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .padding(.horizontal, 12)
-                    .padding(.top, 4)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 8)
                     .padding(.bottom, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(
+                        ZStack {
+                            NXTheme.canvasObsidian
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.85), Color.black.opacity(0.95)],
+                                startPoint: .bottom,
+                                endPoint: .top
+                            )
+                        }
+                        .ignoresSafeArea(edges: .bottom)
+                    )
+                    .overlay(
+                        Rectangle()
+                            .fill(NXTheme.borderSubtle.opacity(0.7))
+                            .frame(height: 1),
+                        alignment: .top
+                    )
+                    .shadow(color: Color.black.opacity(0.6), radius: 8, x: 0, y: -3)
             } else {
                 footerContent
                     .padding(.horizontal, 20)

@@ -257,10 +257,22 @@ if [ -n "$FRAMEWORK_ONLY" ]; then
   BUILT=$DD/Build/Products/Release-iphoneos/$FW_NAME.framework
   [ -f "$BUILT/$FW_NAME" ] || die "no built framework $BUILT"
   OUTFW=$FRAMEWORK_ONLY/$FW_NAME.framework; mkdir -p "$OUTFW"
-  rsync -a --delete --exclude /msl --exclude /pso --exclude /icon.png -- "$BUILT/" "$OUTFW/" || die "copy the framework to $OUTFW"
-  mkdir -p "$OUTFW/msl/$MSLDIR" && rsync -a --delete -- "$MSL_IOS/$MSLDIR/" "$OUTFW/msl/$MSLDIR/" || die "copy the shader libraries"
-  for old in "$OUTFW/msl/"*; do [ "$old" = "$OUTFW/msl/$MSLDIR" ] || rm -rf "$old"; done
-  if [ -n "$PSO" ]; then mkdir -p "$OUTFW/pso" && rsync -a --delete -- "$PSO/" "$OUTFW/pso/" || die "copy the pipeline archive"; else rm -rf "$OUTFW/pso"; fi
+  rsync -a --delete --exclude /msl --exclude /pso --exclude /icon.png --exclude '._*' --exclude '.DS_Store' -- "$BUILT/" "$OUTFW/" || die "copy the framework to $OUTFW"
+  mkdir -p "$OUTFW/msl"
+  if [ -d "$MSL_IOS/$MSLDIR" ] && [ -n "$(find "$MSL_IOS/$MSLDIR" -maxdepth 1 \( -name '*.metallib' -o -name '*.tsv' \) ! -name '._*' -print -quit 2>/dev/null)" ]; then
+    mkdir -p "$OUTFW/msl/$MSLDIR" && rsync -a --delete --exclude '._*' --exclude '.DS_Store' -- "$MSL_IOS/$MSLDIR/" "$OUTFW/msl/$MSLDIR/" || die "copy the shader libraries"
+  elif [ -f "$MSL_IOS/$MSLDIR.img" ]; then
+    rm -rf "$OUTFW/msl/$MSLDIR"
+    cp -f "$MSL_IOS/$MSLDIR.img" "$OUTFW/msl/" || die "copy the shader library image"
+    [ ! -f "$MSL_IOS/$MSLDIR.key" ] || cp -f "$MSL_IOS/$MSLDIR.key" "$OUTFW/msl/"
+  else
+    die "no shader library at $MSL_IOS/$MSLDIR or $MSL_IOS/$MSLDIR.img"
+  fi
+  for old in "$OUTFW/msl/"*; do
+    [ "$old" = "$OUTFW/msl/$MSLDIR" ] || [ "$old" = "$OUTFW/msl/$MSLDIR.img" ] || [ "$old" = "$OUTFW/msl/$MSLDIR.key" ] || rm -rf "$old"
+  done
+  if [ -n "$PSO" ]; then mkdir -p "$OUTFW/pso" && rsync -a --delete --exclude '._*' --exclude '.DS_Store' -- "$PSO/" "$OUTFW/pso/" || die "copy the pipeline archive"; else rm -rf "$OUTFW/pso"; fi
+  find "$OUTFW" -name '._*' -delete 2>/dev/null || true
   if [ -f "$ICON" ]; then sips -s format png -z 512 512 "$ICON" --out "$OUTFW/icon.png" > /dev/null || die "sips: cannot convert the icon $ICON"; else rm -f "$OUTFW/icon.png"; fi
   python3 -c 'import json, sys; m = json.load(open(sys.argv[1])); sys.exit(m["framework_executable"] != sys.argv[2])' "$OUTFW/game.manifest.json" "$FW_NAME" \
     || die "$OUTFW/game.manifest.json does not name $FW_NAME"
@@ -283,6 +295,15 @@ APP=$DD/Build/Products/Release-iphoneos/DmIOS.app
 # the app sets DM_AOC_DIR at launch, the host reports them as owned and mounts them from it) and the RomFS
 rm -rf "$APP/msl" "$O/Payload"   # Payload/: what the copy-and-zip packing left behind, as was out.ipa (and its index) unless it is the IPA packed here, which a repeat pack reuses
 [ "$O/out.ipa" -ef "$OUT_IPA" ] || rm -f "$O/out.ipa"; [ "$O/out.ipa.idx" -ef "$OUT_IPA.idx" ] || rm -f "$O/out.ipa.idx"
+# Route C: the framework is signed first (before the app's executable, ad-hoc and without entitlements) so an embedded framework in an unsigned IPA carries a valid bundle signature with no entitlements
+if [ "${FRAMEWORK:-0}" = 1 ] && [ -d "$APP/Frameworks" ]; then
+  for fw in "$APP/Frameworks/"*.framework; do
+    [ -d "$fw" ] || continue
+    find "$fw" -name '._*' -delete 2> /dev/null || true
+    xattr -cr "$fw" 2> /dev/null
+    codesign --force --sign - "$fw" || die "ad-hoc signature of framework $fw"
+  done
+fi
 # The entitlements of an unsigned IPA: an unsigned build has no signature for a sideloader to read them from, so the Increased Memory Limit request would be lost (AltStore and others carry over
 # the entitlements of the signature they replace; the Xcode project gets them through CODE_SIGN_ENTITLEMENTS, above). The executable gets an ad-hoc signature that carries them: the sideloader
 # replaces the signature and keeps the entitlements. Only the executable is signed: the bundle's resources are packed from elsewhere and the signature is replaced anyway

@@ -156,6 +156,11 @@ public final class BuildRunner {
         env["PATH"] = BundledTools.augmentedPath(base: basePaths, python: pythonPath)
         env["PYTHONUNBUFFERED"] = "1"
         env["DM_UPDATE_PROFILE_TABLES"] = "1"
+        let tempDirPath = SystemDetector.shared.tempDirectory.path
+        env["TMPDIR"] = tempDirPath
+        env["TEMP"] = tempDirPath
+        env["TMP"] = tempDirPath
+        env["NXNATIVE_DATA_DIR"] = SystemDetector.shared.appSupportDirectory.path
         for (k, v) in BundledTools.environment(for: pythonPath) {
             env[k] = v
         }

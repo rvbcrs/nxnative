@@ -62,6 +62,11 @@ extension AppViewModel {
             }
             return
         }
+
+        if isShowingOnboarding {
+            handleOnboardingGamepadAction(action)
+            return
+        }
         
         let tabCount = isDeveloperMode ? 6 : 5
         switch action {

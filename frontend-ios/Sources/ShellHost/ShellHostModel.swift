@@ -105,7 +105,11 @@ public struct ShellHostConfig: Sendable {
 
     /// Shell choices that change the displayed game defaults.
     private static func choices(of settings: ShellSettingsStore) -> [String] {
-        [settings.gameDefaults.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ","), settings.padMap.envValue ?? ""]
+        [
+            settings.gameDefaults.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ","),
+            settings.padMap.envValue ?? "",
+            NXThemeManager.shared.currentLanguage.rawValue
+        ]
     }
 
     /// Rebuilds the details in place after a shell folder, overlay or controller mapping changes.

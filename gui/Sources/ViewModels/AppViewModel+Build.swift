@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import UniformTypeIdentifiers
 
 extension AppViewModel {
     // MARK: - Build Actions
@@ -103,11 +104,13 @@ extension AppViewModel {
             }
         }
         
-        let targetOutDir = useCustomOutputFolder ? customOutputFolder : URL(fileURLWithPath: defaultInstallPath).appendingPathComponent("Games")
+        let targetOutDir = repairOverrideOutputFolder ?? (useCustomOutputFolder ? customOutputFolder : URL(fileURLWithPath: defaultInstallPath).appendingPathComponent("Games"))
         
         let isAboveThreshold = (platform == .ios && shouldSuggestRomfsSplit)
         let effectiveRomfsSeparate: Bool
-        if platform == .ios {
+        if let forcedRomfsSeparate = repairOverrideRomfsSeparate {
+            effectiveRomfsSeparate = forcedRomfsSeparate
+        } else if platform == .ios {
             if userDidManuallyOverrideRomfsSeparate {
                 effectiveRomfsSeparate = romfsSeparate
             } else {
@@ -124,20 +127,23 @@ extension AppViewModel {
             ))
         }
         
+        let resolvedAppName = (repairOverrideAppName?.isEmpty == false) ? repairOverrideAppName! : (appName.isEmpty ? sel.name : appName)
+        let effectiveAllowOtherMetal = repairOverrideAllowOtherMetal ?? allowOtherMetal
+
         runner.startBuild(
             nxnativePath: nxnativePath,
             gameDirectory: targetGameDirectory,
             prodKeysPath: prodKeysPath,
             platform: platform,
             customOutputFolder: targetOutDir,
-            appName: appName.isEmpty ? sel.name : appName,
+            appName: resolvedAppName,
             bundleId: bundleId.isEmpty ? nil : bundleId,
             language: selectedLanguage,
             showFps: showFps,
             keepExtracted: keepExtracted,
             surveyOnly: surveyOnly,
             romfsSeparate: effectiveRomfsSeparate,
-            allowOtherMetal: allowOtherMetal
+            allowOtherMetal: effectiveAllowOtherMetal
         )
     }
     
@@ -159,7 +165,15 @@ extension AppViewModel {
     }
     
     public func cancelBuild() {
+        clearRepairOverrides()
         runner.cancel()
+    }
+
+    internal func clearRepairOverrides() {
+        repairOverrideOutputFolder = nil
+        repairOverrideAppName = nil
+        repairOverrideRomfsSeparate = nil
+        repairOverrideAllowOtherMetal = nil
     }
     
     public func openOutputInFinder() {
@@ -194,18 +208,21 @@ extension AppViewModel {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.treatsFilePackagesAsDirectories = false
-        panel.allowedContentTypes = []
-        panel.delegate = GameFilePickerDelegate.sharedRomsOnly
+        panel.delegate = GameFilePickerDelegate.sharedWithApps
+        
+        var allowedTypes: [UTType] = [.application, .package, .folder, .zip]
+        for ext in ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "ipa"] {
+            if let t = UTType(filenameExtension: ext) {
+                allowedTypes.append(t)
+            }
+        }
+        panel.allowedContentTypes = allowedTypes
+        
         panel.prompt = tr("common.choose")
-        panel.message = "Select a game file (.nsp, .nsz, .xci, .xcz, .nup) or a folder holding your games."
+        panel.message = "Select a game file (.nsp, .nsz, .nzs, .xci, .xcz, .nup, .app) or a folder holding your games."
         
         if panel.runModal() == .OK, let url = panel.url {
-            var isDir: ObjCBool = false
-            if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue {
-                addGameFolder(url.deletingLastPathComponent(), preferredFileURL: url, openPortModalIfFound: false)
-            } else {
-                addGameFolder(url, preferredFolderURL: url, openPortModalIfFound: false)
-            }
+            handleDroppedURLs([url], openPortModalForSingleGame: true)
         }
     }
     
@@ -227,7 +244,6 @@ extension AppViewModel {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = []
         panel.prompt = "Select prod.keys"
         panel.message = "Choose your Nintendo Switch prod.keys file."
         

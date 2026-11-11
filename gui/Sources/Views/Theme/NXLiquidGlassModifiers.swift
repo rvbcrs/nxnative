@@ -68,6 +68,7 @@ private struct NXGlassBarModifier<S: InsettableShape>: ViewModifier {
                         useGlass ? Color.white.opacity(glassEnv.mix(frosted: 0.09, liquid: 0.16)) : fallbackStroke,
                         lineWidth: useGlass ? 0.75 : 1.0
                     )
+                    .allowsHitTesting(false)
                 )
                 .glassEffect(activeGlass, in: shape)
                 .shadow(
@@ -141,6 +142,7 @@ private struct NXGlassCardModifier: ViewModifier {
                         useGlass ? Color.white.opacity(glassEnv.mix(frosted: 0.09, liquid: 0.16)) : Color.clear,
                         lineWidth: 0.75
                     )
+                    .allowsHitTesting(false)
                 )
                 .overlay(
                     Group {
@@ -148,6 +150,7 @@ private struct NXGlassCardModifier: ViewModifier {
                             shape.strokeBorder(NXTheme.specularRim, lineWidth: 1)
                         }
                     }
+                    .allowsHitTesting(false)
                 )
                 .glassEffect(activeGlass, in: shape)
                 .shadow(
@@ -230,6 +233,9 @@ private struct NXGlassInteractiveModifier<S: InsettableShape>: ViewModifier {
                             shape.fill(NXTheme.primary.opacity(glassEnv.mix(frosted: 0.72, liquid: 0.54)))
                         } else if glassEnv.frostVeilFactor > 0.01 {
                             shape.fill(NXTheme.glassSurfaceElevated.opacity(glassEnv.frostVeilFactor * 0.35))
+                        } else {
+                            // Guarantee full shape hit-testing in pure Liquid mode
+                            shape.fill(Color.white.opacity(0.002))
                         }
                     }
                 )
@@ -248,6 +254,7 @@ private struct NXGlassInteractiveModifier<S: InsettableShape>: ViewModifier {
                             shape.strokeBorder(Color.white.opacity(0.24), lineWidth: 0.9)
                         }
                     }
+                    .allowsHitTesting(false)
                 )
                 .glassEffect(activeGlass, in: shape)
                 .shadow(
@@ -258,6 +265,7 @@ private struct NXGlassInteractiveModifier<S: InsettableShape>: ViewModifier {
                     x: 0,
                     y: 2
                 )
+                .contentShape(shape)
         } else {
             let classicFill: Color = {
                 if isSelected {
@@ -284,6 +292,7 @@ private struct NXGlassInteractiveModifier<S: InsettableShape>: ViewModifier {
                             )
                         }
                     }
+                    .allowsHitTesting(false)
                 )
                 .shadow(
                     color: isFocused ? NXTheme.primary.opacity(0.55) : Color.clear,
@@ -291,6 +300,7 @@ private struct NXGlassInteractiveModifier<S: InsettableShape>: ViewModifier {
                     x: 0,
                     y: 2
                 )
+                .contentShape(shape)
         }
     }
 }

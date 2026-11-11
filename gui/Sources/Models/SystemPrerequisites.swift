@@ -157,30 +157,62 @@ public struct SystemPrerequisites {
         uninstallCommand: "PY_BIN=\"\"; for c in /opt/homebrew/bin/python3.13 /usr/local/bin/python3.13 /opt/homebrew/bin/python3.14 /opt/homebrew/bin/python3.12 /opt/homebrew/bin/python3 /usr/local/bin/python3 $(which python3); do if [ -x \"$c\" ]; then PY_BIN=\"$c\"; break; fi; done; if [ -n \"$PY_BIN\" ]; then if \"$PY_BIN\" -m pip uninstall --help 2>&1 | grep -q -- '--break-system-packages'; then \"$PY_BIN\" -m pip uninstall -y --break-system-packages lz4 capstone fonttools zbic nsz 2>/dev/null || true; else \"$PY_BIN\" -m pip uninstall -y lz4 capstone fonttools zbic nsz 2>/dev/null || true; fi; fi",
         isProtected: false
     )
+
+    public var libimobiledevice: DependencyStatus = DependencyStatus(
+        id: "libimobiledevice",
+        name: "libimobiledevice (afcclient)",
+        isAvailable: false,
+        details: "Checking...",
+        recommendation: nil,
+        installCommand: "brew install libimobiledevice",
+        repairCommand: "brew reinstall libimobiledevice",
+        uninstallCommand: "brew uninstall libimobiledevice",
+        isProtected: false
+    )
     
+    /// Canonical installation order so foundational managers precede the formulae they install.
+    public static let canonicalDependencyOrder: [String] = [
+        "xcode",
+        "homebrew",
+        "git",
+        "python",
+        "python_packages",
+        "libimobiledevice",
+        "dotnet",
+        "xcodegen",
+        "zstd",
+        "spirv_cross",
+        "glslang"
+    ]
+
+    public static func ordered(_ dependencies: [DependencyStatus]) -> [DependencyStatus] {
+        let rankById = Dictionary(uniqueKeysWithValues: canonicalDependencyOrder.enumerated().map { ($0.element, $0.offset) })
+        return dependencies.enumerated().sorted { lhs, rhs in
+            let r1 = rankById[lhs.element.id] ?? Int.max
+            let r2 = rankById[rhs.element.id] ?? Int.max
+            return r1 != r2 ? r1 < r2 : lhs.offset < rhs.offset
+        }.map(\.element)
+    }
+
     public var allSatisfied: Bool {
         let coreReady = xcode.isAvailable &&
             git.isAvailable &&
             python.isAvailable &&
+            pythonPackages.isAvailable &&
+            libimobiledevice.isAvailable &&
             dotnet.isAvailable &&
             xcodegen.isAvailable &&
             zstd.isAvailable &&
             spirvCross.isAvailable &&
-            glslang.isAvailable &&
-            pythonPackages.isAvailable
-        
-        // If standalone tools and Python are bundled, Homebrew is optional
-        if BundledTools.isBundledPythonAvailable {
-            return coreReady
-        }
+            glslang.isAvailable
         return coreReady && homebrew.isAvailable
     }
     
     public var missingList: [DependencyStatus] {
-        list.filter { !$0.isAvailable }
+        Self.ordered(list.filter { !$0.isAvailable })
     }
     
     public var list: [DependencyStatus] {
-        [xcode, homebrew, git, python, pythonPackages, dotnet, xcodegen, zstd, spirvCross, glslang]
+        [xcode, homebrew, git, python, pythonPackages, libimobiledevice, dotnet, xcodegen, zstd, spirvCross, glslang]
     }
 }

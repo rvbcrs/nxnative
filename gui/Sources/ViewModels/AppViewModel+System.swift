@@ -2,6 +2,8 @@ import Foundation
 import AppKit
 
 extension AppViewModel {
+    private static var lastAppliedIconMode: AppIconAppearanceMode?
+
     // MARK: - Dynamic Dock & Minimized Taskbar Icon
     public func updateDockIcon(userInitiated: Bool = false) {
         DispatchQueue.main.async { [weak self] in
@@ -12,19 +14,21 @@ extension AppViewModel {
             
             let resName = self.iconAppearanceMode.resourceName
             let mode = self.iconAppearanceMode
-            
-            let url = Bundle.main.url(forResource: resName, withExtension: "png")
-                ?? Bundle.main.url(forResource: resName, withExtension: "icns")
-                ?? Bundle.main.url(forResource: "AppIcon-Default", withExtension: "png")
-                ?? Bundle.main.url(forResource: "AppIcon", withExtension: "png")
-                ?? Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
-            
-            var image = url.flatMap { NSImage(contentsOf: $0) }
-            if image == nil {
-                image = AppIconCache.image(named: resName)
+
+            if !userInitiated,
+               Self.lastAppliedIconMode == mode,
+               let existingImg = NSApplication.shared.applicationIconImage {
+                for window in NSApplication.shared.windows where window.miniwindowImage !== existingImg {
+                    window.miniwindowImage = existingImg
+                    window.miniwindowTitle = "NxNative Launcher"
+                }
+                return
             }
             
+            let image = AppIconCache.image(named: resName)
+            
             if let img = image {
+                Self.lastAppliedIconMode = mode
                 NSApplication.shared.applicationIconImage = img
                 NSApplication.shared.dockTile.display()
                 
@@ -208,6 +212,9 @@ extension AppViewModel {
             let info = SystemDetector.shared.detectMetalToolchain(nxnativePath: self.nxnativePath)
             DispatchQueue.main.async {
                 self.metalToolchainInfo = info
+                if self.isShowingOnboarding {
+                    self.recalculateOnboardingEstimate()
+                }
             }
         }
     }
@@ -242,8 +249,19 @@ extension AppViewModel {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let res = SystemDetector.shared.checkPrerequisites()
             DispatchQueue.main.async {
-                self?.prerequisites = res
-                self?.isCheckingPrerequisites = false
+                guard let self = self else { return }
+                self.prerequisites = res
+                self.isCheckingPrerequisites = false
+                if !self.isInstallingDependency && !self.isCloningRepository && !self.isProvisioningBusy && res.missingList.isEmpty && self.isNxnativeValid {
+                    self.provisioningStatus = ""
+                }
+                if self.isShowingOnboarding {
+                    self.evaluateLegacyOnboardingCompletionIfNeeded()
+                    self.recalculateOnboardingEstimate()
+                }
+                if !self.isShowingOnboarding, !self.hasCompletedInitialProvisioningPass, !self.isProvisioningBusy, !self.isInstallingDependency {
+                    self.provisioningTick()
+                }
             }
         }
     }
@@ -256,10 +274,14 @@ extension AppViewModel {
         SystemDetector.shared.cloneNxnativeRepository(to: dest) { [weak self] success, output in
             guard let self = self else { return }
             self.isCloningRepository = false
+            self.provisioningStatus = ""
             if success {
                 PatchService.shared.applyPatchesIfNeeded(nxnativePath: dest.path)
                 self.detectEnvironment()
                 self.logs.append(LogEntry(level: .success, message: "nxnative repository cloned and compatibility patches applied."))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                    self?.provisioningTick()
+                }
             } else {
                 self.cloneErrorMessage = output
                 self.logs.append(LogEntry(level: .error, message: "Failed to clone repository: \(output)"))

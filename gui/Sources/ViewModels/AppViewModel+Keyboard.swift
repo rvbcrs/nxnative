@@ -31,6 +31,11 @@ extension AppViewModel {
 
         // Navigation hotkeys guard: ensure hotkeys are enabled and no text input is active
         guard isNavigationHotkeysEnabled else { return }
+
+        if isShowingOnboarding {
+            handleOnboardingKeyboardKey(key)
+            return
+        }
         
         let tabCount = isDeveloperMode ? 6 : 5
         // Tab switching: Direct number keys

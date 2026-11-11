@@ -74,9 +74,10 @@ public struct BuildBanners: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(NXTheme.textSecondary)
+                    .padding(6)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(NXPressableButtonStyle())
-            .padding(4)
         }
         .padding(14)
         .background(

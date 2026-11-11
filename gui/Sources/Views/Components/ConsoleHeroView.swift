@@ -3,6 +3,8 @@ import AppKit
 
 // MARK: - Full Screen Cinematic Artwork Background with Black Fade Borders
 public struct ConsoleHeroBackgroundView: View {
+    private static let heroBlurRadius: CGFloat = 6
+
     public let game: PortedGame?
     public let unportedGame: SelectableGame?
     @ObservedObject public var viewModel: AppViewModel
@@ -31,12 +33,14 @@ public struct ConsoleHeroBackgroundView: View {
     public var body: some View {
         GeometryReader { geo in
             ZStack {
-                // Base Artwork Layer with Cross-fade
+                // Base Artwork Layer with Cross-fade & Cinematic Blur
                 if let img = heroImage {
                     Image(nsImage: img)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
                         .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                        .blur(radius: Self.heroBlurRadius, opaque: true)
                         .clipped()
                         .id(stableId)
                         .transition(.opacity)
@@ -53,21 +57,11 @@ public struct ConsoleHeroBackgroundView: View {
                     }
                 }
 
-                // MARK: - Borders Fade In Black (Cinematic Edge Vignettes)
-                // 1. Top Vignette (for top-down legibility of search bar & window buttons)
+                // MARK: - Borders Fade In Black (Consolidated Vertical & Horizontal Edge Vignettes)
                 LinearGradient(
                     stops: [
                         .init(color: Color.black.opacity(0.85), location: 0.0),
                         .init(color: Color.black.opacity(0.40), location: 0.16),
-                        .init(color: Color.clear, location: 0.36)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-
-                // 2. Bottom Vignette (fade to solid black at bottom for cards and prompt bar)
-                LinearGradient(
-                    stops: [
                         .init(color: Color.clear, location: 0.35),
                         .init(color: Color.black.opacity(0.45), location: 0.60),
                         .init(color: Color.black.opacity(0.85), location: 0.82),
@@ -77,36 +71,16 @@ public struct ConsoleHeroBackgroundView: View {
                     endPoint: .bottom
                 )
 
-                // 3. Left Vignette (deep contrast behind game titles and metadata)
                 LinearGradient(
                     stops: [
                         .init(color: Color.black.opacity(0.82), location: 0.0),
                         .init(color: Color.black.opacity(0.45), location: 0.30),
-                        .init(color: Color.clear, location: 0.65)
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-
-                // 4. Right Vignette (soft darkening at right screen boundary)
-                LinearGradient(
-                    stops: [
+                        .init(color: Color.clear, location: 0.65),
                         .init(color: Color.clear, location: 0.72),
                         .init(color: Color.black.opacity(0.60), location: 1.0)
                     ],
                     startPoint: .leading,
                     endPoint: .trailing
-                )
-
-                // 5. Radial Ambient Darkness at Outer Corners
-                RadialGradient(
-                    gradient: Gradient(stops: [
-                        .init(color: Color.clear, location: 0.55),
-                        .init(color: Color.black.opacity(0.55), location: 1.0)
-                    ]),
-                    center: .center,
-                    startRadius: 200,
-                    endRadius: 900
                 )
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -173,22 +147,24 @@ public struct ConsoleGameDetailView: View {
                     if let g = game {
                         let mac = viewModel.macPort(for: g)
                         let ios = viewModel.iosPort(for: g)
-                        if let mac = mac, let ios = ios, mac.url != ios.url {
-                            return "Mac: \(mac.formattedSize) · iOS: \(ios.formattedSize)"
-                        } else if let mac = mac {
+                        if let mac = mac, let ios = ios, mac.url != ios.url, mac.sizeBytes > 0 || ios.sizeBytes > 0 {
+                            let macStr = mac.sizeBytes > 0 ? mac.formattedSize : "—"
+                            let iosStr = ios.sizeBytes > 0 ? ios.formattedSize : "—"
+                            return "Mac: \(macStr) · iOS: \(iosStr)"
+                        } else if let mac = mac, mac.sizeBytes > 0 {
                             return mac.formattedSize
-                        } else if let ios = ios {
+                        } else if let ios = ios, ios.sizeBytes > 0 {
                             return "iOS: \(ios.formattedSize)"
-                        } else {
+                        } else if g.sizeBytes > 0 {
                             return g.formattedSize
                         }
-                    } else if let u = unportedGame {
+                    } else if let u = unportedGame, u.totalSizeBytes > 0 {
                         return u.formattedSize
                     }
                     return "—"
                 }()
                 metadataStatColumn(
-                    label: "STORAGE",
+                    label: viewModel.tr("hero.storage"),
                     value: storageTitle,
                     icon: "internaldrive.fill"
                 )

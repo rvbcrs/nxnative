@@ -73,6 +73,7 @@ struct PadMappingEntryRow: View {
     let rows: [SettingRow]
     var targetID: String
     @Environment(\.shellOpenPadMapping) private var openMapping
+    @ObservedObject private var themeManager: NXThemeManager = .shared
     var body: some View {
         let isGame = gameID != ControllersView.mappingID
         let row = SettingRow(id: "padMapping", label: ShellStrings.text("Button mapping"),
@@ -106,6 +107,7 @@ struct PadMappingCard: View {
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.shellFocus) private var focus
+    @ObservedObject private var themeManager: NXThemeManager = .shared
 
     private var shown: SettingRow? { openRow.flatMap { id in rows.first { $0.id == id } } }
     private var isGame: Bool { inherited != nil }

@@ -31,7 +31,7 @@ mkdir -p "$SHELL_DIR" || die "mkdir $SHELL_DIR"; S=$(cd "$SHELL_DIR" && pwd)
 [ "$S" != "$IOS_SOURCE" ] || die "the shell project must be outside dm/ios"
 export DM_SHELL_PACKAGE=${DM_SHELL_PACKAGE:-$REPO/frontend-ios}
 [ -f "$DM_SHELL_PACKAGE/Package.swift" ] || die "no Swift package at $DM_SHELL_PACKAGE (DM_SHELL_PACKAGE)"
-export LC_ALL=C DM_BUNDLE_ID=${DM_BUNDLE_ID:-org.nxnative.shell} DM_TEAM_ID=${DM_TEAM_ID:-0000000000} DM_SHELL_NAME=${DM_SHELL_NAME:-NxN Launcher} DM_APP_VERSION=${DM_APP_VERSION:-1.0}
+export LC_ALL=C DM_BUNDLE_ID=${DM_BUNDLE_ID:-org.nxnative.launcher} DM_TEAM_ID=${DM_TEAM_ID:-0000000000} DM_SHELL_NAME=${DM_SHELL_NAME:-NxN Launcher} DM_APP_VERSION=${DM_APP_VERSION:-1.0}
 export DM_FORK_PATCHES=$(paste -sd, "$DM/fork_patches.txt" 2>/dev/null || true)
 DD=${DM_XCODE_DERIVED_DATA:-$S/dd}; mkdir -p "$DD" && DD=$(cd "$DD" && pwd)
 V=$(sed -n 's/^#define DMSH_CHAIN "\(.*\)"/\1/p' "$DM/gfx/nvn/dmsh_chain.h"); [ -n "$V" ] || die "no DMSH_CHAIN in dm/gfx/nvn/dmsh_chain.h"
@@ -52,16 +52,17 @@ for p in paths:
     if os.path.basename(p) != name: sys.exit(f'[RED] {p}: the manifest names {name}')
     if not os.path.isfile(os.path.join(p, exe or '-')): sys.exit(f'[RED] {p}: no executable {exe} (build_ipa.sh DM_FRAMEWORK_ONLY builds it)')
     if m.get('chain') != chain:
-        if os.environ.get('DM_ALLOW_OTHER_CHAIN', '1') == '0':
-            sys.exit(f'[RED] {p}: built for shader chain {m.get("chain")}, this checkout is {chain}: build the game again')
-        else:
-            sys.stderr.write(f'[WARN] {p}: built for shader chain {m.get("chain")}, this checkout is {chain} (using runtime shader chain fallback)\n')
+        sys.exit(f'[RED] {p}: built for shader chain {m.get("chain")}, this checkout is {chain}: build the game again')
     if tid in seen: sys.exit(f'[RED] {p}: title ID {tid} is already in the shell ({seen[tid]})')
     seen[tid] = p; rows.append((tid, p, m.get('name', '')))
 with open(out, 'w', encoding='utf-8') as f:
     for tid, p, name in rows: f.write(f'{tid}\t{p}\t{name}\n')
 PY
 export GAME=$(head -1 "$FWLIST" | cut -f1)
+while IFS=$'\t' read -r _tid fwp _name; do
+  find "$fwp" -name '._*' -delete 2>/dev/null || true
+  xattr -cr "$fwp" 2>/dev/null || true
+done < "$FWLIST"
 t "shell: $DM_SHELL_NAME ($DM_BUNDLE_ID), compiled defaults of $GAME, games: $(cut -f3 "$FWLIST" | paste -sd, -)"
 
 t "generate Gen/ (host sources, shared files, the project)"
@@ -75,6 +76,7 @@ cp "${STD_FONT:-/System/Library/Fonts/Supplemental/Arial Unicode.ttf}" Gen/dm/fo
 mkdir -p Gen/Assets.xcassets && printf '{"info":{"author":"xcode","version":1}}\n' > Gen/Assets.xcassets/Contents.json || die "asset catalog"
 if [ -d "$DM_SHELL_PACKAGE/AppIcon.appiconset" ]; then
   cp -R "$DM_SHELL_PACKAGE/AppIcon.appiconset" Gen/Assets.xcassets/ || die "copy AppIcon"
+  cp "$DM_SHELL_PACKAGE/AppIcon.appiconset/icon-1024.png" Gen/dm/AppLogoDark.png || true
 fi
 # The shell asks for the Increased Memory Limit capability, as the one-game app does; a framework cannot hold entitlements
 printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
@@ -122,3 +124,9 @@ while IFS=$'\t' read -r tid path name; do
   fw=$APP/Frameworks/$(basename "$path"); [ -d "$fw" ] || die "the app does not embed $(basename "$path")"
 done < "$FWLIST"
 t "done: $APP ($(du -sh "$APP" | cut -f1)), unsigned"
+
+if [ -n "${DM_PACK_IPA:-}" ]; then
+  t "packing IPA: $DM_PACK_IPA"
+  python3 "$IOS_SOURCE/tools/pack_ipa.py" "$DM_PACK_IPA" "Payload/NxN_Launcher.app=$APP" || die "pack_ipa"
+  t "done IPA: $DM_PACK_IPA ($(du -sh "$DM_PACK_IPA" | cut -f1))"
+fi

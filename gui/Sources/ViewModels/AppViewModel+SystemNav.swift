@@ -98,7 +98,7 @@ extension AppViewModel {
             
         case .updates:
             if settingsItemFocusIndex == 0 {
-                checkForUpdates()
+                checkForUpdates(force: true)
             } else {
                 applyUpdate(autoRelaunch: true)
             }
@@ -118,9 +118,8 @@ extension AppViewModel {
             switch settingsItemFocusIndex {
             case 0: // Git Repository Sync
                 openUpdateCheckerAndAutoInstall()
-            case 1: // Diagnostics & Clean
-                let logStrings = logs.map { "\($0.timestamp): \($0.message)" }
-                _ = DiagnosticsService.shared.generateAndCopyReport(lastLogLines: logStrings)
+            case 1: // Storage & Cache Clean
+                _ = BuildCleanupService.shared.cleanImageCache()
             default:
                 break
             }

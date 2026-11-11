@@ -4,6 +4,7 @@ import AppKit
 public struct CompactConsoleActionSheetView: View {
     public let game: PortedGame
     @ObservedObject public var viewModel: AppViewModel
+    public let onHideFromLibrary: ((PortedGame) -> Void)?
     public let onRemoveFromLibrary: ((PortedGame) -> Void)?
     public let onDeleteToTrash: ((PortedGame) -> Void)?
     public let onDelete: (PortedGame) -> Void
@@ -16,6 +17,7 @@ public struct CompactConsoleActionSheetView: View {
     public init(
         game: PortedGame,
         viewModel: AppViewModel,
+        onHideFromLibrary: ((PortedGame) -> Void)? = nil,
         onRemoveFromLibrary: ((PortedGame) -> Void)? = nil,
         onDeleteToTrash: ((PortedGame) -> Void)? = nil,
         onDelete: @escaping (PortedGame) -> Void = { _ in },
@@ -23,6 +25,7 @@ public struct CompactConsoleActionSheetView: View {
     ) {
         self.game = game
         self.viewModel = viewModel
+        self.onHideFromLibrary = onHideFromLibrary
         self.onRemoveFromLibrary = onRemoveFromLibrary
         self.onDeleteToTrash = onDeleteToTrash
         self.onDelete = onDelete
@@ -116,15 +119,9 @@ public struct CompactConsoleActionSheetView: View {
                         
                         Spacer()
                         
-                        Button(action: onDismiss) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(NXTheme.textPrimary)
-                                .frame(width: 30, height: 30)
-                                .nxGlassInteractive(in: Circle())
+                        NXModalCloseButton(size: 30) {
+                            onDismiss()
                         }
-                        .buttonStyle(NXPressableButtonStyle())
-                        .nxNoFocusRing()
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 20)
@@ -241,13 +238,42 @@ public struct CompactConsoleActionSheetView: View {
                                 SaveSyncService.shared.revealCloudGameFolder(for: game, cover: cover)
                             }
                         }
-                        
-                        // Option 5: Remove from Library (Keep files on disk)
+
+                        // Option 5: NxN Launcher (iOS Multi-Jogos)
                         menuActionRow(
                             index: 5,
+                            title: "NxN Launcher (iOS Multi-Jogos)",
+                            subtitle: "Instalar ou exportar para o app unificado no iOS",
+                            icon: "square.stack.3d.up.fill",
+                            isPrimary: false
+                        ) {
+                            onDismiss()
+                            viewModel.openNxDeploymentBatchModal()
+                        }
+                        
+                        // Option 6: Hide from Library (Keep files on disk, can unhide in Settings)
+                        menuActionRow(
+                            index: 6,
+                            title: viewModel.tr("actions.hide_from_library"),
+                            subtitle: viewModel.tr("actions.hide_from_library_subtitle"),
+                            icon: "eye.slash",
+                            isPrimary: false
+                        ) {
+                            onDismiss()
+                            if let onHide = onHideFromLibrary {
+                                onHide(game)
+                            } else {
+                                viewModel.gameToHide = game
+                                viewModel.showHideConfirm = true
+                            }
+                        }
+                        
+                        // Option 7: Remove from Library (Remove from My Games tab, keep files on disk)
+                        menuActionRow(
+                            index: 7,
                             title: viewModel.tr("actions.remove_from_library"),
                             subtitle: viewModel.tr("actions.remove_from_library_subtitle"),
-                            icon: "eye.slash",
+                            icon: "folder.badge.minus",
                             isPrimary: false
                         ) {
                             onDismiss()
@@ -259,9 +285,9 @@ public struct CompactConsoleActionSheetView: View {
                             }
                         }
                         
-                        // Option 6: Move to macOS Trash
+                        // Option 8: Move to macOS Trash
                         menuActionRow(
-                            index: 6,
+                            index: 8,
                             title: viewModel.tr("actions.move_to_trash"),
                             subtitle: viewModel.tr("actions.move_to_trash_subtitle"),
                             icon: "trash.fill",
@@ -279,10 +305,10 @@ public struct CompactConsoleActionSheetView: View {
                     .background {
                         NXLiquidSlidingPill(
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous),
-                            tint: viewModel.gameActionFocusedIndex == 6
+                            tint: viewModel.gameActionFocusedIndex == 8
                                 ? Color(red: 0.92, green: 0.22, blue: 0.22).opacity(0.62)
                                 : NXTheme.primary.opacity(glassEnv.appearance == .liquid ? 0.56 : 0.72),
-                            fallbackFill: viewModel.gameActionFocusedIndex == 6
+                            fallbackFill: viewModel.gameActionFocusedIndex == 8
                                 ? AnyShapeStyle(Color.red.opacity(0.24))
                                 : AnyShapeStyle(NXTheme.glassSurfaceElevated.opacity(0.95))
                         )

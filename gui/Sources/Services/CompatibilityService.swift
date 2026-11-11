@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 public final class CompatibilityService {
     public static let shared = CompatibilityService()
@@ -6,76 +7,127 @@ public final class CompatibilityService {
     private let githubRawURL = URL(string: "https://raw.githubusercontent.com/seedds/nxnative/main/dm/games/README.md")!
     public private(set) var cachedGames: [CompatibleGameItem] = []
     
-    // Switch Titles Master Database (loaded only lazily on-demand, evicted automatically after 15s)
-    private var titlesDatabase: [(tid: String, name: String, norm: String, words: Set<String>)] = []
-    private var normalizedExactToTid: [String: String] = [:]
+    // Switch Titles Master Database (memory-mapped compact TSV index, 0 KB heap allocation)
     private var resolvedTitleIdCache: [String: String] = [:]
-    private var titlesIndexLoaded: Bool = false
+    private var unresolvedTitleNames: Set<String> = []
+    private var cachedIndexURL: URL?
     private let titlesIndexLock = NSLock()
-    private var databaseEvictionWorkItem: DispatchWorkItem?
     
     private init() {
-        // Do not eagerly load 29,000 titles into RAM on startup; load lazily on-demand only
+        // Do not eagerly load 29,000 titles into RAM on startup; use memory-mapped TSV index on demand
     }
     
     public func purgeTransientCaches() {
-        titlesIndexLock.lock()
-        databaseEvictionWorkItem?.cancel()
-        databaseEvictionWorkItem = nil
-        titlesDatabase.removeAll(keepingCapacity: false)
-        normalizedExactToTid.removeAll(keepingCapacity: false)
-        titlesIndexLoaded = false
-        titlesIndexLock.unlock()
-    }
-    
-    private func scheduleDatabaseEviction() {
-        databaseEvictionWorkItem?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            self?.purgeTransientCaches()
-        }
-        databaseEvictionWorkItem = item
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 15.0, execute: item)
+        malloc_zone_pressure_relief(nil, 0)
     }
     
     public func loadTitlesDatabaseIfNeeded() {
+        _ = ensureTitlesIndexURL()
+    }
+
+    private func ensureTitlesIndexURL() -> URL? {
         titlesIndexLock.lock()
-        defer { titlesIndexLock.unlock() }
-        guard !titlesIndexLoaded else { return }
-        
+        if let existing = cachedIndexURL, FileManager.default.fileExists(atPath: existing.path) {
+            titlesIndexLock.unlock()
+            return existing
+        }
+        titlesIndexLock.unlock()
+
         let fm = FileManager.default
+        if let bundleTSV = Bundle.main.url(forResource: "titles_norm_index_v1", withExtension: "tsv"),
+           fm.fileExists(atPath: bundleTSV.path) {
+            titlesIndexLock.lock()
+            cachedIndexURL = bundleTSV
+            titlesIndexLock.unlock()
+            return bundleTSV
+        }
+
+        let appSup = SystemDetector.shared.appSupportDirectory
+        let indexURL = appSup.appendingPathComponent("titles_norm_index_v1.tsv")
+
+        if let attrs = try? fm.attributesOfItem(atPath: indexURL.path),
+           let size = attrs[.size] as? UInt64,
+           size > 100_000 {
+            titlesIndexLock.lock()
+            cachedIndexURL = indexURL
+            titlesIndexLock.unlock()
+            return indexURL
+        }
+
         let candidates = [
-            fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/nxnative/switch_titles_artwork.json"),
-            fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/nxnative/artwork/switch_titles_artwork.json"),
+            appSup.appendingPathComponent("switch_titles_artwork.json"),
+            appSup.appendingPathComponent("artwork/switch_titles_artwork.json"),
             URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/docs/images/switch_titles_artwork.json"),
             Bundle.main.url(forResource: "switch_titles_artwork", withExtension: "json")
         ].compactMap { $0 }
-        
-        for url in candidates {
-            if fm.fileExists(atPath: url.path),
-               let data = try? Data(contentsOf: url),
-               let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: [String: Any]] {
-                var db: [(tid: String, name: String, norm: String, words: Set<String>)] = []
-                var exactMap: [String: String] = [:]
-                db.reserveCapacity(json.count)
-                exactMap.reserveCapacity(json.count)
-                
-                for (tid, dict) in json {
-                    let upperTid = tid.uppercased()
-                    guard let name = dict["name"] as? String, !name.isEmpty else { continue }
-                    let words = tokenizeWords(name)
-                    let norm = words.joined(separator: " ")
-                    db.append((tid: upperTid, name: name, norm: norm, words: Set(words)))
-                    if !norm.isEmpty && exactMap[norm] == nil {
-                        exactMap[norm] = upperTid
+
+        guard let jsonURL = candidates.first(where: { fm.fileExists(atPath: $0.path) }) else {
+            return nil
+        }
+
+        // Stream-parse switch_titles_artwork.json without materializing 29,000 dictionaries into the heap
+        titlesIndexLock.lock()
+        defer { titlesIndexLock.unlock() }
+        if fm.fileExists(atPath: indexURL.path),
+           let attrs = try? fm.attributesOfItem(atPath: indexURL.path),
+           let size = attrs[.size] as? UInt64, size > 100_000 {
+            cachedIndexURL = indexURL
+            return indexURL
+        }
+
+        autoreleasepool {
+            guard let data = try? Data(contentsOf: jsonURL, options: .mappedIfSafe),
+                  let content = String(data: data, encoding: .utf8) else { return }
+            try? fm.createDirectory(at: appSup, withIntermediateDirectories: true)
+            var out = String()
+            out.reserveCapacity(1_300_000)
+
+            var currentTid: String? = nil
+            for rawLine in content.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline) {
+                autoreleasepool {
+                    let line = rawLine.trimmingCharacters(in: .whitespaces)
+                    if line.count >= 20, line.first == "\"", line.hasSuffix("{") {
+                        let start = line.index(after: line.startIndex)
+                        if let endQuote = line[start...].firstIndex(of: "\"") {
+                            let key = String(line[start..<endQuote]).uppercased()
+                            if key.count == 16 {
+                                currentTid = key
+                            }
+                        }
+                    } else if let tid = currentTid, line.hasPrefix("\"name\":") {
+                        if let colonIdx = line.firstIndex(of: ":") {
+                            var valSlice = line[line.index(after: colonIdx)...].trimmingCharacters(in: .whitespaces)
+                            if valSlice.hasSuffix(",") {
+                                valSlice.removeLast()
+                            }
+                            if let jsonData = "[\(valSlice)]".data(using: .utf8),
+                               let arr = (try? JSONSerialization.jsonObject(with: jsonData)) as? [String],
+                               let decodedName = arr.first, !decodedName.isEmpty {
+                                let words = tokenizeWords(decodedName)
+                                var uniqueWords: [String] = []
+                                for w in words where !uniqueWords.contains(w) {
+                                    uniqueWords.append(w)
+                                }
+                                let norm = uniqueWords.joined(separator: " ")
+                                if !norm.isEmpty {
+                                    out.append(tid)
+                                    out.append("\t")
+                                    out.append(norm)
+                                    out.append("\n")
+                                }
+                            }
+                        }
+                        currentTid = nil
                     }
                 }
-                
-                self.titlesDatabase = db
-                self.normalizedExactToTid = exactMap
-                self.titlesIndexLoaded = true
-                break
+            }
+            if !out.isEmpty {
+                try? out.write(to: indexURL, atomically: true, encoding: .utf8)
+                cachedIndexURL = indexURL
             }
         }
+        malloc_zone_pressure_relief(nil, 0)
+        return cachedIndexURL
     }
     
     private func tokenizeWords(_ raw: String) -> [String] {
@@ -324,13 +376,22 @@ public final class CompatibilityService {
             titlesIndexLock.unlock()
             return cached
         }
+        if unresolvedTitleNames.contains(cleanTitle) {
+            titlesIndexLock.unlock()
+            return nil
+        }
         titlesIndexLock.unlock()
 
         let rawNorm = cleanTitle
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
             .filter { $0.isLetter || $0.isNumber }
         let semanticNorm = normalizeTitle(cleanTitle)
-        guard !rawNorm.isEmpty else { return nil }
+        guard !rawNorm.isEmpty else {
+            titlesIndexLock.lock()
+            unresolvedTitleNames.insert(cleanTitle)
+            titlesIndexLock.unlock()
+            return nil
+        }
         
         var list = cachedGames
         if list.isEmpty {
@@ -366,56 +427,18 @@ public final class CompatibilityService {
             }
         }
         
-        // 3. Search 29,000+ official Nintendo Switch title database (switch_titles_artwork.json)
-        loadTitlesDatabaseIfNeeded()
-        defer {
-            scheduleDatabaseEviction()
+        // 3. Search 29,000+ official Nintendo Switch title database via memory-mapped TSV index (0 KB heap)
+        var uniqueQWords: [String] = []
+        for w in tokenizeWords(cleanTitle) where !uniqueQWords.contains(w) {
+            uniqueQWords.append(w)
         }
-        
-        let qWords = tokenizeWords(cleanTitle)
-        let qNorm = qWords.joined(separator: " ")
-        if let exactMatch = normalizedExactToTid[qNorm] {
+        let qNorm = uniqueQWords.joined(separator: " ")
+        if !uniqueQWords.isEmpty,
+           let matched = searchMemoryMappedTitlesIndex(qWords: uniqueQWords, qNorm: qNorm) {
             titlesIndexLock.lock()
-            resolvedTitleIdCache[cleanTitle] = exactMatch
+            resolvedTitleIdCache[cleanTitle] = matched
             titlesIndexLock.unlock()
-            return exactMatch
-        }
-        
-        let qWordSet = Set(qWords)
-        if !qWordSet.isEmpty {
-            var bestTid: String? = nil
-            var bestScore: Double = 0.0
-            
-            for item in titlesDatabase {
-                if item.words == qWordSet {
-                    titlesIndexLock.lock()
-                    resolvedTitleIdCache[cleanTitle] = item.tid
-                    titlesIndexLock.unlock()
-                    return item.tid
-                }
-                
-                if qWordSet.isSubset(of: item.words) {
-                    let score = Double(qWordSet.count) / Double(item.words.count)
-                    if score > bestScore {
-                        bestScore = score
-                        bestTid = item.tid
-                        if score >= 0.99 { break }
-                    }
-                } else if item.words.isSubset(of: qWordSet) && item.words.count >= 2 {
-                    let score = Double(item.words.count) / Double(qWordSet.count)
-                    if score > bestScore {
-                        bestScore = score
-                        bestTid = item.tid
-                    }
-                }
-            }
-            
-            if let matched = bestTid, bestScore >= 0.5 {
-                titlesIndexLock.lock()
-                resolvedTitleIdCache[cleanTitle] = matched
-                titlesIndexLock.unlock()
-                return matched
-            }
+            return matched
         }
         
         // 4. Substring match on folded characters from profiles
@@ -432,7 +455,100 @@ public final class CompatibilityService {
             }
         }
         
+        titlesIndexLock.lock()
+        unresolvedTitleNames.insert(cleanTitle)
+        titlesIndexLock.unlock()
         return nil
+    }
+
+    private func searchMemoryMappedTitlesIndex(qWords: [String], qNorm: String) -> String? {
+        guard let indexURL = ensureTitlesIndexURL(),
+              let data = try? Data(contentsOf: indexURL, options: .mappedIfSafe) else {
+            return nil
+        }
+
+        let qNormBytes = Array(qNorm.utf8)
+        let qWordsBytes: [[UInt8]] = Array(qWords.prefix(64)).map { Array($0.utf8) }
+        let qWordCount = qWordsBytes.count
+        guard qWordCount > 0 else { return nil }
+
+        return data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> String? in
+            guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return nil }
+            let count = raw.count
+            var bestTidOffset: Int = -1
+            var bestScore: Double = 0.0
+
+            var lineStart = 0
+            while lineStart < count {
+                var lineEnd = lineStart
+                while lineEnd < count && base[lineEnd] != 0x0A {
+                    lineEnd += 1
+                }
+                // Expected format: <16-char TID>\t<norm words>
+                if lineEnd - lineStart > 17 && base[lineStart + 16] == 0x09 {
+                    let normStart = lineStart + 17
+                    let normLen = lineEnd - normStart
+
+                    // Fast exact normalized string check
+                    if normLen == qNormBytes.count && memcmp(base + normStart, qNormBytes, normLen) == 0 {
+                        let tidPtr = UnsafeBufferPointer(start: base + lineStart, count: 16)
+                        return String(decoding: tidPtr, as: UTF8.self)
+                    }
+
+                    // Zero-allocation word-set comparison using a 64-bit bitmask
+                    var itemWordCount = 0
+                    var matchedMask: UInt64 = 0
+                    var tokStart = normStart
+                    while tokStart < lineEnd {
+                        var tokEnd = tokStart
+                        while tokEnd < lineEnd && base[tokEnd] != 0x20 {
+                            tokEnd += 1
+                        }
+                        let tokLen = tokEnd - tokStart
+                        if tokLen > 0 {
+                            itemWordCount += 1
+                            for wi in 0..<qWordCount {
+                                let bit: UInt64 = 1 << UInt64(wi)
+                                if (matchedMask & bit) == 0 && qWordsBytes[wi].count == tokLen {
+                                    if memcmp(base + tokStart, qWordsBytes[wi], tokLen) == 0 {
+                                        matchedMask |= bit
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                        tokStart = tokEnd + 1
+                    }
+
+                    let matchedCount = matchedMask.nonzeroBitCount
+                    if matchedCount == qWordCount && itemWordCount == qWordCount {
+                        let tidPtr = UnsafeBufferPointer(start: base + lineStart, count: 16)
+                        return String(decoding: tidPtr, as: UTF8.self)
+                    }
+
+                    if matchedCount == qWordCount && itemWordCount > 0 {
+                        let score = Double(qWordCount) / Double(itemWordCount)
+                        if score > bestScore {
+                            bestScore = score
+                            bestTidOffset = lineStart
+                        }
+                    } else if matchedCount == itemWordCount && itemWordCount >= 2 {
+                        let score = Double(itemWordCount) / Double(qWordCount)
+                        if score > bestScore {
+                            bestScore = score
+                            bestTidOffset = lineStart
+                        }
+                    }
+                }
+                lineStart = lineEnd + 1
+            }
+
+            if bestTidOffset >= 0 && bestScore >= 0.5 {
+                let tidPtr = UnsafeBufferPointer(start: base + bestTidOffset, count: 16)
+                return String(decoding: tidPtr, as: UTF8.self)
+            }
+            return nil
+        }
     }
 
     /// Resolves minimum Mac and iOS hardware specs (RAM, Storage, minRamGB tier: 4, 6, 8, or 16, and iPhone chip tier) from nxnative game profiles and README notes.

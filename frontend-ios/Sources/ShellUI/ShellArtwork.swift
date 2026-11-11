@@ -1,6 +1,36 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import SwiftUI
+
+/// A view that efficiently renders decoded Artwork CGImage.
+public struct ArtworkImage: View {
+    public let artwork: Artwork
+    public var contentMode: ContentMode
+
+    public init(_ artwork: Artwork, contentMode: ContentMode = .fill) {
+        self.artwork = artwork
+        self.contentMode = contentMode
+    }
+
+    public var body: some View {
+        if contentMode == .fill {
+            Color.clear
+                .overlay {
+                    Image(decorative: artwork.image, scale: 1)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                }
+                .clipped()
+        } else {
+            Image(decorative: artwork.image, scale: 1)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+        }
+    }
+}
 
 /// A game's picture, decoded once by the host: the 16:9 key art (the eShop banner) or the square NACP icon.
 /// The views only draw it. A tiny copy and the mean colour are made here, so the blurred backgrounds stay cheap.
@@ -56,10 +86,38 @@ public struct Artwork: Equatable, @unchecked Sendable {
     /// Official NxN Launcher Dark Icon asset.
     public static let launcherDarkIcon: Artwork? = {
         guard let url = Bundle.module.url(forResource: "LauncherDarkIcon", withExtension: "png"),
-              let data = try? Data(contentsOf: url) else { return nil }
-        return Artwork(id: "launcher.dark.icon", data: data)
+              let data = try? Data(contentsOf: url),
+              let provider = CGDataProvider(data: data as CFData),
+              let cg = CGImage(pngDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+        return Artwork(id: "launcher.dark.icon", image: cg)
     }()
 }
+
+#if canImport(UIKit)
+import UIKit
+
+public enum ShellArtworkLoader {
+    public static func loadAppIcon() -> UIImage? {
+        if let art = Artwork.launcherDarkIcon {
+            return UIImage(cgImage: art.image)
+        }
+        let candidates = [
+            Bundle.main.path(forResource: "AppLogoDark", ofType: "png", inDirectory: "dm"),
+            Bundle.main.path(forResource: "AppLogoDark", ofType: "png"),
+            Bundle.main.path(forResource: "AppIcon60x60@2x", ofType: "png"),
+            Bundle.main.path(forResource: "AppIcon76x76@2x~ipad", ofType: "png"),
+            Bundle.main.bundlePath + "/AppIcon60x60@2x.png",
+            Bundle.main.bundlePath + "/AppIcon76x76@2x~ipad.png"
+        ]
+        for c in candidates.compactMap({ $0 }) {
+            if let img = UIImage(contentsOfFile: c) {
+                return img
+            }
+        }
+        return UIImage(named: "AppIcon")
+    }
+}
+#endif
 
 /// A stable number from a string. `hashValue` changes with every launch, and a placeholder should not.
 func stableHash(_ text: String) -> UInt64 {

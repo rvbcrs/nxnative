@@ -7,6 +7,7 @@ public struct ControllersView: View {
     public var padMap: PadMap
     @Environment(\.shellFocus) private var focus
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var themeManager: NXThemeManager = .shared
     public var controllers: [ControllerInfo]
     public var onBack: () -> Void
     public init(controllers: [ControllerInfo], onBack: @escaping () -> Void = {}, padMap: PadMap = PadMap()) {

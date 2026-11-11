@@ -41,15 +41,9 @@ extension UpdateCheckerService {
         let workspaceApp = workspaceRoot.appendingPathComponent("NxNative_Launcher.app").standardizedFileURL
         let repoApp = URL(fileURLWithPath: nxnativePath).appendingPathComponent("NxNative_Launcher.app").standardizedFileURL
         
-        if currentBundleURL.path != workspaceApp.path && currentBundleURL.path != repoApp.path {
-            let sourceApp = fm.fileExists(atPath: workspaceApp.path) ? workspaceApp : repoApp
-            guard fm.fileExists(atPath: sourceApp.path) else { return }
-            reportProgress("==> Updating running bundle at \(currentBundleURL.path)...")
-            let cpProc = Process()
-            cpProc.executableURL = URL(fileURLWithPath: "/bin/cp")
-            cpProc.arguments = ["-Rf", "\(sourceApp.path)/Contents", "\(currentBundleURL.path)/"]
-            try? cpProc.run()
-            cpProc.waitUntilExit()
+        let sourceApp = fm.fileExists(atPath: workspaceApp.path) ? workspaceApp : repoApp
+        if currentBundleURL.path != sourceApp.path && fm.fileExists(atPath: sourceApp.path) {
+            reportProgress("==> Update prepared. Relaunch will safely update bundle at \(currentBundleURL.path)")
         }
     }
     

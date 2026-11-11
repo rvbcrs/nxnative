@@ -36,27 +36,12 @@ extension SystemDetector {
             return nil
         }
         
-        // 2. Homebrew Package Manager
-        let isHomebrewInstalled: Bool
+        // 2. Check Homebrew presence (final availability is resolved after checking whether any brew-managed tool is missing)
         let isBundled = BundledTools.isBundledPythonAvailable
-        if let brewPath = findBinary("brew") {
-            isHomebrewInstalled = true
-            let brewVer = runQuickCommand(brewPath, args: ["--version"])
-            let firstLine = brewVer.output.components(separatedBy: .newlines).first ?? brewVer.output
-            prereqs.homebrew = DependencyStatus(id: "homebrew", name: "Homebrew Package Manager", isAvailable: true, details: "\(firstLine) (\(brewPath))", recommendation: nil, installCommand: prereqs.homebrew.installCommand, repairCommand: "brew update", uninstallCommand: nil, isProtected: true)
-        } else {
-            isHomebrewInstalled = false
-            prereqs.homebrew = DependencyStatus(
-                id: "homebrew",
-                name: "Homebrew Package Manager",
-                isAvailable: isBundled,
-                details: isBundled ? "Not Installed (Optional — Standalone Tools Bundled)" : "Not Installed",
-                recommendation: isBundled ? nil : "Required to install and manage compilers and tools. Click Install to set up automatically.",
-                installCommand: prereqs.homebrew.installCommand,
-                repairCommand: "brew update",
-                uninstallCommand: nil,
-                isProtected: true
-            )
+        let detectedBrewPath = findBinary("brew")
+        let isHomebrewInstalled = detectedBrewPath != nil
+        func brewMissingRec(for toolName: String) -> String {
+            isHomebrewInstalled ? "Install \(toolName) via Homebrew" : "Install Homebrew first to install \(toolName)"
         }
         
         // 3. Git Version Control
@@ -156,7 +141,74 @@ extension SystemDetector {
             )
         }
         
-        // 5. .NET SDK
+        // 5. libimobiledevice (afcclient & idevice_id for USB streaming to iOS/iPadOS)
+        func probeLibimobiledeviceBinary(_ path: String) -> (loaded: Bool, versionLine: String?) {
+            let res = BoundedProcess.run(path, ["--version"], timeout: 2.5)
+            guard !res.timedOut,
+                  let status = res.status,
+                  status >= 0 && status < 128,
+                  !res.output.contains("Library not loaded"),
+                  !res.output.contains("dyld[") else {
+                return (false, nil)
+            }
+            let firstLine: String? = (status == 0)
+                ? res.output
+                    .components(separatedBy: .newlines)
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .first { !$0.isEmpty }
+                : nil
+            return (true, firstLine)
+        }
+
+        let afcPath = findBinary("afcclient")
+        let ideviceIdPath = findBinary("idevice_id")
+        if let afc = afcPath, let idev = ideviceIdPath {
+            let afcProbe = probeLibimobiledeviceBinary(afc)
+            let idevProbe = probeLibimobiledeviceBinary(idev)
+            if afcProbe.loaded && idevProbe.loaded {
+                let verLabel = afcProbe.versionLine ?? idevProbe.versionLine ?? "Installed"
+                prereqs.libimobiledevice = DependencyStatus(
+                    id: "libimobiledevice",
+                    name: "libimobiledevice (afcclient)",
+                    isAvailable: true,
+                    details: "\(verLabel) (\(afc))",
+                    recommendation: nil,
+                    installCommand: "brew install libimobiledevice",
+                    repairCommand: "brew reinstall libimobiledevice",
+                    uninstallCommand: "brew uninstall libimobiledevice",
+                    isProtected: false
+                )
+            } else {
+                prereqs.libimobiledevice = DependencyStatus(
+                    id: "libimobiledevice",
+                    name: "libimobiledevice (afcclient)",
+                    isAvailable: false,
+                    details: "Broken runtime libraries (dyld)",
+                    recommendation: isHomebrewInstalled ? "Click Repair to reinstall libimobiledevice and its dependencies" : brewMissingRec(for: "libimobiledevice"),
+                    installCommand: "brew install libimobiledevice",
+                    repairCommand: "brew reinstall libimobiledevice",
+                    uninstallCommand: "brew uninstall libimobiledevice",
+                    isProtected: false
+                )
+            }
+        } else {
+            let partial = afcPath != nil ? "afcclient found, idevice_id missing" : (ideviceIdPath != nil ? "idevice_id found, afcclient missing" : "Not Found")
+            prereqs.libimobiledevice = DependencyStatus(
+                id: "libimobiledevice",
+                name: "libimobiledevice (afcclient)",
+                isAvailable: false,
+                details: partial,
+                recommendation: isHomebrewInstalled
+                    ? "Required for fast USB streaming of large games (>4 GB) to iPhone/iPad"
+                    : brewMissingRec(for: "libimobiledevice"),
+                installCommand: "brew install libimobiledevice",
+                repairCommand: "brew reinstall libimobiledevice",
+                uninstallCommand: "brew uninstall libimobiledevice",
+                isProtected: false
+            )
+        }
+
+        // 6. .NET SDK
         if let dotnetPath = findBinary("dotnet") {
             let dotnetVer = runQuickCommand(dotnetPath, args: ["--version"])
             prereqs.dotnet = DependencyStatus(id: "dotnet", name: ".NET SDK", isAvailable: true, details: "v\(dotnetVer.output) (\(dotnetPath))", recommendation: nil, installCommand: "brew install --cask dotnet-sdk", repairCommand: "brew reinstall --cask dotnet-sdk", uninstallCommand: "brew uninstall --cask dotnet-sdk", isProtected: false)
@@ -166,37 +218,75 @@ extension SystemDetector {
             prereqs.dotnet = DependencyStatus(id: "dotnet", name: ".NET SDK", isAvailable: false, details: "Not Found", recommendation: rec, installCommand: cmd, repairCommand: cmd, uninstallCommand: nil, isProtected: false)
         }
         
-        // 6. XcodeGen
+        // 7. XcodeGen
         if let xcodegenPath = findBinary("xcodegen") {
             let xcodegenVer = runQuickCommand(xcodegenPath, args: ["--version"])
             prereqs.xcodegen = DependencyStatus(id: "xcodegen", name: "XcodeGen", isAvailable: true, details: xcodegenVer.output, recommendation: nil, installCommand: "brew install xcodegen", repairCommand: "brew reinstall xcodegen", uninstallCommand: "brew uninstall xcodegen", isProtected: false)
         } else {
-            let rec = isHomebrewInstalled ? "Install XcodeGen via Homebrew" : "Install Homebrew first to install XcodeGen"
-            prereqs.xcodegen = DependencyStatus(id: "xcodegen", name: "XcodeGen", isAvailable: false, details: "Not Found", recommendation: rec, installCommand: "brew install xcodegen", repairCommand: "brew reinstall xcodegen", uninstallCommand: "brew uninstall xcodegen", isProtected: false)
+            prereqs.xcodegen = DependencyStatus(id: "xcodegen", name: "XcodeGen", isAvailable: false, details: "Not Found", recommendation: brewMissingRec(for: "XcodeGen"), installCommand: "brew install xcodegen", repairCommand: "brew reinstall xcodegen", uninstallCommand: "brew uninstall xcodegen", isProtected: false)
         }
         
-        // 7. zstd
+        // 8. zstd
         if let zstdPath = findBinary("zstd") {
             prereqs.zstd = DependencyStatus(id: "zstd", name: "zstd", isAvailable: true, details: "Installed (\(zstdPath))", recommendation: nil, installCommand: "brew install zstd", repairCommand: "brew reinstall zstd", uninstallCommand: "brew uninstall zstd", isProtected: false)
         } else {
-            let rec = isHomebrewInstalled ? "Install zstd via Homebrew" : "Install Homebrew first to install zstd"
-            prereqs.zstd = DependencyStatus(id: "zstd", name: "zstd", isAvailable: false, details: "Not Found", recommendation: rec, installCommand: "brew install zstd", repairCommand: "brew reinstall zstd", uninstallCommand: "brew uninstall zstd", isProtected: false)
+            prereqs.zstd = DependencyStatus(id: "zstd", name: "zstd", isAvailable: false, details: "Not Found", recommendation: brewMissingRec(for: "zstd"), installCommand: "brew install zstd", repairCommand: "brew reinstall zstd", uninstallCommand: "brew uninstall zstd", isProtected: false)
         }
         
-        // 8. spirv-cross
+        // 9. spirv-cross
         if let spirvPath = findBinary("spirv-cross") {
             prereqs.spirvCross = DependencyStatus(id: "spirv_cross", name: "spirv-cross", isAvailable: true, details: "Installed (\(spirvPath))", recommendation: nil, installCommand: "brew install spirv-cross", repairCommand: "brew reinstall spirv-cross", uninstallCommand: "brew uninstall spirv-cross", isProtected: false)
         } else {
-            let rec = isHomebrewInstalled ? "Install spirv-cross via Homebrew" : "Install Homebrew first to install spirv-cross"
-            prereqs.spirvCross = DependencyStatus(id: "spirv_cross", name: "spirv-cross", isAvailable: false, details: "Not Found", recommendation: rec, installCommand: "brew install spirv-cross", repairCommand: "brew reinstall spirv-cross", uninstallCommand: "brew uninstall spirv-cross", isProtected: false)
+            prereqs.spirvCross = DependencyStatus(id: "spirv_cross", name: "spirv-cross", isAvailable: false, details: "Not Found", recommendation: brewMissingRec(for: "spirv-cross"), installCommand: "brew install spirv-cross", repairCommand: "brew reinstall spirv-cross", uninstallCommand: "brew uninstall spirv-cross", isProtected: false)
         }
         
-        // 9. glslangValidator
+        // 10. glslangValidator
         if let glslangPath = findBinary("glslangValidator") {
             prereqs.glslang = DependencyStatus(id: "glslang", name: "glslang", isAvailable: true, details: "Installed (\(glslangPath))", recommendation: nil, installCommand: "brew install glslang", repairCommand: "brew reinstall glslang", uninstallCommand: "brew uninstall glslang", isProtected: false)
         } else {
-            let rec = isHomebrewInstalled ? "Install glslang via Homebrew" : "Install Homebrew first to install glslang"
-            prereqs.glslang = DependencyStatus(id: "glslang", name: "glslang", isAvailable: false, details: "Not Found", recommendation: rec, installCommand: "brew install glslang", repairCommand: "brew reinstall glslang", uninstallCommand: "brew uninstall glslang", isProtected: false)
+            prereqs.glslang = DependencyStatus(id: "glslang", name: "glslang", isAvailable: false, details: "Not Found", recommendation: brewMissingRec(for: "glslang"), installCommand: "brew install glslang", repairCommand: "brew reinstall glslang", uninstallCommand: "brew uninstall glslang", isProtected: false)
+        }
+
+        // Finalize Homebrew status: only optional if brew-managed tools are all already satisfied
+        let allBrewManagedReady = prereqs.git.isAvailable &&
+            prereqs.libimobiledevice.isAvailable &&
+            prereqs.dotnet.isAvailable &&
+            prereqs.xcodegen.isAvailable &&
+            prereqs.zstd.isAvailable &&
+            prereqs.spirvCross.isAvailable &&
+            prereqs.glslang.isAvailable
+        if let brewPath = detectedBrewPath {
+            let brewVer = runQuickCommand(brewPath, args: ["--version"])
+            let firstLine = brewVer.output.components(separatedBy: .newlines).first ?? brewVer.output
+            prereqs.homebrew = DependencyStatus(
+                id: "homebrew",
+                name: "Homebrew Package Manager",
+                isAvailable: true,
+                details: "\(firstLine) (\(brewPath))",
+                recommendation: nil,
+                installCommand: prereqs.homebrew.installCommand,
+                repairCommand: "brew update",
+                uninstallCommand: nil,
+                isProtected: true
+            )
+        } else {
+            let optionalBecauseSatisfied = isBundled && allBrewManagedReady
+            let rec: String? = optionalBecauseSatisfied
+                ? nil
+                : (prereqs.xcode.isAvailable
+                    ? "Required first to install libimobiledevice and missing build tools."
+                    : "Install Apple Command Line Tools first, then install Homebrew.")
+            prereqs.homebrew = DependencyStatus(
+                id: "homebrew",
+                name: "Homebrew Package Manager",
+                isAvailable: optionalBecauseSatisfied,
+                details: optionalBecauseSatisfied ? "Not Installed (Optional — Required Tools Available)" : "Not Installed",
+                recommendation: rec,
+                installCommand: prereqs.homebrew.installCommand,
+                repairCommand: "brew update",
+                uninstallCommand: nil,
+                isProtected: true
+            )
         }
         
         return prereqs

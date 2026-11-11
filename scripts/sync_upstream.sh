@@ -91,6 +91,11 @@ else
                [[ "$file" == scripts/create_dmg.sh ]] || \
                [[ "$file" == scripts/gitlab_release.sh ]] || \
                [[ "$file" == scripts/sync_upstream.sh ]] || \
+               [[ "$file" == scripts/apply_oot_patches.py ]] || \
+               [[ "$file" == dm/gfx/nvn/oot_enhancements.inc ]] || \
+               [[ "$file" == dm/games/0400486024DEC000/* ]] || \
+               [[ "$file" == dm/tools/tests/test_oot_render_scale.py ]] || \
+               [[ "$file" == gui/Resources/engine/* ]] || \
                [[ "$file" == dm/ios/Shell/* ]] || \
                [[ "$file" == dm/ios/framework/* ]] || \
                [[ "$file" == dm/ios/project-*.yml ]] || \
@@ -113,15 +118,66 @@ fi
 
 if [ "$MERGE_OK" -eq 1 ]; then
     echo ""
-    echo "🛡️ Running Mandatory Anti-Regression Verification (dmhost smoke test)..."
-    if ! make -C "$REPO_ROOT/dm/host" GAME=040074A01BF12000 >/tmp/sync_verify.log 2>&1 || ! make -C "$REPO_ROOT/dm/host" GAME=0100DCA0064A6000 >/tmp/sync_verify.log 2>&1; then
+    echo "🧚 Applying & verifying isolated Zelda: Ocarina of Time (0400486024DEC000) patches..."
+    if ! python3 "$REPO_ROOT/scripts/apply_oot_patches.py" --apply || \
+       ! python3 "$REPO_ROOT/scripts/apply_oot_patches.py" --check; then
+        echo "❌ ERROR: Zelda OoT patch verification/re-application failed after upstream sync!"
+        echo "⚠️ Rolling back merge to protect Zelda: Ocarina of Time..."
+        git reset --hard HEAD~1
+        MERGE_OK=0
+    fi
+fi
+
+if [ "$MERGE_OK" -eq 1 ]; then
+    echo ""
+    echo "🧪 Running OoT & profile unit tests..."
+    if ! (cd "$REPO_ROOT" && python3 -m unittest dm/tools/tests/test_oot_render_scale.py dm/tools/tests/test_patches.py dm/tools/tests/test_settings.py >/tmp/sync_tests.log 2>&1); then
+        echo "❌ ERROR: Unit tests failed after upstream sync!"
+        tail -n 25 /tmp/sync_tests.log
+        echo "⚠️ Rolling back merge to protect production stability..."
+        git reset --hard HEAD~1
+        MERGE_OK=0
+    else
+        echo "✅ OoT & patch unit tests passed!"
+    fi
+fi
+
+if [ "$MERGE_OK" -eq 1 ]; then
+    echo ""
+    echo "🛡️ Running Mandatory Anti-Regression Verification (non-OoT + OoT dmhost builds)..."
+    if ! make -C "$REPO_ROOT/dm/host" clean >/tmp/sync_verify.log 2>&1 || \
+       ! make -C "$REPO_ROOT/dm/host" -j8 GAME=040074A01BF12000 >/tmp/sync_verify.log 2>&1 || \
+       ! make -C "$REPO_ROOT/dm/host" -j8 GAME=0100DCA0064A6000 >/tmp/sync_verify.log 2>&1 || \
+       ! make -C "$REPO_ROOT/dm/host" clean >/tmp/sync_verify.log 2>&1 || \
+       ! make -C "$REPO_ROOT/dm/host" -j8 GAME=0400486024DEC000 >/tmp/sync_verify.log 2>&1; then
         echo "❌ ERROR: Regression detected! dmhost failed to compile after upstream sync."
         tail -n 25 /tmp/sync_verify.log
         echo "⚠️ Rolling back merge to protect production stability..."
         git reset --hard HEAD~1
         MERGE_OK=0
     else
-        echo "✅ dmhost compilation smoke test passed successfully!"
+        echo "✅ Rebuilding bundled Zelda OoT prebuilt engine binary..."
+        mkdir -p "$REPO_ROOT/gui/Resources/engine/0400486024DEC000"
+        cp -f "$REPO_ROOT/dm/host/dmhost" "$REPO_ROOT/gui/Resources/engine/0400486024DEC000/dmhost"
+        chmod 755 "$REPO_ROOT/gui/Resources/engine/0400486024DEC000/dmhost"
+        codesign --force --sign - "$REPO_ROOT/gui/Resources/engine/0400486024DEC000/dmhost" >/dev/null 2>&1 || true
+        if ! git diff --quiet -- \
+            dm/gfx/nvn/nvn_mtl.m \
+            dm/gfx/nvn/oot_enhancements.inc \
+            dm/gfx/msl/present.metal \
+            dm/gfx/msl/copy.metal \
+            dm/games/0400486024DEC000 \
+            gui/Resources/engine/0400486024DEC000/dmhost; then
+            git add \
+                dm/gfx/nvn/nvn_mtl.m \
+                dm/gfx/nvn/oot_enhancements.inc \
+                dm/gfx/msl/present.metal \
+                dm/gfx/msl/copy.metal \
+                dm/games/0400486024DEC000 \
+                gui/Resources/engine/0400486024DEC000/dmhost 2>/dev/null || true
+            git commit -m "chore(sync): preserve isolated Zelda OoT enhancements and rebuild dmhost" >/dev/null 2>&1 || true
+        fi
+        echo "✅ dmhost compilation smoke test (including OoT 0400486024DEC000) passed successfully!"
     fi
 fi
 
@@ -147,4 +203,8 @@ if [ "$STASHED" -eq 1 ]; then
     echo ""
     echo "Restoring local stashed changes..."
     git stash pop || true
+fi
+
+if [ "$MERGE_OK" -ne 1 ]; then
+    exit 1
 fi

@@ -14,6 +14,7 @@ struct TouchLayoutEditorView: View {
     var columnAnchor: UnitPoint = .top
     @Environment(\.shellFocus) private var focus
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var themeManager: NXThemeManager = .shared
     /// The drag in progress: the control, where its offset started, and the spot drawn under the finger when the engine refuses it.
     @State private var drag: DragState?
     @State private var bounce: CGSize = .zero

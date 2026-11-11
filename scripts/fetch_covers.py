@@ -192,7 +192,10 @@ def main():
     force = "--force" in sys.argv
     export_repo = "--export-repo" in sys.argv
     home = os.path.expanduser("~")
-    cache_dir = os.path.join(home, "Library/Application Support/nxnative/covers")
+    data_dir = os.environ.get("NXNATIVE_DATA_DIR") or "/Volumes/SSD FN501 PRO/Emulations/NativePort/NxNative_Data/AppSupport"
+    if not os.path.isdir(os.path.dirname(data_dir)):
+        data_dir = os.path.join(home, "Library/Application Support/nxnative")
+    cache_dir = os.path.join(data_dir, "covers")
     repo_covers_dir = "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/docs/images/covers"
     os.makedirs(cache_dir, exist_ok=True)
     if export_repo:

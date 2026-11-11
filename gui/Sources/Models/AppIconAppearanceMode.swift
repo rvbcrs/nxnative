@@ -94,7 +94,8 @@ public enum AppIconCache {
             }
         }
 
-        guard let targetURL = url, let img = NSImage(contentsOf: targetURL) else {
+        guard let targetURL = url,
+              let img = ImageDownsampler.downsample(url: targetURL, maxPixelSize: 256) ?? NSImage(contentsOf: targetURL) else {
             return nil
         }
 

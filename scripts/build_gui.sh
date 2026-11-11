@@ -33,6 +33,7 @@ build_app_bundle() {
     
     cp "$RELEASE_BIN" "$APP_BUNDLE/Contents/MacOS/NXNativeGUI"
     chmod +x "$APP_BUNDLE/Contents/MacOS/NXNativeGUI"
+    strip -x "$APP_BUNDLE/Contents/MacOS/NXNativeGUI" 2>/dev/null || true
     
     if [ -d "$GUI_DIR/Resources" ]; then
         # Copy primary icon sets and menu bar icons (avoid redundant 1024x1024 iOS PNG clones)
@@ -54,6 +55,7 @@ build_app_bundle() {
         
         cp "$GUI_DIR/Resources/MenuBarIcon-"*.png "$APP_BUNDLE/Contents/Resources/" 2>/dev/null || true
         cp "$GUI_DIR/Resources/"*.svg "$APP_BUNDLE/Contents/Resources/" 2>/dev/null || true
+        cp "$GUI_DIR/Resources/"*.tsv "$APP_BUNDLE/Contents/Resources/" 2>/dev/null || true
         if [ -d "$GUI_DIR/Resources/NxNative_Launcher.icon" ]; then
             cp -R "$GUI_DIR/Resources/NxNative_Launcher.icon" "$APP_BUNDLE/Contents/Resources/"
         fi
@@ -126,9 +128,9 @@ build_app_bundle() {
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.0.1</string>
+    <string>2.1.0</string>
     <key>CFBundleVersion</key>
-    <string>36</string>
+    <string>37</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
     <key>NSHighResolutionCapable</key>

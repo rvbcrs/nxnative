@@ -75,6 +75,7 @@ struct ChoicePickerView: View {
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.shellFocus) private var focus
+    @ObservedObject private var themeManager: NXThemeManager = .shared
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -94,10 +95,10 @@ struct ChoicePickerView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(request.row.label).shellType(ShellType.flowTitle(20)).lineLimit(2)
+                    Text(ShellStrings.setting(request.row.label)).shellType(ShellType.flowTitle(20)).lineLimit(2)
                         .accessibilityAddTraits(.isHeader).accessibilityIdentifier("choice.title")
                     if !request.row.note.isEmpty {
-                        Text(request.row.note).shellType(ShellType.note).foregroundStyle(.white.opacity(0.5)).lineLimit(2)
+                        Text(ShellStrings.setting(request.row.note)).shellType(ShellType.note).foregroundStyle(.white.opacity(0.5)).lineLimit(2)
                     }
                 }
                 Spacer(minLength: 8)
@@ -134,9 +135,10 @@ struct ChoicePickerView: View {
         VStack(spacing: 4) {
             ForEach(request.options) { option in
                 let chosen = request.row.value == option.id
+                let optLabel = ShellStrings.setting(option.label)
                 Button { pick(option.id) } label: {
                     HStack(spacing: 12) {
-                        Text(option.label).shellText(15, chosen ? .bold : .medium).fixedSize(horizontal: false, vertical: true)
+                        Text(optLabel).shellText(15, chosen ? .bold : .medium).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         if chosen { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).accessibilityHidden(true) }
                     }
@@ -146,7 +148,7 @@ struct ChoicePickerView: View {
                     .contentShape(RoundedRectangle(cornerRadius: 10))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(option.label)
+                .accessibilityLabel(optLabel)
                 .accessibilityAddTraits(chosen ? .isSelected : [])
                 .accessibilityIdentifier("choice.option.\(option.id)")
                 .shellTarget("pick.\(option.id)", radius: 10) { pick(option.id) }
@@ -162,13 +164,14 @@ struct ChoiceValueRow: View {
     let valueLabel: String
     var hint = ShellStrings.text("Opens the list of choices")
     let open: () -> Void
+    @ObservedObject private var themeManager: NXThemeManager = .shared
     var body: some View {
         Button(action: open) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(row.label).shellType(ShellType.settingLabel).fixedSize(horizontal: false, vertical: true)
+                    Text(ShellStrings.setting(row.label)).shellType(ShellType.settingLabel).fixedSize(horizontal: false, vertical: true)
                     if !row.note.isEmpty {
-                        Text(row.note).shellType(ShellType.note).foregroundStyle(.white.opacity(0.5)).fixedSize(horizontal: false, vertical: true)
+                        Text(ShellStrings.setting(row.note)).shellType(ShellType.note).foregroundStyle(.white.opacity(0.5)).fixedSize(horizontal: false, vertical: true)
                     }
                     if row.fromShell { FromSettingsMark() }
                 }

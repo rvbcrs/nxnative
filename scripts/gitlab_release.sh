@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.0.1")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.0")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -49,14 +49,19 @@ echo "==> [3/3] Preparing GitLab Release for $TAG_NAME..."
 
 TOKEN="${GITLAB_TOKEN:-${GL_TOKEN:-}}"
 if [ -z "$TOKEN" ]; then
-    REMOTE_URL=$(git -C "$REPO_ROOT" remote get-url gitlab 2>/dev/null || true)
+    REMOTE_URL=$(git -C "$REPO_ROOT" remote get-url gitlab 2>/dev/null || git -C "$REPO_ROOT" remote get-url origin 2>/dev/null || true)
     TOKEN=$(echo "$REMOTE_URL" | sed -nE 's/.*(glpat-[^@]+)@.*/\1/p')
+fi
+
+if [ -z "$TOKEN" ]; then
+    echo "❌ Error: No GitLab API token found in GITLAB_TOKEN / GL_TOKEN or git remotes."
+    exit 1
 fi
 
 if [ -n "$TOKEN" ]; then
     # Clean up older releases so ONLY the latest version is kept on GitLab
     echo "==> Cleaning up older releases on GitLab (keeping only $TAG_NAME)..."
-    OLD_RELEASES=$(curl -s --header "PRIVATE-TOKEN: $TOKEN" "$GITLAB_URL/api/v4/projects/$GITLAB_PROJECT/releases" | python3 -c '
+    OLD_RELEASES=$(curl -s --header "PRIVATE-TOKEN: $TOKEN" "$GITLAB_URL/api/v4/projects/$GITLAB_PROJECT/releases?per_page=100" | python3 -c '
 import sys, json
 try:
     data = json.load(sys.stdin)
@@ -71,11 +76,12 @@ except Exception:
 
     for old_tag in $OLD_RELEASES; do
         echo "   -> Removing older release $old_tag from GitLab..."
-        curl -s -X DELETE --header "PRIVATE-TOKEN: $TOKEN" "$GITLAB_URL/api/v4/projects/$GITLAB_PROJECT/releases/$old_tag" > /dev/null || true
+        ENC_TAG=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$old_tag")
+        curl -s -X DELETE --header "PRIVATE-TOKEN: $TOKEN" "$GITLAB_URL/api/v4/projects/$GITLAB_PROJECT/releases/$ENC_TAG" > /dev/null || true
     done
 
     # Also clean up older generic packages from GitLab Package Registry
-    OLD_PKG_IDS=$(curl -s --header "PRIVATE-TOKEN: $TOKEN" "$GITLAB_URL/api/v4/projects/$GITLAB_PROJECT/packages" | python3 -c '
+    OLD_PKG_IDS=$(curl -s --header "PRIVATE-TOKEN: $TOKEN" "$GITLAB_URL/api/v4/projects/$GITLAB_PROJECT/packages?per_page=100" | python3 -c '
 import sys, json
 try:
     data = json.load(sys.stdin)
@@ -112,7 +118,7 @@ except Exception:
         export DIRECT_DOWNLOAD_URL="$PACKAGE_URL"
 
         python3 - << 'PYEOF'
-import os, urllib.request, json
+import os, urllib.request, urllib.parse, json
 
 token = os.environ.get("TOKEN", "")
 project_id = os.environ.get("GITLAB_PROJECT", "88419597")
@@ -121,66 +127,61 @@ dmg_name = os.environ.get("DMG_NAME", "")
 dmg_size = os.environ.get("DMG_SIZE", "")
 direct_url = os.environ.get("DIRECT_DOWNLOAD_URL", "")
 
-desc = f"""### 🚀 NxNative Launcher {tag_name} - Official Release
+desc = f"""### 🚀 NxNative Launcher {tag_name} — Official Release
 
-Official native Apple Silicon build for **macOS 26.6+ (macOS Tahoe)** with **Apple Metal 4** & **Xcode 27.2+** (and **iOS 26.0+ / iPadOS 26.0+** for iPhone/iPad builds).
+Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple Metal 4** & **Xcode 27.2+**, including **iOS 26.0+ / iPadOS 26.0+** companion deployment support.
 
 - **Package**: `{dmg_name}` ({dmg_size})
 - **Direct Download**: [{dmg_name}]({direct_url})
-- **Release Mirror**: [Release Asset Link](https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases/{tag_name}/downloads/binaries/{dmg_name})
-- **System Requirements**: Apple Silicon Mac (`M1`–`M4+`) running **macOS 26.6+ (Tahoe)** and **Xcode 27.2+** with **Metal 4** (`MetalToolchain`).
+- **Release Asset Mirror**: [Download via Release Assets](https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases/{tag_name}/downloads/binaries/{dmg_name})
+- **System Requirements**: Apple Silicon Mac (`M1`–`M5`) on **macOS 26.6+ (Tahoe)** and **Xcode 27.2+** (**Metal 4**)
 
 ---
 
 ### 🌟 Highlights & New Features in {tag_name}
 
-- **🎮 Per-Game Gamepad Remapping Toggle**:
-  - Added a persistent Liquid Glass switch in Controller Settings to disable automatic gamepad profile remapping.
-  - When disabled, passes direct 1:1 native controller inputs without translation, completely eliminating input conflicts for titles with built-in custom button remapping.
+- **🧭 Guided Onboarding Wizard**:
+  - First-launch setup assistant checking Xcode Command Line Tools, Homebrew, `.NET`, Python (`zbic`), Switch encryption keys (`prod.keys`), and local cover artwork readiness.
 
-- **🗡️ The Legend of Zelda: Ocarina of Time Remake - Optimized Out-of-the-Box Defaults**:
-  - When ported or found in the games library, OoT Remake (`0400486024DEC000`) starts immediately with ideal performance defaults:
-    - **60 FPS Mode**: Enabled (authentic speed via `frame_step` vsync governor).
-    - **Game Mode (macOS Fullscreen)**: Enabled for focused GPU scheduling.
-    - **Handheld Portable 720p**: Configured by default for optimal performance and native battery efficiency.
-    - **Upscaling Ultra Boost (AMD FidelityFX CAS 35%)**: Active for sharp, crisp visuals without temporal ghosting.
-    - **Fixed Native Resolution**: Disabled to allow dynamic rendering flexibility.
-    - **Microphone Support**: Enabled for native Ocarina song detection.
+- **📦 Direct DMG Self-Updater**:
+  - Downloads, mounts, swaps `NxNative_Launcher.app`, and relaunches seamlessly from GitLab releases—working cleanly even when installed from a standalone `.app` bundle outside a git repository.
 
-- **🔔 Smart Startup Update Notifications**:
-  - Application launch is now clean and silent by default.
-  - The startup update modal is **strictly shown only when the installed version is different from the official GitLab repository** or when remote updates exist, removing intrusive popups.
+- **🛡️ Rate-Limit-Safe GitLab Synchronization**:
+  - Enforces a 30-minute cooldown on background `git fetch` checks, eliminates redundant mirror retries against the same GitLab URL, honors HTTP `429 Retry-After` backoff, and keeps repository documentation image-free so GitLab pages never hit raw-blob rate limits.
 
-- **ℹ️ Streamlined About Modal & Open-Source Acknowledgements**:
-  - Cleaned developer section with direct GitLab access.
-  - Formal community acknowledgements added for **kidwithasword** (`cheemu21/kid-with-sword-remake`) and **swordboi** (`Fasen24-AI/swordboiMacNative`).
+- **📱 iOS & iPadOS AFC USB Transfer, IPA Health & Themes**:
+  - Direct Apple File Conduit (AFC) USB RomFS transfers with cryptographic identity verification and on-device verification caching.
+  - Automated IPA health verification and repair (missing binaries, `Info.plist`, shader libraries) before `devicectl` / AltServer deployment.
+  - Overhauled iOS shell controller UI with refined visual themes and localized macOS menu bar items.
+
+- **🗡️ The Legend of Zelda: Ocarina of Time (`0400486024DEC000`) Enhancements**:
+  - Dedicated render-scale patcher supporting `720p`, `1080p`, `1440p`, `4K`, and `Ultrawide` presets alongside a prebuilt `dmhost` binary and isolated per-title patch application.
+  - Preserves 60 FPS cutscenes (NDVE bypass), authentic `frame_step` pacing, AMD FidelityFX CAS slider, `DM_TEX_RELEASE=1` texture fix, and fast HMMA shader compilation.
+
+- **⚡ Upstream Engine Sync (`seedds/nxnative`)**:
+  - Integrated latest NativeAOT, Vulkan/MSAA, counter report, CRC-16 sampler cache, atomic memory ordering, and **155+ verified Nintendo Switch 1 & Switch 2 game profiles**.
 
 ---
 
-### 💎 Cumulative v2.0.0 Enhancements Included
+### 💎 Core Architecture & Launcher Highlights
 
-- **Zelda OoT 60 FPS Cutscenes**: Bypasses heavy NDVE neural upscaler, eliminating 20 FPS drops in menu intros and story cutscenes.
-- **MetalFX Spatial Upscaling & Overlays**: Integrated 1080p, 1440p, 4K, and Ultrawide display scaling profiles.
-- **Texture Corruption Elimination**: Preserves CPU texture buffers (`DM_TEX_RELEASE=1`), eliminating pink and black texture corruption.
-- **Apple Liquid Glass UI**: PS5-style cinematic full-screen promo art, unified game info deck, glass sliders (`NXLiquidGlassSlider`), and full gamepad navigation.
-- **Core Engine & Metal 4 Sync**: Upstream `seedds/nxnative` parity, 120+ task/mesh pipeline prewarming, and atomic memory ordering.
-- **Zero-Hang Launcher**: 6-second watchdog ensuring UI never locks up during launch or subprocess calls.
+- **Apple Liquid Glass UI**: Console-grade dark translucent interface with dynamic promo artwork, unified info deck, glass controls (`NXLiquidGlassSlider`), and full gamepad navigation.
+- **Zero-Hang Launcher**: 6-second launch watchdog, 2.0-second bounded subprocess timeouts, selective executable signing (no slow `--deep` scans), and inherited `ProcessInfo` environment variables.
+- **Per-Game Gamepad Remap Toggle**: Strict 1:1 native controller passthrough option alongside Switch / PlayStation / Xbox auto-mapping profiles.
 
 ---
 
 ### 📖 User Instructions
 
 #### 🆕 First-Time Setup (New Port):
-1. Download `{dmg_name}` and drag `NxNative Launcher` into your `/Applications` folder.
-2. Open **NxNative Launcher** and go to the **Port Game** tab.
-3. Select the folder containing your game files (NSP for Switch 1, or `.nup` / unpacked directory for Switch 2).
-4. Start the conversion. The launcher automatically applies all patches, compiles the `dmhost` engine, and sets up optimized defaults.
+1. Download `{dmg_name}`, open it, and drag `NxNative_Launcher.app` into `/Applications` (or your NativePort folder).
+2. Open **NxNative Launcher** and complete the **Onboarding Wizard** to verify tools and Switch keys.
+3. Open the **Port** tab, select your legally dumped game directory (`.nsp`/`.xci` for Switch 1 or unpacked/NUP folder for Switch 2), and start porting.
+4. Launch directly from your **Library** with mouse, keyboard, or game controller.
 
 #### 🔄 Upgrading from Previous Versions:
-1. Launch NxNative Launcher. If an update is detected from the GitLab repository, the update modal will notify you.
-2. Click **Install Update & Relaunch** to compile and install the new version automatically.
-3. Alternatively, download `{dmg_name}` directly and replace `NxNative_Launcher.app` in `/Applications`.
-4. Your library, game settings, saves, and input configurations are 100% preserved.
+1. Launch **NxNative Launcher** and check **System → Updates** (or follow the update dialog) to install the new release automatically.
+2. Alternatively, download `{dmg_name}` above and replace your existing `NxNative_Launcher.app`—all previously ported `.app` game bundles, save files, and per-game settings remain intact.
 
 ---
 
@@ -189,6 +190,7 @@ Official native Apple Silicon build for **macOS 26.6+ (macOS Tahoe)** with **App
 This project is strictly for software preservation, interoperability (DMCA 1201(f)), and educational research. No copyrighted game copies, ROMs, keys, or proprietary firmwares are distributed."""
 
 rel_url = f"https://gitlab.com/api/v4/projects/{project_id}/releases"
+encoded_tag = urllib.parse.quote(tag_name, safe="")
 payload = {
     "name": f"NxNative Launcher {tag_name}",
     "tag_name": tag_name,
@@ -204,7 +206,11 @@ try:
         print(f"✅ Created Release {tag_name} on GitLab (HTTP {resp.status})")
 except urllib.error.HTTPError as e:
     if e.code == 409:
-        put_req = urllib.request.Request(f"{rel_url}/{tag_name}", data=json.dumps({"description": desc}).encode('utf-8'), method='PUT')
+        put_req = urllib.request.Request(
+            f"{rel_url}/{encoded_tag}",
+            data=json.dumps({"name": f"NxNative Launcher {tag_name}", "description": desc}).encode('utf-8'),
+            method='PUT'
+        )
         put_req.add_header("PRIVATE-TOKEN", token)
         put_req.add_header("Content-Type", "application/json")
         with urllib.request.urlopen(put_req) as resp:
@@ -213,7 +219,7 @@ except urllib.error.HTTPError as e:
         print(f"❌ Error creating release: HTTP {e.code}")
 
 # Attach Asset Link
-link_url = f"{rel_url}/{tag_name}/assets/links"
+link_url = f"{rel_url}/{encoded_tag}/assets/links"
 link_payload = {
     "name": f"{dmg_name} ({dmg_size})",
     "url": direct_url,
@@ -235,6 +241,7 @@ PYEOF
     else
         echo "⚠️ Package upload returned HTTP $HTTP_CODE (Token may need 'api' or 'write_package_registry' scope)."
         echo "   Upload payload stored in /tmp/gl_upload.json"
+        exit 1
     fi
 fi
 

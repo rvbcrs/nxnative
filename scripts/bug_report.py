@@ -212,10 +212,11 @@ def collect(target, ios_log=None, home=None, total_cap=TOTAL_CAP, file_cap=FILE_
     vtxt = version or (', '.join(f'{dv} ({v})' for v, dv in builds) + ' (the profile\'s builds; the one you packed is not recorded)' if builds else 'unknown')
 
     # logs
-    lg = Path(home) / 'Library/Logs/nxnative'
+    lg = Path(os.environ.get('NXNATIVE_LOGS_DIR') or (Path(home) / 'Library/Logs/nxnative'))
     b.add_file(f'logs/mac-app/{tid}.log', lg / f'{tid}.log', 'Mac app log')
     b.add_file(f'logs/mac-app/{tid}.prev.log', lg / f'{tid}.prev.log', 'Mac app previous log')
-    env = Path(home) / 'Library/Application Support/nxnative' / tid / 'env.txt'
+    data_root = Path(os.environ.get('NXNATIVE_DATA_DIR') or (Path(home) / 'Library/Application Support/nxnative'))
+    env = data_root / tid / 'env.txt'
     env_text = read_text(env) if env.exists() else None
     bundled_env = read_text(app / 'Contents/Resources/dm/env.txt') if app else None
     if ios_log: b.add_file('logs/ios/' + (Path(ios_log).name or 'log.txt'), ios_log, 'iPhone log (--ios-log)')

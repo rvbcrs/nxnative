@@ -227,6 +227,13 @@ public struct PortIosDeployChoiceView: View {
                     .background(NXTheme.glassSurfaceElevated.opacity(0.35))
                     .cornerRadius(8)
                 }
+
+                Divider().opacity(0.15)
+
+                NxDeploymentModeSection(onOpenBatchModal: {
+                    viewModel.gameForPortModal = nil
+                    viewModel.openNxDeploymentBatchModal()
+                })
             }
         }
         .onAppear {

@@ -5,36 +5,17 @@ import AppKit
 extension DeviceDeploymentService {
     public func findBundleId(for titleId: String, gameName: String? = nil, on device: ConnectedAppleDevice) -> String? {
         guard device.isAvailable else { return nil }
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        process.arguments = ["devicectl", "device", "info", "apps", "--device", device.id, "--json-output", "-"]
-        process.standardOutput = pipe
-        process.standardError = Pipe()
+        let (res, json) = BoundedProcess.runDevicectlJson(
+            ["device", "info", "apps", "--device", device.id],
+            timeout: 4.0
+        )
 
-        guard (try? process.run()) != nil else { return nil }
-
-        let sema = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .utility).async {
-            process.waitUntilExit()
-            sema.signal()
-        }
-        if sema.wait(timeout: .now() + 3.0) == .timedOut {
-            process.terminate()
-            return nil
-        }
-
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let out = String(decoding: data, as: UTF8.self)
         let tidLower = titleId.lowercased()
         let normTitle = Self.normalizeAppName(titleId)
         let normGame = gameName.map(Self.normalizeAppName) ?? ""
 
-        if let jsonStart = out.firstIndex(of: "{"),
-           let jsonData = String(out[jsonStart...]).data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
-           let res = json["result"] as? [String: Any],
-           let apps = res["apps"] as? [[String: Any]] {
+        if let resJson = json?["result"] as? [String: Any],
+           let apps = resJson["apps"] as? [[String: Any]] {
             // 1. Match by Title ID in bundleIdentifier
             if !tidLower.isEmpty {
                 for app in apps {
@@ -55,6 +36,7 @@ extension DeviceDeploymentService {
         }
 
         // Fallback table parser
+        let out = res.output
         for line in out.components(separatedBy: .newlines) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty || trimmed.hasPrefix("Apps") || trimmed.hasPrefix("Name") || trimmed.hasPrefix("---") || trimmed.hasPrefix("{") { continue }
@@ -81,37 +63,14 @@ extension DeviceDeploymentService {
     }
 
     internal func fetchConnectedDevices() -> [ConnectedAppleDevice] {
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        process.arguments = ["devicectl", "list", "devices", "--json-output", "-"]
-        process.standardOutput = pipe
-        process.standardError = Pipe()
+        let (res, json) = BoundedProcess.runDevicectlJson(
+            ["list", "devices", "--timeout", "5"],
+            timeout: 6.5
+        )
+        let raw = res.output
 
-        guard (try? process.run()) != nil else { return [] }
-
-        let sema = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .utility).async {
-            process.waitUntilExit()
-            sema.signal()
-        }
-        if sema.wait(timeout: .now() + 3.0) == .timedOut {
-            process.terminate()
-            return []
-        }
-
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let raw = String(decoding: data, as: UTF8.self)
-
-        guard let jsonStartIndex = raw.firstIndex(of: "{") else {
-            return parseDeviceTable(raw)
-        }
-
-        let jsonString = String(raw[jsonStartIndex...])
-        guard let jsonData = jsonString.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
-              let res = json["result"] as? [String: Any],
-              let list = res["devices"] as? [[String: Any]] else {
+        guard let resDict = json?["result"] as? [String: Any],
+              let list = resDict["devices"] as? [[String: Any]] else {
             return parseDeviceTable(raw)
         }
 
@@ -194,36 +153,13 @@ extension DeviceDeploymentService {
 
     internal func fetchInstalledAppsList(on device: ConnectedAppleDevice) -> [[String: Any]] {
         guard device.isAvailable else { return [] }
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        process.arguments = ["devicectl", "device", "info", "apps", "--device", device.id, "--json-output", "-"]
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-
-        do {
-            try process.run()
-        } catch {
-            return []
-        }
-
-        let sema = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .utility).async {
-            process.waitUntilExit()
-            sema.signal()
-        }
-        if sema.wait(timeout: .now() + 3.0) == .timedOut {
-            process.terminate()
-            return []
-        }
-
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let out = String(decoding: data, as: UTF8.self)
-        if let jsonStart = out.firstIndex(of: "{"),
-           let jsonData = String(out[jsonStart...]).data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
-           let res = json["result"] as? [String: Any],
-           let apps = res["apps"] as? [[String: Any]] {
+        let (res, json) = BoundedProcess.runDevicectlJson(
+            ["device", "info", "apps", "--device", device.id],
+            timeout: 4.0
+        )
+        if res.success,
+           let resDict = json?["result"] as? [String: Any],
+           let apps = resDict["apps"] as? [[String: Any]] {
             return apps
         }
         return []

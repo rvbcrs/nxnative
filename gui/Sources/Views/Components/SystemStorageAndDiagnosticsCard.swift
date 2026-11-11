@@ -3,7 +3,6 @@ import SwiftUI
 public struct SystemStorageAndDiagnosticsCard: View {
     @ObservedObject public var viewModel: AppViewModel
     @ObservedObject private var saveService = SaveSyncService.shared
-    @State private var copiedReport: Bool = false
     @State private var freedSpaceMessage: String? = nil
     @State private var imageCacheBytes: Int64 = 0
     @State private var coverFreedMessage: String? = nil
@@ -29,40 +28,7 @@ public struct SystemStorageAndDiagnosticsCard: View {
 
                 Divider().opacity(0.2)
 
-                // Row 1: Diagnostics Report
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(viewModel.tr("system.github_diag"))
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundColor(NXTheme.textPrimary)
-                        Text(viewModel.tr("system.github_diag_desc"))
-                            .font(.system(size: 11))
-                            .foregroundColor(NXTheme.textSecondary)
-                    }
-
-                    Spacer()
-
-                    Button(action: {
-                        SoundEffectService.shared.play(.click)
-                        let logs = viewModel.logs.map { "[\($0.level.rawValue.uppercased())] \($0.message)" }
-                        _ = DiagnosticsService.shared.generateAndCopyReport(lastLogLines: logs)
-                        copiedReport = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                            copiedReport = false
-                        }
-                    }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: copiedReport ? "checkmark.circle.fill" : "doc.on.doc.fill")
-                                .foregroundColor(copiedReport ? Color(red: 0.13, green: 0.77, blue: 0.37) : .white)
-                            Text(copiedReport ? "Copied!" : "Copy Report")
-                        }
-                    }
-                    .buttonStyle(NXSecondaryButtonStyle())
-                }
-
-                Divider().opacity(0.2)
-
-                // Row 2: Image & Cover Artwork Cache (MB / GB)
+                // Row 1: Image & Cover Artwork Cache (MB / GB)
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {

@@ -1,11 +1,45 @@
 import Foundation
 
 public enum Translations {
+    private static let cacheLock = NSLock()
+    private static var cachedLanguage: AppLanguage? = nil
+    private static var cachedDictionary: [String: String]? = nil
+
     public static func dictionary(for language: AppLanguage) -> [String: String] {
+        let resolved: AppLanguage = (language == .system) ? AppLanguage.resolve() : language
+        cacheLock.lock()
+        if cachedLanguage == resolved, let existing = cachedDictionary {
+            cacheLock.unlock()
+            return existing
+        }
+        cacheLock.unlock()
+
+        let built: [String: String]
+        if resolved == .en {
+            built = buildDictionary(for: .en)
+                .merging(provisioningTranslations(for: .en)) { _, new in new }
+                .merging(onboardingTranslations(for: .en)) { _, new in new }
+                .merging(uiFixTranslations(for: .en)) { _, new in new }
+        } else {
+            built = buildDictionary(for: resolved)
+                .merging(provisioningTranslations(for: .en)) { _, new in new }
+                .merging(onboardingTranslations(for: .en)) { _, new in new }
+                .merging(uiFixTranslations(for: .en)) { _, new in new }
+                .merging(provisioningTranslations(for: resolved)) { _, new in new }
+                .merging(onboardingTranslations(for: resolved)) { _, new in new }
+                .merging(uiFixTranslations(for: resolved)) { _, new in new }
+        }
+        cacheLock.lock()
+        cachedLanguage = resolved
+        cachedDictionary = built
+        cacheLock.unlock()
+        return built
+    }
+
+    private static func buildDictionary(for language: AppLanguage) -> [String: String] {
         switch language {
         case .system:
-            let resolved = AppLanguage.resolve()
-            return dictionary(for: resolved)
+            return buildDictionary(for: AppLanguage.resolve())
         case .en:
             return baseEnglish
         case .ptBR:
@@ -19,6 +53,11 @@ public enum Translations {
                 .merging(libraryTabsPtBR) { _, new in new }
         case .ptPT:
             return baseEnglish
+                .merging(portuguese) { _, new in new }
+                .merging(portugueseAdditions) { _, new in new }
+                .merging(nxnLauncherPtBR) { _, new in new }
+                .merging(updatesPtBR) { _, new in new }
+                .merging(libraryTabsPtBR) { _, new in new }
                 .merging(portuguesePortugal) { _, new in new }
                 .merging(controllerProfilePtPT) { _, new in new }
                 .merging(wizardGamerPtBR) { _, new in new }

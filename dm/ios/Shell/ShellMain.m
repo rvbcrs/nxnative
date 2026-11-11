@@ -119,10 +119,10 @@ bool dm_show_launcher(void *view_controller, void (*done)(void)) { (void)view_co
 
 @interface App : UIResponder <UIApplicationDelegate>
 @end
-// Browsing may be portrait; phone gameplay stays landscape. UIKit manages unrestricted rotation on the Duo inner display.
+// Default always landscape (both sides: LandscapeLeft & LandscapeRight).
 static UIInterfaceOrientationMask shell_orientations(UITraitCollection *traits) {
-    if (traits.userInterfaceIdiom != UIUserInterfaceIdiomPhone) return UIInterfaceOrientationMaskAll;
-    return g_boot_ok ? UIInterfaceOrientationMaskLandscape : UIInterfaceOrientationMaskAllButUpsideDown;
+    (void)traits;
+    return UIInterfaceOrientationMaskLandscape;
 }
 @implementation App
 - (UIInterfaceOrientationMask)application:(UIApplication *)application supportedInterfaceOrientationsForWindow:(UIWindow *)window {
@@ -141,9 +141,11 @@ static UIInterfaceOrientationMask shell_orientations(UITraitCollection *traits) 
     return shell_orientations(windowScene.traitCollection);   // iOS 27 and later
 }
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)o {
-    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    UIWindowScene *ws = (UIWindowScene *)scene;
+    self.window = [[UIWindow alloc] initWithWindowScene:ws];
     self.window.rootViewController = [ShellLibrary makeController];
     [self.window makeKeyAndVisible];
+    [ws requestGeometryUpdateWithPreferences:[[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:UIInterfaceOrientationMaskLandscape] errorHandler:nil];
 }
 // front_ios.m ignores these until the game view exists
 - (void)sceneWillResignActive:(UIScene *)s { front_ios_focus_event(0); }

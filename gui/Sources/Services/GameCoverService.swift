@@ -23,8 +23,8 @@ public final class GameCoverService: ObservableObject {
     }
 
     private init() {
-        let appSup = fileManager.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/nxnative/covers")
+        let appSup = SystemDetector.shared.appSupportDirectory
+            .appendingPathComponent("covers", isDirectory: true)
         try? fileManager.createDirectory(at: appSup, withIntermediateDirectories: true)
         self.cacheDirectory = appSup
 
@@ -36,9 +36,9 @@ public final class GameCoverService: ObservableObject {
             self.coversRepoDirectory = URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/docs/images")
         }
 
-        // Expanded memory bounds for whole library/compatibility list: 512 images or 128 MB max
-        memoryCache.countLimit = 512
-        memoryCache.totalCostLimit = 128 * 1024 * 1024
+        // Compact memory bounds: 40 covers or 10 MB max
+        memoryCache.countLimit = 40
+        memoryCache.totalCostLimit = 10 * 1024 * 1024
     }
 
     public func purgeMemoryCaches() {
@@ -47,8 +47,12 @@ public final class GameCoverService: ObservableObject {
 
     private func cacheImage(_ img: NSImage, forKeys keys: [String]) {
         let approxBytes = Int(img.size.width * img.size.height * 4)
+        var seen = Set<String>()
         for key in keys {
-            memoryCache.setObject(img, forKey: key.uppercased() as NSString, cost: max(approxBytes, 1024))
+            let upper = key.uppercased()
+            if seen.insert(upper).inserted {
+                memoryCache.setObject(img, forKey: upper as NSString, cost: max(approxBytes, 1024))
+            }
         }
     }
 
@@ -62,7 +66,9 @@ public final class GameCoverService: ObservableObject {
     }
 
     public func customCoverURL(for game: PortedGame) -> URL {
-        let titleId = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
+        let titleId: String? = (game.platform == .nonSwitch)
+            ? nil
+            : (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
         let key = (titleId ?? game.uniqueKey).uppercased()
         return cacheDirectory.appendingPathComponent("\(key).custom.jpg")
     }
@@ -72,14 +78,16 @@ public final class GameCoverService: ObservableObject {
     }
 
     public func setCustomCover(imageURL: URL, for game: PortedGame) -> Bool {
-        guard let image = ImageDownsampler.downsample(url: imageURL, maxPixelSize: 1024) ?? NSImage(contentsOf: imageURL) else { return false }
-        let titleId = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
+        guard let image = ImageDownsampler.downsample(url: imageURL, maxPixelSize: 512) ?? NSImage(contentsOf: imageURL) else { return false }
+        let titleId: String? = (game.platform == .nonSwitch)
+            ? nil
+            : (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
         let key = (titleId ?? game.uniqueKey).uppercased()
         let dest = customCoverURL(for: game)
 
         guard let tiffData = image.tiffRepresentation,
               let bitmap = NSBitmapImageRep(data: tiffData),
-              let jpgData = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.92]) else {
+              let jpgData = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.90]) else {
             return false
         }
 
@@ -103,7 +111,9 @@ public final class GameCoverService: ObservableObject {
     }
 
     public func resetCustomCover(for game: PortedGame) {
-        let titleId = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
+        let titleId: String? = (game.platform == .nonSwitch)
+            ? nil
+            : (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
         let key = (titleId ?? game.uniqueKey).uppercased()
         let dest = customCoverURL(for: game)
         try? fileManager.removeItem(at: dest)
@@ -139,7 +149,9 @@ public final class GameCoverService: ObservableObject {
     }
 
     public func coverImage(for game: PortedGame) -> NSImage? {
-        let titleId = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
+        let titleId: String? = (game.platform == .nonSwitch)
+            ? nil
+            : (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
         let key = (titleId ?? game.uniqueKey).uppercased()
         let isSwitch2 = game.isSwitch2 || (titleId?.hasPrefix("0400") == true)
         var lookupKeys = [key]
@@ -152,7 +164,7 @@ public final class GameCoverService: ObservableObject {
         // 1. User custom cover
         let customFile = customCoverURL(for: game)
         if fileManager.fileExists(atPath: customFile.path),
-           let img = ImageDownsampler.downsample(url: customFile, maxPixelSize: 1024) ?? NSImage(contentsOf: customFile) {
+           let img = ImageDownsampler.downsample(url: customFile, maxPixelSize: 384) ?? NSImage(contentsOf: customFile) {
             cacheImage(img, forKeys: lookupKeys)
             return img
         }
@@ -161,15 +173,16 @@ public final class GameCoverService: ObservableObject {
         if let tid = titleId, !tid.isEmpty {
             let cached = cacheDirectory.appendingPathComponent("\(tid).jpg")
             if fileManager.fileExists(atPath: cached.path),
-               let rawImg = ImageDownsampler.downsample(url: cached, maxPixelSize: 1024) ?? NSImage(contentsOf: cached),
+               let rawImg = ImageDownsampler.downsample(url: cached, maxPixelSize: 384) ?? NSImage(contentsOf: cached),
                rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
                 if !isSwitch2 && isScreenshotImage(rawImg, titleId: titleId) {
                     try? fileManager.removeItem(at: cached)
                 } else {
                     let img: NSImage
-                    if rawImg.size.height >= rawImg.size.width * 1.15, let rawData = try? Data(contentsOf: cached) {
+                    if rawImg.size.height >= rawImg.size.width * 1.45, let rawData = try? Data(contentsOf: cached) {
                         let cleaned = cleanArtworkForCleanPresentation(from: rawImg, originalData: rawData)
                         img = cleaned.1
+                        try? cleaned.0.write(to: cached, options: .atomic)
                     } else {
                         img = rawImg
                     }
@@ -185,11 +198,11 @@ public final class GameCoverService: ObservableObject {
         for filename in ["cover.jpg", "cover.png", "coverHQ.jpg", "boxart.jpg"] {
             let bundleCover = bundleResources.appendingPathComponent(filename)
             if fileManager.fileExists(atPath: bundleCover.path),
-               let rawImg = ImageDownsampler.downsample(url: bundleCover, maxPixelSize: 1024) ?? NSImage(contentsOf: bundleCover),
+               let rawImg = ImageDownsampler.downsample(url: bundleCover, maxPixelSize: 384) ?? NSImage(contentsOf: bundleCover),
                rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
                 if isSwitch2 || !isScreenshotImage(rawImg, titleId: titleId) {
                     let img: NSImage
-                    if rawImg.size.height >= rawImg.size.width * 1.15, let rawData = try? Data(contentsOf: bundleCover) {
+                    if rawImg.size.height >= rawImg.size.width * 1.45, let rawData = try? Data(contentsOf: bundleCover) {
                         let cleaned = cleanArtworkForCleanPresentation(from: rawImg, originalData: rawData)
                         img = cleaned.1
                         try? cleaned.0.write(to: bundleCover, options: .atomic)
@@ -205,7 +218,7 @@ public final class GameCoverService: ObservableObject {
         // 3.5 Check Switch 2 local promotional artwork repository (docs/images & gallery.tsv)
         if isSwitch2 {
             if let localCover = findLocalSwitch2Cover(forGameName: game.name, titleId: titleId) {
-                if let rawImg = ImageDownsampler.downsample(url: localCover, maxPixelSize: 1024) ?? NSImage(contentsOf: localCover),
+                if let rawImg = ImageDownsampler.downsample(url: localCover, maxPixelSize: 384) ?? NSImage(contentsOf: localCover),
                    rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
                     cacheImage(rawImg, forKeys: lookupKeys)
                     injectCoverIfPossible(sourceImageURL: localCover, targetAppURL: game.url)
@@ -217,7 +230,7 @@ public final class GameCoverService: ObservableObject {
         // 4. For Non-Switch games, use high-resolution macOS application bundle icon
         if game.platform == .nonSwitch {
             let icon = NSWorkspace.shared.icon(forFile: game.url.path)
-            icon.size = NSSize(width: 1024, height: 1024)
+            icon.size = NSSize(width: 256, height: 256)
             cacheImage(icon, forKeys: lookupKeys)
             return icon
         }
@@ -228,6 +241,18 @@ public final class GameCoverService: ObservableObject {
     }
 
     public func ensureCover(for game: PortedGame) {
+        if game.platform == .nonSwitch { return }
+        if hasCustomCover(for: game) { return }
+        let titleId = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
+        if let tid = titleId, !tid.isEmpty {
+            let cached = cacheDirectory.appendingPathComponent("\(tid).jpg")
+            if fileManager.fileExists(atPath: cached.path) {
+                injectCoverIfPossible(sourceImageURL: cached, targetAppURL: game.url)
+                return
+            }
+        }
+        let bundleCover = game.url.appendingPathComponent("Contents/Resources/cover.jpg")
+        if fileManager.fileExists(atPath: bundleCover.path) { return }
         _ = coverImage(for: game)
     }
 
@@ -245,15 +270,16 @@ public final class GameCoverService: ObservableObject {
         if let tid = resolvedId, !tid.isEmpty {
             let cached = cacheDirectory.appendingPathComponent("\(tid).jpg")
             if fileManager.fileExists(atPath: cached.path),
-               let rawImg = ImageDownsampler.downsample(url: cached, maxPixelSize: 1024) ?? NSImage(contentsOf: cached),
+               let rawImg = ImageDownsampler.downsample(url: cached, maxPixelSize: 384) ?? NSImage(contentsOf: cached),
                rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
                 if !isSwitch2 && isScreenshotImage(rawImg, titleId: resolvedId) {
                     try? fileManager.removeItem(at: cached)
                 } else {
                     let img: NSImage
-                    if rawImg.size.height >= rawImg.size.width * 1.15, let rawData = try? Data(contentsOf: cached) {
+                    if rawImg.size.height >= rawImg.size.width * 1.45, let rawData = try? Data(contentsOf: cached) {
                         let cleaned = cleanArtworkForCleanPresentation(from: rawImg, originalData: rawData)
                         img = cleaned.1
+                        try? cleaned.0.write(to: cached, options: .atomic)
                     } else {
                         img = rawImg
                     }
@@ -266,7 +292,7 @@ public final class GameCoverService: ObservableObject {
         // Switch 2 local promotional artwork check
         if isSwitch2 {
             if let localCover = findLocalSwitch2Cover(forGameName: gameName, titleId: resolvedId) {
-                if let rawImg = ImageDownsampler.downsample(url: localCover, maxPixelSize: 1024) ?? NSImage(contentsOf: localCover),
+                if let rawImg = ImageDownsampler.downsample(url: localCover, maxPixelSize: 384) ?? NSImage(contentsOf: localCover),
                    rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
                     cacheImage(rawImg, forKeys: lookupKeys)
                     return rawImg
@@ -321,10 +347,13 @@ public final class GameCoverService: ObservableObject {
             for ext in ["jpg", "png", "jpeg"] {
                 let byId = coversDir.appendingPathComponent("\(tid).\(ext)")
                 if fileManager.fileExists(atPath: byId.path),
-                   let img = ImageDownsampler.downsample(url: byId, maxPixelSize: 1024) ?? NSImage(contentsOf: byId),
-                   img.isValid, img.size.width >= 32, img.size.height >= 32,
-                   !isScreenshotImage(img) {
-                    return byId
+                   let dims = ImageDownsampler.pixelDimensions(url: byId),
+                   dims.width >= 32, dims.height >= 32 {
+                    let ratio = dims.width / dims.height
+                    let isScreenshot = !(tid.hasPrefix("0400")) && (ratio >= 1.45 && ratio <= 1.95)
+                    if !isScreenshot {
+                        return byId
+                    }
                 }
             }
         }
@@ -334,10 +363,13 @@ public final class GameCoverService: ObservableObject {
             for ext in ["jpg", "png", "jpeg"] {
                 let bySlug = coversDir.appendingPathComponent("\(slug).\(ext)")
                 if fileManager.fileExists(atPath: bySlug.path),
-                   let img = ImageDownsampler.downsample(url: bySlug, maxPixelSize: 1024) ?? NSImage(contentsOf: bySlug),
-                   img.isValid, img.size.width >= 32, img.size.height >= 32,
-                   !isScreenshotImage(img) {
-                    return bySlug
+                   let dims = ImageDownsampler.pixelDimensions(url: bySlug),
+                   dims.width >= 32, dims.height >= 32 {
+                    let ratio = dims.width / dims.height
+                    let isScreenshot = (tidUpper?.hasPrefix("0400") != true) && (ratio >= 1.45 && ratio <= 1.95)
+                    if !isScreenshot {
+                        return bySlug
+                    }
                 }
             }
         }
@@ -519,65 +551,70 @@ public final class GameCoverService: ObservableObject {
     /// Strips retail plastic console header banners, age ratings, and console logos from box arts,
     /// ensuring only pure game illustration and title logo are displayed (matching Steam Grid / Playnite clean room style).
     public func cleanArtworkForCleanPresentation(from image: NSImage, originalData: Data) -> (Data, NSImage) {
-        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            return (originalData, image)
-        }
-        let width = CGFloat(cgImage.width)
-        let height = CGFloat(cgImage.height)
-        
-        // Only crop retail box art scans where aspect ratio indicates a vertical case (height >= width * 1.05)
-        guard height >= width * 1.05 else {
-            return (originalData, image)
-        }
-        
-        let rep = NSBitmapImageRep(cgImage: cgImage)
-        let w = rep.pixelsWide
-        let h = rep.pixelsHigh
-        
-        // Dynamic Red Console Header Detection (Nintendo Switch red bar #E60012)
-        var lastRedY = 0
-        let scanLimit = Int(Double(h) * 0.35)
-        for y in 0..<scanLimit {
-            var redCount = 0
-            for x in 0..<w {
-                if let c = rep.colorAt(x: x, y: y),
-                   c.redComponent > 0.55 && c.greenComponent < 0.35 && c.blueComponent < 0.35 {
-                    redCount += 1
+        return autoreleasepool {
+            guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                return (originalData, image)
+            }
+            let width = CGFloat(cgImage.width)
+            let height = CGFloat(cgImage.height)
+            
+            // Only crop retail box art scans where aspect ratio indicates a vertical case (height >= width * 1.05)
+            guard height >= width * 1.05 else {
+                return (originalData, image)
+            }
+            
+            let rep = NSBitmapImageRep(cgImage: cgImage)
+            let w = rep.pixelsWide
+            let h = rep.pixelsHigh
+            
+            // Dynamic Red Console Header Detection (Nintendo Switch red bar #E60012) with horizontal stride to avoid 350k NSColor allocations
+            var lastRedY = 0
+            let scanLimit = Int(Double(h) * 0.35)
+            let xStep = max(1, w / 96)
+            let sampleCount = max(1, (w + xStep - 1) / xStep)
+            for y in 0..<scanLimit {
+                var redCount = 0
+                for x in stride(from: 0, to: w, by: xStep) {
+                    if let c = rep.colorAt(x: x, y: y),
+                       c.redComponent > 0.55 && c.greenComponent < 0.35 && c.blueComponent < 0.35 {
+                        redCount += 1
+                    }
+                }
+                if Double(redCount) / Double(sampleCount) > 0.55 {
+                    lastRedY = y
                 }
             }
-            if Double(redCount) / Double(w) > 0.55 {
-                lastRedY = y
+            
+            // Top cut: if solid red header found, cut through the last red row + 6px safety padding into the illustration.
+            // If no solid red detected (e.g. monochromatic or dark header), enforce universal 18.5% console header standard.
+            var topCut = CGFloat(lastRedY > 0 ? lastRedY + 6 : Int(Double(h) * 0.185))
+            topCut = max(CGFloat(h) * 0.18, min(topCut, CGFloat(h) * 0.33))
+            
+            // Bottom cut: 9% removes publisher logos, Nintendo red oval mark, and ESRB/PEGI rating boxes.
+            let bottomCut = CGFloat(h) * 0.09
+            
+            // Side cut: 2.5% removes plastic case bevel, shadows, and spine edges.
+            let sideCut = CGFloat(w) * 0.025
+            
+            let cropRect = CGRect(
+                x: sideCut,
+                y: topCut,
+                width: max(10, CGFloat(w) - (sideCut * 2)),
+                height: max(10, CGFloat(h) - topCut - bottomCut)
+            )
+            
+            guard let croppedCg = cgImage.cropping(to: cropRect) else {
+                return (originalData, image)
             }
+            
+            let croppedRep = NSBitmapImageRep(cgImage: croppedCg)
+            guard let jpgData = croppedRep.representation(using: .jpeg, properties: [.compressionFactor: 0.88]) else {
+                return (originalData, image)
+            }
+            let cleanedImage = ImageDownsampler.downsample(data: jpgData, maxPixelSize: 384)
+                ?? NSImage(cgImage: croppedCg, size: NSSize(width: cropRect.width, height: cropRect.height))
+            return (jpgData, cleanedImage)
         }
-        
-        // Top cut: if solid red header found, cut through the last red row + 6px safety padding into the illustration.
-        // If no solid red detected (e.g. monochromatic or dark header), enforce universal 18.5% console header standard.
-        var topCut = CGFloat(lastRedY > 0 ? lastRedY + 6 : Int(Double(h) * 0.185))
-        topCut = max(CGFloat(h) * 0.18, min(topCut, CGFloat(h) * 0.33))
-        
-        // Bottom cut: 9% removes publisher logos, Nintendo red oval mark, and ESRB/PEGI rating boxes.
-        let bottomCut = CGFloat(h) * 0.09
-        
-        // Side cut: 2.5% removes plastic case bevel, shadows, and spine edges.
-        let sideCut = CGFloat(w) * 0.025
-        
-        let cropRect = CGRect(
-            x: sideCut,
-            y: topCut,
-            width: max(10, CGFloat(w) - (sideCut * 2)),
-            height: max(10, CGFloat(h) - topCut - bottomCut)
-        )
-        
-        guard let croppedCg = cgImage.cropping(to: cropRect) else {
-            return (originalData, image)
-        }
-        
-        let croppedRep = NSBitmapImageRep(cgImage: croppedCg)
-        guard let jpgData = croppedRep.representation(using: .jpeg, properties: [.compressionFactor: 0.90]) else {
-            return (originalData, image)
-        }
-        let cleanedImage = NSImage(cgImage: croppedCg, size: NSSize(width: cropRect.width, height: cropRect.height))
-        return (jpgData, cleanedImage)
     }
 
     public func containsForbiddenStoreBranding(in image: NSImage) -> Bool {
@@ -616,7 +653,7 @@ public final class GameCoverService: ObservableObject {
             guard let self = self else { return }
             if let http = response as? HTTPURLResponse, http.statusCode == 200,
                let d = data, !d.isEmpty,
-               let rawImg = ImageDownsampler.downsample(data: d, maxPixelSize: 1024) ?? NSImage(data: d),
+               let rawImg = ImageDownsampler.downsample(data: d, maxPixelSize: 512) ?? NSImage(data: d),
                rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
                 
                 // Real-time Guard: reject in-game screenshots for non-Switch-2 titles

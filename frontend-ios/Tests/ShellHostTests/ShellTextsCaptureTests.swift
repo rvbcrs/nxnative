@@ -72,6 +72,8 @@ final class ShellTextsCaptureTests: XCTestCase {
         let model = try model(box)
         try capture("texts-settings-ready", width: 402, height: 1600,
                     LibraryView(games: model.details, initialSelection: Fixtures.orbit, initialDetailOpen: true))
+        try capture("texts-settings-landscape", width: 874, height: 402,
+                    LibraryView(games: model.details, initialSelection: Fixtures.orbit, initialDetailOpen: true))
         try capture("texts-settings-needsdata", width: 402, height: 1600,
                     LibraryView(games: model.details, initialSelection: quiet, initialDetailOpen: true))
     }
@@ -94,6 +96,10 @@ final class ShellTextsCaptureTests: XCTestCase {
         let box = try Sandbox()
         let model = try model(box)
         try capture("texts-shell-settings", width: 402, height: 1500, LibraryView(games: model.details, initialShellSettingsOpen: true))
+    }
+
+    func testCapturePersonalization() throws {
+        try capture("texts-personalization-landscape", width: 520, height: 402, PersonalizationSheetView(onClose: {}))
     }
 }
 #endif

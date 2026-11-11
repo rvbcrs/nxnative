@@ -3,12 +3,16 @@ import AppKit
 
 public struct GameSettingsModsAndSavesView: View {
     public let game: PortedGame
+    public var viewModel: AppViewModel? = nil
+    public var onOpenBatchModal: (() -> Void)? = nil
     @ObservedObject private var modService = ModManagerService.shared
     @ObservedObject private var deviceService = DeviceDeploymentService.shared
     @State private var modsList: [GameModItem] = []
 
-    public init(game: PortedGame) {
+    public init(game: PortedGame, viewModel: AppViewModel? = nil, onOpenBatchModal: (() -> Void)? = nil) {
         self.game = game
+        self.viewModel = viewModel
+        self.onOpenBatchModal = onOpenBatchModal
     }
 
     private var titleId: String {
@@ -18,15 +22,16 @@ public struct GameSettingsModsAndSavesView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if game.platform == .ios {
-                GameSettingsIosDeploymentView(game: game)
+                GameSettingsIosDeploymentView(game: game, viewModel: viewModel)
+            } else {
+                if game.platform == .macApp {
+                    modsSection
+                }
+                GameSettingsSavesSectionView(game: game)
             }
-            if game.platform == .macApp {
-                modsSection
-            }
-            GameSettingsSavesSectionView(game: game)
         }
         .onAppear {
-            if game.platform != .nonSwitch {
+            if game.platform != .nonSwitch && game.platform != .ios {
                 refreshMods()
             }
             deviceService.refreshDevicesAndTeams()

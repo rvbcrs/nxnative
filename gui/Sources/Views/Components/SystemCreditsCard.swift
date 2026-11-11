@@ -2,9 +2,12 @@ import SwiftUI
 import AppKit
 
 public struct SystemCreditsCard: View {
+    @ObservedObject private var localizationService = LocalizationService.shared
+
     public init() {}
     
     public var body: some View {
+        let _ = localizationService.effectiveLanguage
         GlassCard {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
@@ -18,7 +21,7 @@ public struct SystemCreditsCard: View {
                         Link(destination: URL(string: "https://gitlab.com/rennan-group2/nxnative_Launcher/-/issues")!) {
                             HStack(spacing: 3) {
                                 Image(systemName: "ladybug.fill")
-                                Text("Issues")
+                                Text(L10n.t("about.issues"))
                             }
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundColor(Color.orange)
@@ -27,7 +30,7 @@ public struct SystemCreditsCard: View {
                         Link(destination: URL(string: "https://gitlab.com/rennan-group2/nxnative_Launcher/-/merge_requests")!) {
                             HStack(spacing: 3) {
                                 Image(systemName: "arrow.triangle.merge")
-                                Text("Pull Requests")
+                                Text(L10n.t("about.pull_requests"))
                             }
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundColor(Color.cyan)
@@ -115,12 +118,12 @@ public struct SystemCreditsCard: View {
                 
                 // Project Credits Grid
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                    creditRow(title: "seedds", role: "nxnative Engine, NVN/Metal host & ARM64 rewriter", url: "https://github.com/seedds/nxnative")
-                    creditRow(title: "d2r-mobile", role: "Foundational native execution architecture", url: "https://github.com/jhaizhou-ops/d2r-mobile")
-                    creditRow(title: "Ryujinx Team", role: "Maxwell shader translator & SPIR-V generator", url: "https://github.com/Ryujinx/Ryujinx")
-                    creditRow(title: "Atmosphère NX", role: "Mesosphère kernel synchronization semantics", url: "https://github.com/Atmosphere-NX/Atmosphere")
-                    creditRow(title: "LibHac", role: "NSP reading and PFS/HFS layered filesystem", url: "https://github.com/Thealexbarney/LibHac")
-                    creditRow(title: "Khronos Group", role: "SPIRV-Cross Metal Shading Language compiler", url: "https://github.com/KhronosGroup/SPIRV-Cross")
+                    creditRow(title: "seedds", role: L10n.t("about.sys_credit_nxnative"), url: "https://github.com/seedds/nxnative")
+                    creditRow(title: "d2r-mobile", role: L10n.t("about.sys_credit_d2r"), url: "https://github.com/jhaizhou-ops/d2r-mobile")
+                    creditRow(title: "Ryujinx Team", role: L10n.t("about.sys_credit_ryujinx"), url: "https://github.com/Ryujinx/Ryujinx")
+                    creditRow(title: "Atmosphère NX", role: L10n.t("about.sys_credit_atmosphere"), url: "https://github.com/Atmosphere-NX/Atmosphere")
+                    creditRow(title: "LibHac", role: L10n.t("about.sys_credit_libhac"), url: "https://github.com/Thealexbarney/LibHac")
+                    creditRow(title: "Khronos Group", role: L10n.t("about.sys_credit_khronos"), url: "https://github.com/KhronosGroup/SPIRV-Cross")
                 }
             }
         }

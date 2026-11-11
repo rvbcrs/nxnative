@@ -155,61 +155,12 @@ extension DeviceDeploymentService {
     /// Checks whether romfs.img is already present in the target app's Documents folder on the device.
     /// Runs with bounded timeout (max 3.5s) to guarantee zero UI hang.
     internal func checkDeviceRomfsSize(bundleId: String, device: ConnectedAppleDevice) -> Int64? {
-        guard device.isAvailable else { return nil }
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        process.arguments = [
-            "devicectl", "device", "info", "files",
-            "--device", device.id,
-            "--domain-type", "appDataContainer",
-            "--domain-identifier", bundleId,
-            "--subdirectory", "Documents",
-            "--search", "romfs.img",
-            "--json-output", "-"
-        ]
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-
-        let watchdog = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
-        watchdog.schedule(deadline: .now() + 3.5)
-        watchdog.setEventHandler { [weak process] in
-            if let p = process, p.isRunning { p.terminate() }
-        }
-
-        do {
-            try process.run()
-            watchdog.resume()
-            process.waitUntilExit()
-            watchdog.cancel()
-
-            guard process.terminationStatus == 0 else { return nil }
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            guard !data.isEmpty,
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let result = json["result"] as? [String: Any],
-                  let files = result["files"] as? [[String: Any]] else {
-                return nil
-            }
-
-            for file in files {
-                let name = (file["name"] as? String)?.lowercased() ?? ""
-                if name == "romfs.img" {
-                    if let meta = file["metadata"] as? [String: Any] {
-                        if let size = meta["size"] as? Int64 {
-                            return size
-                        } else if let sizeNum = meta["size"] as? NSNumber {
-                            return sizeNum.int64Value
-                        }
-                    }
-                    return 1
-                }
-            }
-        } catch {
-            watchdog.cancel()
-            return nil
-        }
-        return nil
+        AppleAfcTransferService.checkContainerFileSize(
+            bundleId: bundleId,
+            subdirectory: "Documents",
+            searchName: "romfs.img",
+            device: device
+        )
     }
 
     internal func handleDeviceCtlTermination(
@@ -235,9 +186,11 @@ extension DeviceDeploymentService {
                 activeDeployment.statusMessage = "Verifying game data (romfs.img)..."
                 activeDeployment.detailMessage = "Checking if RomFS is already present on \(device.name)..."
 
+                let expectedRomfsBytes = self.fileSize(of: romfsURL)
                 DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                     guard let self = self else { return }
-                    if let devRomfsSize = self.checkDeviceRomfsSize(bundleId: bundleId, device: device), devRomfsSize > 0 {
+                    if let devRomfsSize = self.checkDeviceRomfsSize(bundleId: bundleId, device: device),
+                       (expectedRomfsBytes > 0 ? devRomfsSize == expectedRomfsBytes : devRomfsSize > 0) {
                         DispatchQueue.main.async {
                             self.activeDeployment.logLines.append("[OK] Game data (romfs.img) already verified on \(device.name) (\(self.formatByteSize(devRomfsSize))). Skipping re-transfer.")
                             self.completeDeploymentSuccess(device: device, targetAppURL: targetAppURL)
@@ -306,14 +259,94 @@ extension DeviceDeploymentService {
     }
 
     internal func executeRomfsCopy(romfsURL: URL, bundleId: String, device: ConnectedAppleDevice) {
+        let resolvedRomfsURL = romfsURL.resolvingSymlinksInPath()
+        let expectedBytes = fileSize(of: resolvedRomfsURL)
+
         startElapsedTimer()
         activeDeployment.isRunning = true
         activeDeployment.phase = .copyingRomFS
         activeDeployment.progressFraction = 0.90
         activeDeployment.statusMessage = L10n.t("settings_modal.copying_romfs_status")
         activeDeployment.detailMessage = L10n.t("settings_modal.copying_romfs_detail")
-        activeDeployment.logLines.append("==> Transferring romfs.img (\(formatByteSize(fileSize(of: romfsURL)))) to Documents on \(device.name) for \(bundleId)...")
+        activeDeployment.logLines.append("==> Transferring romfs.img (\(formatByteSize(expectedBytes))) to Documents on \(device.name) for \(bundleId)...")
 
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            if expectedBytes > 0,
+               let afcPath = AppleAfcTransferService.resolveAfcClientTool(),
+               let udid = AppleAfcTransferService.resolveHardwareUDID(for: device) {
+                let afcOK = AppleAfcTransferService.transferFileViaAfcClient(
+                    afcPath: afcPath,
+                    udid: udid,
+                    domainId: bundleId,
+                    resolvedSourceURL: resolvedRomfsURL,
+                    destinationSubpath: "Documents/romfs.img",
+                    expectedSize: expectedBytes,
+                    device: device,
+                    onProcessChanged: { proc in
+                        DispatchQueue.main.async {
+                            self.currentRunningProcess = proc
+                        }
+                    },
+                    onProgress: { pct, speed in
+                        DispatchQueue.main.async {
+                            let baseProgress = 0.85
+                            self.activeDeployment.progressFraction = min(0.99, baseProgress + (0.14 * pct))
+                            if !speed.isEmpty {
+                                self.activeDeployment.detailMessage = "USB streaming: \(Int(pct * 100))% (\(speed))"
+                            } else {
+                                self.activeDeployment.detailMessage = "USB streaming: \(Int(pct * 100))%"
+                            }
+                        }
+                    },
+                    onLog: { line in
+                        DispatchQueue.main.async {
+                            self.activeDeployment.logLines.append(line)
+                        }
+                    }
+                )
+
+                var wasCancelled = false
+                DispatchQueue.main.sync {
+                    wasCancelled = (self.activeDeployment.phase == .cancelled)
+                }
+                if wasCancelled {
+                    DispatchQueue.main.async {
+                        self.stopElapsedTimer()
+                        self.activeDeployment.isRunning = false
+                    }
+                    return
+                }
+
+                if afcOK {
+                    DispatchQueue.main.async {
+                        self.stopElapsedTimer()
+                        self.currentRunningProcess = nil
+                        self.activeDeployment.isRunning = false
+                        self.activeDeployment.logLines.append("[SUCCESS] Game data (romfs.img) streamed via USB (afcclient) and verified on \(device.name) (\(self.formatByteSize(expectedBytes))).")
+                        self.completeDeploymentSuccess(device: device, targetAppURL: self.currentDeployingAppURL ?? resolvedRomfsURL)
+                    }
+                    return
+                }
+
+                DispatchQueue.main.async {
+                    self.activeDeployment.logLines.append("[WARN] afcclient streaming failed or device is on Wi-Fi; falling back to devicectl...")
+                }
+            }
+
+            DispatchQueue.main.async {
+                guard self.activeDeployment.phase != .cancelled else { return }
+                self.executeDevicectlRomfsCopy(romfsURL: resolvedRomfsURL, expectedBytes: expectedBytes, bundleId: bundleId, device: device)
+            }
+        }
+    }
+
+    private func executeDevicectlRomfsCopy(
+        romfsURL: URL,
+        expectedBytes: Int64,
+        bundleId: String,
+        device: ConnectedAppleDevice
+    ) {
         let process = Process()
         let pipeOut = Pipe()
         let pipeErr = Pipe()
@@ -356,8 +389,7 @@ extension DeviceDeploymentService {
         pipeOut.fileHandleForReading.readabilityHandler = { handle in handleOutputData(handle.availableData) }
         pipeErr.fileHandleForReading.readabilityHandler = { handle in handleOutputData(handle.availableData) }
 
-        let romfsSize = fileSize(of: romfsURL)
-        let romfsTimeoutSeconds = max(180.0, (Double(romfsSize) / (15.0 * 1024.0 * 1024.0)) + 120.0)
+        let romfsTimeoutSeconds = max(180.0, (Double(expectedBytes) / (15.0 * 1024.0 * 1024.0)) + 120.0)
 
         let watchdog = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
         watchdog.schedule(deadline: .now() + romfsTimeoutSeconds)
@@ -391,28 +423,33 @@ extension DeviceDeploymentService {
                 guard let self = self else { return }
                 self.stopElapsedTimer()
                 self.currentRunningProcess = nil
-                self.activeDeployment.isRunning = false
+                guard self.activeDeployment.phase != .cancelled else { return }
 
-                if proc.terminationStatus == 0 {
-                    self.activeDeployment.logLines.append("[SUCCESS] Game data (romfs.img) copied successfully to Documents on \(device.name)!")
-                    self.completeDeploymentSuccess(device: device, targetAppURL: self.currentDeployingAppURL ?? romfsURL)
-                } else {
-                    // Fallback verification: check if romfs.img actually landed on the device
-                    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                        guard let self = self else { return }
-                        if let devRomfsSize = self.checkDeviceRomfsSize(bundleId: bundleId, device: device), devRomfsSize > 0 {
-                            DispatchQueue.main.async {
-                                self.activeDeployment.logLines.append("[OK] Game data (romfs.img) verified on \(device.name) (\(self.formatByteSize(devRomfsSize))). Proceeding as success.")
-                                self.completeDeploymentSuccess(device: device, targetAppURL: self.currentDeployingAppURL ?? romfsURL)
+                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                    guard let self = self else { return }
+                    let devRomfsSize = self.checkDeviceRomfsSize(bundleId: bundleId, device: device)
+                    let verifiedMatch = expectedBytes > 0
+                        ? (devRomfsSize == expectedBytes)
+                        : ((devRomfsSize ?? 0) > 0)
+
+                    DispatchQueue.main.async {
+                        self.activeDeployment.isRunning = false
+                        if verifiedMatch {
+                            let labelSize = devRomfsSize ?? expectedBytes
+                            self.activeDeployment.logLines.append("[SUCCESS] Game data (romfs.img) verified on \(device.name) (\(self.formatByteSize(labelSize))).")
+                            self.completeDeploymentSuccess(device: device, targetAppURL: self.currentDeployingAppURL ?? romfsURL)
+                        } else {
+                            var detailMsg = "Could not verify romfs.img on \(device.name) (device size: \(devRomfsSize.map { self.formatByteSize($0) } ?? "missing"), expected: \(self.formatByteSize(expectedBytes)))."
+                            if !output.isEmpty {
+                                detailMsg += " Output: \(output)"
                             }
-                            return
-                        }
-
-                        DispatchQueue.main.async {
+                            if expectedBytes >= 3_500_000_000 {
+                                detailMsg += " Tip: devicectl can leave 0-byte multi-GB files on 16 GB Macs; install libimobiledevice (afcclient) in Settings > Toolchain."
+                            }
                             self.failDeployment(
-                                category: .generic(output),
-                                title: "Failed to Copy Game Data (romfs.img)",
-                                detail: "Could not transfer romfs.img to \(device.name): \(output)",
+                                category: .generic(output.isEmpty ? detailMsg : output),
+                                title: "Failed to Verify Game Data (romfs.img)",
+                                detail: detailMsg,
                                 raw: output
                             )
                         }
@@ -424,6 +461,7 @@ extension DeviceDeploymentService {
         do {
             try process.run()
         } catch {
+            watchdog.cancel()
             pipeOut.fileHandleForReading.readabilityHandler = nil
             pipeErr.fileHandleForReading.readabilityHandler = nil
             DispatchQueue.main.async {
@@ -447,7 +485,8 @@ extension DeviceDeploymentService {
     }
 
     internal func fileSize(of url: URL) -> Int64 {
-        let values = try? url.resourceValues(forKeys: [.fileSizeKey])
+        let resolved = url.resolvingSymlinksInPath()
+        let values = try? resolved.resourceValues(forKeys: [.fileSizeKey])
         return Int64(values?.fileSize ?? 0)
     }
 

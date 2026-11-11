@@ -59,14 +59,15 @@ public struct GameDetailsProfile: Equatable {
         
         // 2. Resolve Save Directory
         let home = NSHomeDirectory()
+        let appSup = SystemDetector.shared.appSupportDirectory
         let saveDir: URL
         if let tid = game.titleId, !tid.isEmpty {
-            saveDir = URL(fileURLWithPath: "\(home)/Library/Application Support/nxnative/\(tid)/save")
+            saveDir = appSup.appendingPathComponent("\(tid)/save")
         } else if let bid = game.bundleId, !bid.isEmpty {
             saveDir = URL(fileURLWithPath: "\(home)/Library/Application Support/\(bid)/save")
         } else {
             let safe = game.name.replacingOccurrences(of: "[^a-zA-Z0-9._-]", with: "_", options: .regularExpression)
-            saveDir = URL(fileURLWithPath: "\(home)/Library/Application Support/nxnative/\(safe)/save")
+            saveDir = appSup.appendingPathComponent("\(safe)/save")
         }
         
         let saveExists = fm.fileExists(atPath: saveDir.path)

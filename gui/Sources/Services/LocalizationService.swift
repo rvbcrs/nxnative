@@ -4,13 +4,15 @@ import Combine
 public final class LocalizationService: ObservableObject {
     public static let shared = LocalizationService()
     
+    private let resolvedSystemLanguage: AppLanguage = AppLanguage.resolve()
+    
     @Published public var currentLanguage: AppLanguage = .system
     
     private init() {}
     
     public var effectiveLanguage: AppLanguage {
         if currentLanguage == .system {
-            return AppLanguage.resolve()
+            return resolvedSystemLanguage
         }
         return currentLanguage
     }
@@ -20,8 +22,9 @@ public final class LocalizationService: ObservableObject {
     }
     
     public func format(key: String, arguments: [CVarArg]) -> String {
-        let dict = Translations.dictionary(for: effectiveLanguage)
-        let formatStr = dict[key] ?? Translations.english[key] ?? key
+        let lang = effectiveLanguage
+        let dict = Translations.dictionary(for: lang)
+        let formatStr = dict[key] ?? (lang == .en ? nil : Translations.dictionary(for: .en)[key]) ?? key
         if arguments.isEmpty {
             return formatStr
         }

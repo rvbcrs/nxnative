@@ -40,6 +40,7 @@ public struct LibraryView: View {
     @State private var settingsOpen: Bool
     @State private var shellSettingsOpen: Bool
     @State private var controllersOpen: Bool
+    @State private var personalizationOpen: Bool = false
     /// The game whose How to fix or How to update explanation is open.
     @State private var helpGameID: String?
     /// The game whose Delete question is open, and whether its saves go too.
@@ -58,7 +59,8 @@ public struct LibraryView: View {
     /// How far the left-edge swipe has dragged the open settings or Controllers to the right.
     @State private var edgeDrag: CGFloat = 0
     @State private var libraryPosition = ScrollPosition()
-    @State private var layout: ShellLayout = .column
+    @State private var layout: ShellLayout = .coverFlow(regular: true)
+    @ObservedObject private var themeManager: NXThemeManager = .shared
     @State private var returnFocus: String?
     /// The device that sent the last input, for the glyphs.
     @State private var device: InputDevice = .controller(.neutral)
@@ -102,18 +104,27 @@ public struct LibraryView: View {
                                height: geometry.size.height + insets.top + insets.bottom)
             let layout = ShellLayout.resolve(whole, accessibilityText: typeSize.isAccessibilitySize)
             let width = geometry.size.width
-            let pane = layout.paneWidth(width)
-            // Settings only when asked for. A panel floats over the dimmed library where there is room, otherwise the
-            // settings take the whole screen and the library steps out of the way.
             let floating = layout.settingsFloat(width)
+            let pane = floating ? min(whole.width * 0.58, 480) : layout.paneWidth(width)
             let paneCovers = settingsOpen && !floating
             let panelOverLibrary = settingsOpen && floating
             // The chips go into the side column where the system has one. At the accessibility text sizes they stay in the header.
             let side = typeSize.isAccessibilitySize ? nil : (sideBarOverride ?? probedSideBar)
                 .place(screen: whole, insets: insets, top: games.isEmpty ? [] : SideBar.topHeights)
             let column = side?.bottom
+            let hasTrailingStrip = layout == .column && insets.trailing >= 60
             ZStack(alignment: .topLeading) {
-                if layout.isCoverFlow, let selected { CoverFlowBackdrop(game: selected.game) } else { ShellPalette.background.ignoresSafeArea() }
+                if let selected {
+                    if hasTrailingStrip {
+                        NXIosConsoleHeroBackground(game: selected.game)
+                            .frame(width: width, height: geometry.size.height)
+                            .clipped()
+                    } else {
+                        NXIosConsoleHeroBackground(game: selected.game)
+                    }
+                } else {
+                    ShellPalette.background.ignoresSafeArea()
+                }
                 if games.isEmpty {
                     EmptyLibraryView()
                         .overlay(alignment: .topTrailing) {
@@ -133,7 +144,7 @@ public struct LibraryView: View {
                         .allowsHitTesting(!settingsOpen)
                         .accessibilityHidden(settingsOpen || helpGameID != nil || deleteGameID != nil)
                         .transformPreference(FocusTargets.self) { if settingsOpen { $0.removeAll() } }
-                    if let side {
+                    if let side, !layout.isCoverFlow && layout != .grid {
                         Group {
                             sideChips(side.bottom, insets: insets)
                             if let top = side.top, !settingsOpen {
@@ -159,8 +170,7 @@ public struct LibraryView: View {
                     settingsPane(selected, floating: floating, width: pane, backInSideBar: side?.top != nil,
                                  insets: floating ? EdgeInsets(top: insets.top, leading: 0, bottom: insets.bottom, trailing: insets.trailing)
                                                   : insets)
-                        .frame(width: pane)
-                        .frame(maxHeight: .infinity)
+                        .frame(width: pane, height: whole.height)
                         // Presented like Controllers: the page colour edge to edge, a hairline toward the library.
                         .background { ShellPalette.background.ignoresSafeArea() }
                         .overlay(alignment: .leading) {
@@ -168,7 +178,8 @@ public struct LibraryView: View {
                         }
                         .offset(x: settingsOpen ? (controllersOpen ? 0 : edgeDrag) : pane + 40)
                         .opacity(settingsOpen ? 1 : 0)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                        .frame(width: whole.width, height: whole.height, alignment: .trailing)
+                        .ignoresSafeArea(.all)
                         .allowsHitTesting(settingsOpen)
                         .accessibilityHidden(!settingsOpen || choice != nil || padMapping != nil || deleteGameID != nil)
                         .accessibilityAddTraits(settingsOpen ? .isModal : [])
@@ -211,30 +222,43 @@ public struct LibraryView: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
                 if controllersOpen {
-                    Color.black.opacity(0.55 * (1 - min(1, edgeDrag / min(width, 520)))).ignoresSafeArea().accessibilityHidden(true)
+                    Color.black.opacity(0.55 * (1 - min(1, edgeDrag / pane))).ignoresSafeArea().accessibilityHidden(true)
                         .onTapGesture { back() }
                     ControllersView(controllers: controllers, onBack: back, padMap: globalPadMap)
                         .accessibilityHidden(choice != nil || padMapping != nil || buttonTestOpen)
-                        .frame(width: min(width, 520))
-                        .frame(maxHeight: .infinity)
+                        .frame(width: pane, height: whole.height)
                         .background { ShellPalette.background.ignoresSafeArea() }
                         .overlay(alignment: .leading) { Rectangle().fill(ShellPalette.hairline).frame(width: 1).ignoresSafeArea() }
                         .offset(x: edgeDrag)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .frame(width: whole.width, height: whole.height, alignment: .trailing)
+                        .ignoresSafeArea(.all)
                         .accessibilityAddTraits(.isModal)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
                 if shellSettingsOpen {
-                    Color.black.opacity(0.55 * (1 - min(1, edgeDrag / min(width, 520)))).ignoresSafeArea().accessibilityHidden(true)
+                    Color.black.opacity(0.55 * (1 - min(1, edgeDrag / pane))).ignoresSafeArea().accessibilityHidden(true)
                         .onTapGesture { back() }
                     ShellSettingsView(actions: actions, onClose: closeShellSettings)
-                        .frame(width: min(width, 520))
-                        .frame(maxHeight: .infinity)
+                        .frame(width: pane, height: whole.height)
                         .background { ShellPalette.background.ignoresSafeArea() }
                         .overlay(alignment: .leading) { Rectangle().fill(ShellPalette.hairline).frame(width: 1).ignoresSafeArea() }
                         .offset(x: edgeDrag)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .frame(width: whole.width, height: whole.height, alignment: .trailing)
+                        .ignoresSafeArea(.all)
                         .accessibilityHidden(touchLayout != nil)
+                        .accessibilityAddTraits(.isModal)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+                if personalizationOpen {
+                    Color.black.opacity(0.55 * (1 - min(1, edgeDrag / pane))).ignoresSafeArea().accessibilityHidden(true)
+                        .onTapGesture { back() }
+                    PersonalizationSheetView(onClose: closePersonalization)
+                        .frame(width: pane, height: whole.height)
+                        .background { ShellPalette.background.ignoresSafeArea() }
+                        .overlay(alignment: .leading) { Rectangle().fill(ShellPalette.hairline).frame(width: 1).ignoresSafeArea() }
+                        .offset(x: edgeDrag)
+                        .frame(width: whole.width, height: whole.height, alignment: .trailing)
+                        .ignoresSafeArea(.all)
                         .accessibilityAddTraits(.isModal)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
@@ -283,19 +307,20 @@ public struct LibraryView: View {
                     if touchLayout != nil { return target.id.hasPrefix("lay.") }
                     if controllersOpen { return target.id.hasPrefix("ctl.") }
                     if shellSettingsOpen { return target.id.hasPrefix("shs.") }
+                    if personalizationOpen { return target.id.hasPrefix("personalization.") }
                     if helpGameID != nil { return target.id.hasPrefix("help.") }
                     if deleteGameID != nil { return target.id.hasPrefix("del.") }
-                    return !["ctl.", "help.", "pick.", "shs.", "del.", "map.", "test.", "lay."].contains { target.id.hasPrefix($0) }
+                    return !["ctl.", "help.", "pick.", "shs.", "del.", "map.", "test.", "lay.", "personalization."].contains { target.id.hasPrefix($0) }
                 }
             }
             .coordinateSpace(name: "shell")
             .background { SideBarProbe { probedSideBar = $0 }.ignoresSafeArea().accessibilityHidden(true) }
             .environment(\.shellOpenTouchLayout, { openTouchLayout(whole, insets) })
             .background {
-                EdgeSwipeBack(enabled: (settingsOpen || controllersOpen || shellSettingsOpen) && choice == nil && helpGameID == nil && deleteGameID == nil
+                EdgeSwipeBack(enabled: (settingsOpen || controllersOpen || shellSettingsOpen || personalizationOpen) && choice == nil && helpGameID == nil && deleteGameID == nil
                                   && padMapping == nil && !buttonTestOpen && touchLayout == nil,
                               changed: { edgeDrag = $0 },
-                              ended: { finishEdgeSwipe(travel: $0, velocity: $1, span: controllersOpen || shellSettingsOpen ? min(width, 520) : pane) },
+                              ended: { finishEdgeSwipe(travel: $0, velocity: $1, span: controllersOpen || shellSettingsOpen || personalizationOpen ? min(width, 520) : pane) },
                               cancelled: cancelEdgeSwipe)
             }
             .onPreferenceChange(FocusTargets.self) { all in targets.values = all.filter { $0.frame.width > 1 } }
@@ -306,6 +331,7 @@ public struct LibraryView: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: settingsOpen)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: controllersOpen)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: shellSettingsOpen)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: personalizationOpen)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: helpGameID)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: deleteGameID)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: choice)
@@ -348,22 +374,21 @@ public struct LibraryView: View {
 
     @ViewBuilder private func library(_ selected: GameDetail, layout: ShellLayout, size: CGSize, insets: EdgeInsets,
                                       chipsInSideBar: Bool, settingsInSideBar: Bool) -> some View {
-        if layout.isCoverFlow {
-            CoverFlowView(games: games, selected: selected, controllers: controllers.count, showsHints: !touchMode, screenInsets: insets,
-                          chipsInSideBar: chipsInSideBar, settingsInSideBar: settingsInSideBar,
-                          select: select, primary: primary, openSettings: openSettings, openControllers: openControllers,
-                          openShellSettings: openShellSettings)
-                .equatable()
-                .transition(.opacity)
-        } else {
-            PortraitLibrary(games: games, selected: selected, wide: layout == .grid, size: size, topInset: insets.top, bottomInset: insets.bottom,
-                            chipsInSideBar: chipsInSideBar, settingsInSideBar: settingsInSideBar,
-                            controllers: controllers.count, select: select, primary: primary,
-                            openSettings: openSettings, openControllers: openControllers, openShellSettings: openShellSettings,
-                            position: $libraryPosition)
-                .equatable()
-                .transition(.opacity)
-        }
+        NXIosConsoleLibraryView(
+            games: games,
+            selected: selected,
+            controllersCount: controllers.count,
+            showsHints: !touchMode,
+            screenInsets: insets,
+            windowSize: size,
+            select: select,
+            primary: primary,
+            openSettings: openSettings,
+            openControllers: openControllers,
+            openPersonalization: openPersonalization,
+            openShellSettings: openShellSettings
+        )
+        .transition(.opacity)
     }
 
     /// The settings for the selected game: its banner as the header, with the title over it and Back on top, then
@@ -373,17 +398,22 @@ public struct LibraryView: View {
     /// edge under the status bar and the settings scroll under the home indicator, while Back, the words and the
     /// settings keep their insets.
     private func settingsPane(_ selected: GameDetail, floating: Bool, width: CGFloat, backInSideBar: Bool, insets: EdgeInsets) -> some View {
+        let bannerWidth = floating ? width : width + insets.leading + insets.trailing
+        let bannerLeading = floating ? 16 : insets.leading
+        let bannerTrailing = floating ? max(insets.trailing, 16) : insets.trailing
         return ZStack(alignment: .top) {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        PaneBanner(game: selected.game, width: width + insets.leading + insets.trailing,
-                                   leading: insets.leading, trailing: insets.trailing, topInset: insets.top).id("set.top")
+                        PaneBanner(game: selected.game, width: bannerWidth,
+                                   leading: bannerLeading, trailing: bannerTrailing, topInset: max(insets.top, 10)).id("set.top")
                         GameDetailView(detail: selected, actions: actions, showsPrimaryAction: true, showsHeader: false)
-                            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 32 + insets.bottom)
+                            .padding(.leading, floating ? 20 : insets.leading + 20)
+                            .padding(.trailing, floating ? max(insets.trailing, 20) : insets.trailing + 20)
+                            .padding(.top, 14)
+                            .padding(.bottom, max(insets.bottom, 20) + 24)
                             // A phone on its side: a readable column, not rows stretched across the whole width.
                             .frame(maxWidth: 640, alignment: .leading)
-                            .padding(.leading, insets.leading).padding(.trailing, insets.trailing)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -398,20 +428,40 @@ public struct LibraryView: View {
                 }
             }
             // In the side column (SideBar) Back sits at the column's top instead.
-            if !backInSideBar { HStack(spacing: 0) {
-                Button(action: closeSettings) {
-                    if typeSize.isAccessibilitySize { Image(systemName: "chevron.left").frame(minWidth: 24) }
-                    else { Label(ShellStrings.text("Library"), systemImage: "chevron.left") }
+            if !backInSideBar {
+                HStack(alignment: .center) {
+                    Button(action: closeSettings) {
+                        if typeSize.isAccessibilitySize { Image(systemName: "chevron.left").frame(minWidth: 24) }
+                        else { Label(ShellStrings.text("Library"), systemImage: "chevron.left") }
+                    }
+                    .buttonStyle(ChipButtonStyle())
+                    .accessibilityLabel(ShellStrings.text("Library"))
+                    .accessibilityIdentifier("library.back")
+                    .shellTarget("set.back", radius: 22, action: closeSettings)
+
+                    Spacer(minLength: 8)
+
+                    // Prominent Circular Frosted Glass "X" Close Button
+                    Button(action: closeSettings) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(ShellPalette.glassSurfaceElevated.opacity(0.85)))
+                            .background(Circle().fill(.ultraThinMaterial))
+                            .overlay(Circle().strokeBorder(ShellPalette.specularRim, lineWidth: 1))
+                            .shadow(color: Color.black.opacity(0.40), radius: 6, x: 0, y: 2)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(ShellStrings.text("Close"))
+                    .accessibilityIdentifier("settings.close")
+                    .shellTarget("set.close", radius: 16, action: closeSettings)
                 }
-                .buttonStyle(ChipButtonStyle())
-                .accessibilityLabel(ShellStrings.text("Library"))
-                .accessibilityIdentifier("library.back")
-                .shellTarget("set.back", radius: 22, action: closeSettings)
-                Spacer(minLength: 0)
+                .padding(.leading, floating ? 16 : 16 + insets.leading)
+                .padding(.trailing, floating ? max(insets.trailing, 16) : 16 + insets.trailing)
+                .padding(.top, max(insets.top, 12))
+                .accessibilityElement(children: .contain)
             }
-            .padding(.leading, 16 + insets.leading).padding(.trailing, 16 + insets.trailing)
-            .padding(.top, 6)
-            .accessibilityElement(children: .contain) }
         }
     }
 
@@ -465,7 +515,9 @@ public struct LibraryView: View {
         settingsOpen = false
         focus.id = "lib.settings"
     }
-    private func openControllers() { guard !shellSettingsOpen else { return }; noteTouch(); controllersOpen = true; focus.id = "ctl.close" }
+    private func openControllers() { guard !shellSettingsOpen && !personalizationOpen else { return }; noteTouch(); controllersOpen = true; focus.id = "ctl.close" }
+    private func openPersonalization() { noteTouch(); personalizationOpen = true; focus.id = "personalization.close" }
+    private func closePersonalization() { personalizationOpen = false; focus.id = "lib.tile.\(selectedID ?? "")" }
     private func openShellSettings() { noteTouch(); shellSettingsOpen = true; focus.id = "shs.close" }
     private func closeShellSettings() { shellSettingsOpen = false; focus.id = "lib.shellSettings" }
     private func openTouchLayout(_ window: CGSize, _ insets: EdgeInsets) {
@@ -568,6 +620,7 @@ public struct LibraryView: View {
         else if helpGameID != nil { closeHelp() }
         else if deleteGameID != nil { closeDelete() }
         else if controllersOpen { controllersOpen = false; focus.id = "lib.controllers" }
+        else if personalizationOpen { closePersonalization() }
         else if shellSettingsOpen { closeShellSettings() }
         else if settingsOpen { closeSettings() }
         else { actions.onBack() }
@@ -600,6 +653,11 @@ public struct LibraryView: View {
         case .left, .right:
             // In Cover Flow the focused cover is always the middle one: left and right move the carousel by one.
             if layout.isCoverFlow, let id = focus.id, id.hasPrefix("lib.tile."), let index = games.firstIndex(where: { $0.id == selected?.id }) {
+                if action == .left && index == 0 {
+                    // Navigate from the first game tile to the left navigation rail
+                    move(.left)
+                    return
+                }
                 let next = min(games.count - 1, max(0, index + (action == .left ? -1 : 1)))
                 select(games[next].id)
                 focus.id = "lib.tile.\(games[next].id)"

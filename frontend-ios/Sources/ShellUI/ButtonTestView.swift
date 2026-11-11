@@ -11,6 +11,7 @@ struct ButtonTestView: View {
     @State private var holding = false
     @State private var holdTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var themeManager: NXThemeManager = .shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

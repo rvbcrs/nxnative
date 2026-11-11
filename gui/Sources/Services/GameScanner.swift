@@ -10,13 +10,31 @@ public struct NupMetadata {
 
 public final class GameScanner {
     public static let shared = GameScanner()
-    public static let allowedExtensions: Set<String> = ["nsp", "nsz", "xci", "xcz", "nup"]
+    public static let allowedExtensions: Set<String> = ["nsp", "nsz", "nzs", "xci", "xcz", "nup"]
     
     private static let skippedDirectoryNames: Set<String> = [
         "staging", "shader", "extract", "romfs", "exefs", "pso", "logs", "tools", "font", "aoc", ".git", "node_modules", ".build", "build"
     ]
     
-    private init() {}
+    private var dumpSizeCache: [String: (modDate: Date, size: Int64)] = [:]
+    private let dumpCacheLock = NSLock()
+    private let dumpSizeDefaultsKey = "nxnative_game_scanner_dump_sizes_v1"
+
+    private init() {
+        if let saved = UserDefaults.standard.dictionary(forKey: dumpSizeDefaultsKey) as? [String: [Double]] {
+            for (key, val) in saved where val.count >= 2 {
+                dumpSizeCache[key] = (modDate: Date(timeIntervalSince1970: val[0]), size: Int64(val[1]))
+            }
+        }
+    }
+
+    private func saveDumpSizeCacheLocked() {
+        var dict: [String: [Double]] = [:]
+        for (key, val) in dumpSizeCache {
+            dict[key] = [val.modDate.timeIntervalSince1970, Double(val.size)]
+        }
+        UserDefaults.standard.set(dict, forKey: dumpSizeDefaultsKey)
+    }
     
     public func scan(directory: URL) -> [GameFileItem] {
         let fm = FileManager.default
@@ -253,10 +271,10 @@ public final class GameScanner {
         return String(format: "%016llX", baseVal)
     }
     
-    /// Lê o cabeçalho PFS0 de um arquivo .nsp / .nsz para extrair o Title ID do ticket (<32-hex>.tik), igual ao build_ipa_from_nsp.py.
+    /// Lê o cabeçalho PFS0 de um arquivo .nsp / .nsz / .nzs para extrair o Title ID do ticket (<32-hex>.tik), igual ao build_ipa_from_nsp.py.
     public func extractTitleIdFromPFS0(url: URL) -> String? {
         let ext = url.pathExtension.lowercased()
-        guard ext == "nsp" || ext == "nsz" else { return nil }
+        guard ext == "nsp" || ext == "nsz" || ext == "nzs" else { return nil }
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         
@@ -459,83 +477,108 @@ public final class GameScanner {
         )
     }
     
-    /// Calcula rapidamente o tamanho de um dump sem varrer pastas *_build ou centenas de milhares de arquivos soltos.
+    /// Calculates accurate dump folder size (base, updates, dlc) while skipping *_build loose artifacts, backed by mtime cache.
     private func fastDumpFolderSize(url: URL, titleId: String) -> Int64 {
         let fm = FileManager.default
+        let pathKey = url.standardizedFileURL.path
+        let modDate = effectiveDumpModDate(for: url)
+
+        dumpCacheLock.lock()
+        if let cached = dumpSizeCache[pathKey], cached.modDate == modDate, cached.size > 0 {
+            dumpCacheLock.unlock()
+            return cached.size
+        }
+        dumpCacheLock.unlock()
+
         var totalSize: Int64 = 0
-        
-        // 1. Sum base/exefs (typically ~5 files)
-        let exefsURL = url.appendingPathComponent("base/exefs")
-        if let exefsFiles = try? fm.contentsOfDirectory(at: exefsURL, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) {
-            for f in exefsFiles {
-                if let vals = try? f.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), vals.isRegularFile == true {
-                    totalSize += Int64(vals.fileSize ?? 0)
+        var hasLooseRomFS = false
+
+        // 1. Base dump (base/exefs + base/romfs)
+        totalSize += fullDirectorySize(at: url.appendingPathComponent("base/exefs"))
+        let baseRomfsSize = fullDirectorySize(at: url.appendingPathComponent("base/romfs"))
+        if baseRomfsSize > 0 {
+            totalSize += baseRomfsSize
+            hasLooseRomFS = true
+        }
+
+        // 2. Embedded updates (updates/<ver>/exefs + updates/<ver>/romfs — crucial for Switch 2 dumps!)
+        let updatesURL = url.appendingPathComponent("updates")
+        if let updateDirs = try? fm.contentsOfDirectory(at: updatesURL, includingPropertiesForKeys: [.isDirectoryKey]) {
+            for uDir in updateDirs {
+                guard (try? uDir.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+                totalSize += fullDirectorySize(at: uDir.appendingPathComponent("exefs"))
+                let uRomfsSize = fullDirectorySize(at: uDir.appendingPathComponent("romfs"))
+                if uRomfsSize > 0 {
+                    totalSize += uRomfsSize
+                    hasLooseRomFS = true
                 }
             }
         }
-        
-        // 2. Check if a packed RomFS.img already exists in <titleId>_build/extract/*/RomFS.img (1 stat call!)
-        let buildExtractURL = url.appendingPathComponent("\(titleId)_build/extract")
-        if let verDirs = try? fm.contentsOfDirectory(at: buildExtractURL, includingPropertiesForKeys: [.isDirectoryKey]) {
-            var maxImgSize: Int64 = 0
-            for vDir in verDirs {
-                let imgURL = vDir.appendingPathComponent("RomFS.img")
-                if let imgSize = (try? imgURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
-                    maxImgSize = max(maxImgSize, Int64(imgSize))
+
+        // 3. Embedded DLC folders (dlc/*)
+        let dlcURL = url.appendingPathComponent("dlc")
+        if fm.fileExists(atPath: dlcURL.path) {
+            totalSize += fullDirectorySize(at: dlcURL)
+        }
+
+        // 4. Fallback: if loose romfs folders are absent, check pre-built RomFS.img in <titleId>_build/extract/*/RomFS.img
+        if !hasLooseRomFS {
+            let buildExtractURL = url.appendingPathComponent("\(titleId)_build/extract")
+            if let verDirs = try? fm.contentsOfDirectory(at: buildExtractURL, includingPropertiesForKeys: [.isDirectoryKey]) {
+                var maxImgSize: Int64 = 0
+                for vDir in verDirs {
+                    let imgURL = vDir.appendingPathComponent("RomFS.img")
+                    if let imgSize = (try? imgURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
+                        maxImgSize = max(maxImgSize, Int64(imgSize))
+                    }
                 }
-            }
-            if maxImgSize > 0 {
-                return totalSize + maxImgSize
+                totalSize += maxImgSize
             }
         }
-        
-        // 3. Otherwise do a bounded sample of base/romfs (max 300 files / 20ms)
-        let romfsURL = url.appendingPathComponent("base/romfs")
-        totalSize += boundedDirectorySize(at: romfsURL, maxFiles: 300)
+
+        if totalSize > 0 {
+            dumpCacheLock.lock()
+            dumpSizeCache[pathKey] = (modDate: modDate, size: totalSize)
+            saveDumpSizeCacheLocked()
+            dumpCacheLock.unlock()
+        }
         return totalSize
     }
-    
+
     private func fastDumpSubfolderSize(url: URL, parentDumpURL: URL, titleId: String?, verName: String) -> Int64 {
-        let fm = FileManager.default
-        var totalSize: Int64 = 0
-        let exefsURL = url.appendingPathComponent("exefs")
-        if let exefsFiles = try? fm.contentsOfDirectory(at: exefsURL, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) {
-            for f in exefsFiles {
-                if let vals = try? f.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), vals.isRegularFile == true {
-                    totalSize += Int64(vals.fileSize ?? 0)
-                }
-            }
+        let exefsSize = fullDirectorySize(at: url.appendingPathComponent("exefs"))
+        let romfsSize = fullDirectorySize(at: url.appendingPathComponent("romfs"))
+        if romfsSize > 0 {
+            return exefsSize + romfsSize
         }
         if let tid = titleId {
             let imgURL = parentDumpURL.appendingPathComponent("\(tid)_build/extract/v\(verName)/RomFS.img")
             if let imgSize = (try? imgURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
-                return totalSize + Int64(imgSize)
+                return exefsSize + Int64(imgSize)
             }
         }
-        let romfsURL = url.appendingPathComponent("romfs")
-        totalSize += boundedDirectorySize(at: romfsURL, maxFiles: 200)
-        return totalSize
+        return exefsSize
     }
-    
-    private func boundedDirectorySize(at url: URL, maxFiles: Int) -> Int64 {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: url.path),
-              let en = fm.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) else {
-            return 0
-        }
-        var total: Int64 = 0
-        var count = 0
-        let deadline = DispatchTime.now() + 0.025 // 25ms hard cap
-        for case let file as URL in en {
-            count += 1
-            if let vals = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), vals.isRegularFile == true {
-                total += Int64(vals.fileSize ?? 0)
-            }
-            if count >= maxFiles || (count % 50 == 0 && DispatchTime.now() >= deadline) {
-                break
+
+    private func effectiveDumpModDate(for dumpURL: URL) -> Date {
+        let candidates = [
+            dumpURL,
+            dumpURL.appendingPathComponent("base"),
+            dumpURL.appendingPathComponent("updates"),
+            dumpURL.appendingPathComponent("dlc")
+        ]
+        var latest = Date.distantPast
+        for candidate in candidates {
+            if let dt = (try? candidate.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+               dt > latest {
+                latest = dt
             }
         }
-        return total
+        return latest
+    }
+
+    private func fullDirectorySize(at url: URL) -> Int64 {
+        LibraryScanner.fastDirectorySize(at: url, skipPackageDescendants: true)
     }
     
     public func groupFilesIntoGames(files: [GameFileItem]) -> [SelectableGame] {

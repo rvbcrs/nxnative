@@ -8,6 +8,7 @@ struct DeleteGameView: View {
     @Binding var saves: Bool
     let delete: () -> Void
     let cancel: () -> Void
+    @ObservedObject private var themeManager: NXThemeManager = .shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {

@@ -66,33 +66,36 @@ public struct UnportedGameCardView: View {
     
     public var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            // Visual Card Content with Progressive Vertical Opacity
-            cardVisualStack
-            
-            // Bottom Right Badges (Switch Pill + Updates/DLCs count)
-            if !isBeingPorted {
-                bottomBadges
-            }
-            
-            // In-Progress Centered Percentage & Bottom Stage Pill
-            if isBeingPorted {
-                inProgressOverlay
-            }
-            
-            // Top Right: Cancel Port Button (Only when being ported & focused)
-            if isBeingPorted && isFocused {
-                VStack {
-                    HStack {
-                        Spacer()
-                        cancelPortButton
-                    }
-                    Spacer()
+            ZStack(alignment: .bottomTrailing) {
+                // Visual Card Content with Progressive Vertical Opacity
+                cardVisualStack
+
+                // Bottom Right Badges (Switch Pill + Updates/DLCs count)
+                if !isBeingPorted {
+                    bottomBadges
                 }
-                .transition(.scale.combined(with: .opacity))
+
+                // In-Progress Centered Percentage & Bottom Stage Pill
+                if isBeingPorted {
+                    inProgressOverlay
+                }
+
+                // Top Right: Cancel Port Button (Only when being ported & focused)
+                if isBeingPorted && isFocused {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            cancelPortButton
+                        }
+                        Spacer()
+                    }
+                    .transition(.scale.combined(with: .opacity))
+                }
             }
+            .frame(width: baseSize, height: baseSize)
+            .opacity(isBeingPorted ? 1.0 : (isFocused ? 0.85 : 0.50))
         }
         .frame(width: baseSize, height: baseSize)
-        .opacity(isBeingPorted ? 1.0 : (isFocused ? 0.85 : 0.50))
         .overlay(
             RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous)
                 .strokeBorder(
@@ -199,7 +202,7 @@ public struct UnportedGameCardView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous))
     }
-    
+
     // MARK: - Bottom Badges
     private var bottomBadges: some View {
         HStack(spacing: max(2.0, 4.0 * cardScale)) {
@@ -324,8 +327,9 @@ public struct UnportedGameCardView: View {
                         Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
                     )
             )
+            .contentShape(Capsule())
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(NXPressableButtonStyle())
         .padding(max(3.5, 6.0 * cardScale))
     }
 }

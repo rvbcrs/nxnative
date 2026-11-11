@@ -346,6 +346,8 @@ public struct NXLiquidGlassSearchField: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 12))
                         .foregroundColor(.white.opacity(0.85))
+                        .padding(4)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(NXPressableButtonStyle())
                 .nxNoFocusRing()

@@ -120,23 +120,11 @@ public struct DropZoneView: View {
             }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.75), value: isTargeted)
-        .onDrop(of: [.fileURL], isTargeted: $isTargeted) { providers in
-            var urls: [URL] = []
-            let group = DispatchGroup()
-            
-            for provider in providers {
-                group.enter()
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    defer { group.leave() }
-                    if let fileURL = url {
-                        urls.append(fileURL)
-                    }
-                }
-            }
-            
-            group.notify(queue: .main) {
+        .onDrop(of: AppViewModel.acceptedDropTypes, isTargeted: $isTargeted) { providers in
+            AppViewModel.extractURLs(from: providers) { urls in
                 if !urls.isEmpty {
-                    viewModel.handleDroppedURLs(urls)
+                    SoundEffectService.shared.play(.click)
+                    viewModel.handleDroppedURLs(urls, openPortModalForSingleGame: true)
                 }
             }
             return true

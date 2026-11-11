@@ -89,16 +89,10 @@ public struct PortGameModalView: View {
             
             Spacer()
             
-            Button(action: {
-                SoundEffectService.shared.play(.click)
+            NXModalCloseButton(size: 28) {
                 viewModel.gameForPortModal = nil
-            }) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(NXTheme.textSecondary)
+                dismiss()
             }
-            .buttonStyle(PlainButtonStyle())
-            .nxNoFocusRing()
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
