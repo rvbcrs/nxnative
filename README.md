@@ -1,11 +1,23 @@
 <div align="center">
+  <a href="README.md"><b>Overview & Guide</b></a> &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="SUPPORTED_GAMES.md"><b>Supported Games (155+)</b></a> &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="CONTRIBUTING.md"><b>Contributing</b></a> &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases/permalink/latest"><b>Latest Release (v2.1.0 .dmg)</b></a> &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="https://github.com/seedds/nxnative"><b>Upstream Engine (seedds/nxnative)</b></a>
+</div>
+
+<br>
+
+<p align="center">
+  <img src="docs/images/logo.png" width="140" alt="NxNative Launcher Official Logo">
+</p>
+
+<div align="center">
 
 # NxNative Launcher (NativePort)
 
-**Apple Liquid Glass macOS & iOS Launcher for `nxnative`**
-Native ARM64 Nintendo Switch 1 & 2 recompiled games on **Apple Silicon (`macOS 26.6+ Tahoe` & `iOS 26.0+`)** powered by **Apple Metal 4**
-
-[**Download Latest Release (v2.1.0 .dmg)**](https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases/permalink/latest) · [**Supported Games (155+)**](SUPPORTED_GAMES.md) · [**Contributing**](CONTRIBUTING.md) · [**Upstream Engine (`seedds/nxnative`)**](https://github.com/seedds/nxnative)
+**Apple Liquid Glass macOS & iOS/iPadOS Launcher for `nxnative`**
+Native ARM64 Nintendo Switch 1 & 2 recompiled games on **Apple Silicon (`macOS 26.6+ Tahoe` & `iOS 26.0+ / iPadOS 26.0+`)** powered by **Apple Metal 4**
 
 </div>
 
@@ -14,11 +26,11 @@ Native ARM64 Nintendo Switch 1 & 2 recompiled games on **Apple Silicon (`macOS 2
 ## Table of Contents
 
 - [Overview](#overview)
+- [iOS and iPadOS Companion App](#ios-and-ipados-companion-app)
 - [What's New in v2.1.0](#whats-new-in-v210)
 - [Supported Games & Hardware Tiers](#supported-games-and-hardware-tiers)
 - [Quick Start & Upgrade Guide](#quick-start-and-upgrade-guide)
 - [Zelda: Ocarina of Time (Switch 2) Optimizations](#zelda-ocarina-of-time-switch-2-optimizations)
-- [iOS & iPadOS Deployment (AFC USB)](#ios-and-ipados-deployment-afc-usb)
 - [Zero-Hang Launcher Architecture](#zero-hang-launcher-architecture)
 - [Project Structure](#project-structure)
 - [Acknowledgements & Legal Notice](#acknowledgements-and-legal-notice)
@@ -27,10 +39,37 @@ Native ARM64 Nintendo Switch 1 & 2 recompiled games on **Apple Silicon (`macOS 2
 
 ## Overview
 
-**NxNative Launcher** wraps [`seedds/nxnative`](https://github.com/seedds/nxnative) in a controller-friendly macOS & iOS desktop experience built with **SwiftUI + Apple Liquid Glass**. Instead of traditional JIT emulation, games are ahead-of-time recompiled into native ARM64 Mach-O binaries with SPIR-V shaders translated to **Apple Metal 4**.
+**NxNative Launcher** wraps [`seedds/nxnative`](https://github.com/seedds/nxnative) in a controller-friendly macOS & iOS/iPadOS experience built with **SwiftUI + Apple Liquid Glass**. Instead of traditional JIT emulation, games are ahead-of-time recompiled into native ARM64 Mach-O binaries with SPIR-V shaders translated to **Apple Metal 4**.
 
-> [!IMPORTANT]
-> **Text-Only Documentation for Fast Loading**: Screenshots, GIFs, and preview thumbnails are intentionally omitted from `README.md` so GitLab repository pages load instantaneously without triggering browser/raw-blob rate limits. Local high-resolution artwork continues to work inside the macOS launcher app via [`docs/images/gallery.tsv`](docs/images/gallery.tsv).
+<p align="center">
+  <img src="docs/images/gifs/general_ui.gif" width="88%" alt="NxNative Launcher macOS Platform UI Demo">
+</p>
+
+> [!NOTE]
+> **Lightweight Media for Instant GitLab Loading**: Only the official logo and compressed UI walkthrough GIFs are embedded here so GitLab repository pages load cleanly without triggering raw-blob rate limits. All per-game cover artwork continues to load locally inside the launcher via [`docs/images/gallery.tsv`](docs/images/gallery.tsv).
+
+---
+
+## iOS and iPadOS Companion App
+
+Alongside macOS, **NxNative includes a native companion app (`frontend-ios` / `DmShell`) for iPhone and iPad (`iOS 26.0+ / iPadOS 26.0+` with Metal 4)** — built with the same controller-ready **Apple Liquid Glass Console Hub** aesthetic (`NXIosConsoleLibraryView`).
+
+<p align="center">
+  <img src="docs/images/gifs/iOS%26iPadOS.gif" width="88%" alt="NxNative iOS and iPadOS Companion App Demo">
+</p>
+
+### How the iOS & iPadOS App Works
+
+1. **Standalone Game IPA or Multi-Game Console Hub (`DmShell`)**:
+   - Port titles from the macOS Launcher in either mode: build a self-contained **standalone per-game `.ipa`** or deploy the unified **Console Hub (`DmShell`)**, where ported Switch titles appear as embedded frameworks in a single console-style library complete with promotional artwork, game states, and Quick Play.
+2. **High-Speed USB AFC RomFS Transfer & Identity Verification**:
+   - To avoid slow multi-gigabyte `.ipa` installations, large game **RomFS data is streamed directly over USB via Apple File Conduit (`afcclient` / `libimobiledevice`)** into the app's `Documents` sandbox, guarded by cryptographic identity verification (`RomfsIdentityVerifier`) and on-device caching so verified data is never re-copied needlessly.
+3. **Automated IPA Health Check & Deployment (`devicectl` / AltServer)**:
+   - Prior to deploying via Apple `devicectl` or generating packages for sideloading (AltServer / SideStore), the macOS Launcher runs **IPA Health Diagnostics & Auto-Repair**, validating the executable binary, `Info.plist`, and split `.metallib` shader libraries.
+4. **Adaptive Touch Controls, Layout Editor & Gamepad Support**:
+   - Features dedicated **2D**, **3D**, and **Tap** on-screen touch layouts (including swipe-to-look 3D right-stick camera control), a built-in interactive **Touch Layout Editor** (`TouchLayoutEditorView`) for resizing and repositioning every button, plus full **Bluetooth / USB Controller support** (auto-hiding touch overlays when a physical controller connects, with per-game button remapping).
+5. **Liquid Glass Themes, Per-Game Settings & iCloud Cross-Save**:
+   - Customize highlight themes and language inside the Personalization drawer (`PersonalizationSheetView`), adjust per-game frame rate, render scale, docked/handheld mode, and rumble toggles (`ShellSettingsView`), and share saves (`save/`) across Mac, iPhone, and iPad with automatic backup exclusion for heavy game data.
 
 ---
 
@@ -112,15 +151,6 @@ Dedicated per-title runtime support for **`0400486024DEC000`** keeps upstream ru
 - **AMD FidelityFX CAS**: Interactive Liquid Glass sharpening slider in per-game settings.
 - **Metal 4 Foliage & Texture Fixes**: `1024` threadgroups limit prevents GPU page faults, `DM_TEX_RELEASE=1` fixes corrupted textures, and HMMA compile optimization cuts shader build time from ~932s to ~3.5s.
 - **Prebuilt `dmhost` Binary**: Eliminates slow first-time shader/host recompilation delays.
-
----
-
-## iOS and iPadOS Deployment AFC USB
-
-- **Direct AFC USB RomFS Transfer**: Streams multi-gigabyte RomFS assets directly over USB without packing oversized `.ipa` archives.
-- **Verification Caching**: Checks on-device RomFS integrity before transferring and skips redundant copies when already verified.
-- **IPA Health Diagnostics & Auto-Repair**: Validates executable permissions, `Info.plist` bundle identifiers, and split shader libraries prior to `devicectl` / AltServer deployment.
-- **iOS Cross-Save**: Best-effort non-blocking save sync with strict timeouts so local game launches never stall.
 
 ---
 
