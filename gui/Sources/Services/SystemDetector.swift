@@ -276,12 +276,6 @@ public final class SystemDetector {
     /// Persistent application support directory (Defaults to standard macOS ~/Library/Application Support/nxnative for backups)
     public var appSupportDirectory: URL {
         if let custom = getCustomAppSupportDirectory() {
-            // If the user selected a parent folder (such as .../Library) containing an existing nxnative folder, automatically use it
-            let sub = custom.appendingPathComponent("nxnative", isDirectory: true)
-            var isDir: ObjCBool = false
-            if FileManager.default.fileExists(atPath: sub.path, isDirectory: &isDir), isDir.boolValue {
-                return sub
-            }
             try? FileManager.default.createDirectory(at: custom, withIntermediateDirectories: true)
             return custom
         }
@@ -299,6 +293,16 @@ public final class SystemDetector {
             return
         }
 
+        // If target is a subfolder of source (e.g. /Volumes/.../Library/nxnative inside /Volumes/.../Library)
+        // or source is a subfolder of target:
+        // They share the same filesystem hierarchy. Bypassing recursive duplicate copy to avoid infinite loops.
+        if targetStandardized.path.hasPrefix(sourceStandardized.path + "/") ||
+           sourceStandardized.path.hasPrefix(targetStandardized.path + "/") {
+            NSLog("[Storage] Source and target are parent/child directories. Bypassing recursive duplicate copy.")
+            DispatchQueue.main.async { completion(true, nil) }
+            return
+        }
+
         DispatchQueue.global(qos: .userInitiated).async {
             let fm = FileManager.default
             do {
@@ -310,6 +314,11 @@ public final class SystemDetector {
 
                 let entries = (try? fm.contentsOfDirectory(at: sourceStandardized, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
                 for entry in entries {
+                    // Safety guard: NEVER copy target into itself
+                    if entry.standardizedFileURL.path == targetStandardized.path ||
+                       targetStandardized.path.hasPrefix(entry.standardizedFileURL.path + "/") {
+                        continue
+                    }
                     let dest = targetStandardized.appendingPathComponent(entry.lastPathComponent)
                     var isDir: ObjCBool = false
                     if fm.fileExists(atPath: entry.path, isDirectory: &isDir) {

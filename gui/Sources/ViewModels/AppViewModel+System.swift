@@ -406,11 +406,11 @@ extension AppViewModel {
         panel.message = tr("system.select_app_support_folder_message")
         
         if panel.runModal() == .OK, let url = panel.url {
-            let oldFolder = SystemDetector.shared.appSupportDirectory
-            guard oldFolder.standardizedFileURL.path != url.standardizedFileURL.path else { return }
+            let currentConfigured = SystemDetector.shared.getCustomAppSupportDirectory() ?? SystemDetector.shared.defaultAppSupportDirectory
+            guard currentConfigured.standardizedFileURL.path != url.standardizedFileURL.path else { return }
             
             logs.append(LogEntry(level: .info, message: "Migrating game saves & application support to: \(url.path)..."))
-            SystemDetector.shared.migrateAppSupportDirectoryContents(from: oldFolder, to: url) { [weak self] success, error in
+            SystemDetector.shared.migrateAppSupportDirectoryContents(from: currentConfigured, to: url) { [weak self] success, error in
                 guard let self = self else { return }
                 if success {
                     SystemDetector.shared.saveCustomAppSupportDirectory(url)
