@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.1")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.2")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -140,17 +140,20 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
 
 ### 🌟 Highlights & Fixes in {tag_name}
 
+- **📁 Persistent Core Repository Path & Read-Only `/Applications` Fallback**:
+  - Fixes an issue where choosing a custom `nxnative` Core repository path in **System** was not persisted across launches or tool invocations (`UserDefaults` persistence + parent folder `nxnative/` auto-detection + Reset button).
+  - Automatically falls back to `~/NativePort` for `NxNative_Data` and workspace storage when `NxNative_Launcher.app` resides in a read-only `/Applications` directory.
+
 - **📱 iOS & iPadOS Increased Memory Limit & Signing Reliability**:
   - Automatically provisions and signs both standalone game IPAs and the **NxN Launcher Hub** (`DmShell.app`) with `com.apple.developer.kernel.increased-memory-limit` using an isolated `ProvisioningStub` Xcode project—preventing iOS Jetsam crashes in memory-heavy games.
-  - Enforces strict team, device, and bundle-ID matching when selecting provisioning profiles (with clean fallback to standard entitlements when needed), verifies `DmShell.app` entitlements before reusing cached Hub builds, and surfaces actionable errors if signing fails.
-  - Strips AppleDouble (`._*`), `.DS_Store`, extended attributes, and stale `_CodeSignature` seals before signing, and executes `codesign` / `security` / `xattr` via bounded subprocess wrappers with async pipe draining and hard timeouts.
+  - Enforces strict team, device, and bundle-ID matching when selecting provisioning profiles, verifies `DmShell.app` entitlements before reusing cached Hub builds, and runs bounded signing tools with timeouts.
 
 - **🗡️ The Legend of Zelda: Ocarina of Time (`0400486024DEC000`) Shader-Chain Protection**:
-  - Introduces shader-chain-aware hot-patching (`DMSH_CHAIN` verification against `msl/b-<chain>` and `dm/c1_full.tsv`) and archives previous `dmhost-<chain>` binaries (`sync_upstream.sh`), ensuring previously ported `.app` bundles never receive an incompatible `dmhost` binary (preventing black screens).
+  - Shader-chain-aware hot-patching (`DMSH_CHAIN` verification against `msl/b-<chain>` and `dm/c1_full.tsv`) and archived `dmhost-<chain>` binaries prevent black screens on previously ported `.app` bundles after upstream shader chain updates.
   - Enables `pso_mtl4 on`, `op_mode handheld`, and `pad_layout full` in the OoT profile and patcher alongside the rebuilt prebuilt `dmhost` binary.
 
 - **📖 Documentation & Showcase**:
-  - Added the official **NxNative Launcher** logo and optimized macOS & iOS/iPadOS demo GIFs to `README.md`.
+  - Centered the official **NxNative Launcher** logo and heading layout in `README.md` alongside optimized macOS & iOS/iPadOS demo GIFs.
 
 ---
 

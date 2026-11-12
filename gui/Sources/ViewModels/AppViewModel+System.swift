@@ -276,6 +276,9 @@ extension AppViewModel {
             self.isCloningRepository = false
             self.provisioningStatus = ""
             if success {
+                if !SystemDetector.isValidNxnativeDirectory(SystemDetector.shared.savedCustomNxnativeDirectory ?? "") {
+                    SystemDetector.shared.saveCustomNxnativeDirectory(nil)
+                }
                 PatchService.shared.applyPatchesIfNeeded(nxnativePath: dest.path)
                 self.detectEnvironment()
                 self.logs.append(LogEntry(level: .success, message: "nxnative repository cloned and compatibility patches applied."))

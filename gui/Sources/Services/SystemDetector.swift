@@ -25,6 +25,7 @@ public final class SystemDetector {
     public static let officialRepoURL = "https://gitlab.com/rennan-group2/nxnative_Launcher.git"
     public static let upstreamRepoURL = "https://github.com/seedds/nxnative.git"
     public static let mirrorRepoURL = "https://gitlab.com/rennan-group2/nxnative_Launcher.git"
+    public static let savedNxnativePathKey = "NXNative_SavedNxnativePath"
     
     private init() {}
     
@@ -149,13 +150,19 @@ public final class SystemDetector {
         findBestPython().path ?? "/usr/bin/python3"
     }
     
-    /// Resolves the true workspace directory (folder containing NxNative_Launcher.app, whether on main or external SSD)
+    /// Resolves the true workspace directory (folder containing NxNative_Launcher.app, or ~/NativePort when app folder is read-only)
     public func resolveRootDirectory() -> URL {
         let bundleURL = Bundle.main.bundleURL
         let bundleDir = bundleURL.deletingLastPathComponent()
         let fm = FileManager.default
         if bundleURL.pathExtension.lowercased() == "app" && bundleDir.path != "/" {
-            return bundleDir
+            if fm.isWritableFile(atPath: bundleDir.path) ||
+               fm.fileExists(atPath: bundleDir.appendingPathComponent("NxNative_Data").path) {
+                return bundleDir
+            }
+            let homeFallback = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort")
+            try? fm.createDirectory(at: homeFallback, withIntermediateDirectories: true)
+            return homeFallback
         }
         if fm.fileExists(atPath: bundleDir.appendingPathComponent("nxnative").path) ||
            fm.fileExists(atPath: bundleDir.appendingPathComponent("NxNative_Launcher.app").path) {
@@ -261,30 +268,72 @@ public final class SystemDetector {
         }
     }
     
-    /// Locates the nxnative repository directory
+    /// Validates whether a directory is a usable nxnative Core repository root.
+    public static func isValidNxnativeDirectory(_ path: String) -> Bool {
+        guard !path.isEmpty else { return false }
+        let fm = FileManager.default
+        let baseURL = URL(fileURLWithPath: path)
+        let scriptPath = baseURL.appendingPathComponent("scripts/build_ipa_from_nsp.py").path
+        let dmPath = baseURL.appendingPathComponent("dm").path
+        return fm.fileExists(atPath: scriptPath) && fm.fileExists(atPath: dmPath)
+    }
+
+    /// Persists or clears the user-selected Core repository directory.
+    public func saveCustomNxnativeDirectory(_ path: String?) {
+        if let path, !path.isEmpty {
+            let standardized = URL(fileURLWithPath: path).standardized.path
+            UserDefaults.standard.set(standardized, forKey: Self.savedNxnativePathKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.savedNxnativePathKey)
+        }
+    }
+
+    /// Returns the persisted custom Core repository directory if set.
+    public var savedCustomNxnativeDirectory: String? {
+        guard let saved = UserDefaults.standard.string(forKey: Self.savedNxnativePathKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !saved.isEmpty else {
+            return nil
+        }
+        return saved
+    }
+
+    /// Locates the nxnative repository directory (honoring explicit selection, then saved preference, then standard locations).
     public func detectNxnativeDirectory(customDir: String? = nil) -> NxNativeDetectionResult {
+        if let custom = customDir?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+            let direct = URL(fileURLWithPath: custom).standardized.path
+            let nested = URL(fileURLWithPath: direct).appendingPathComponent("nxnative").standardized.path
+            for candidate in [direct, nested] {
+                if Self.isValidNxnativeDirectory(candidate) {
+                    return NxNativeDetectionResult(path: candidate, isValid: true)
+                }
+            }
+            return NxNativeDetectionResult(path: direct, isValid: false)
+        }
+
         let root = resolveRootDirectory()
-        let fileManager = FileManager.default
-        
+        let bundleDir = Bundle.main.bundleURL.deletingLastPathComponent()
+
         var candidatePaths: [String] = []
-        if let custom = customDir, !custom.isEmpty {
-            candidatePaths.append(custom)
+        if let saved = savedCustomNxnativeDirectory {
+            candidatePaths.append(saved)
+            candidatePaths.append(URL(fileURLWithPath: saved).appendingPathComponent("nxnative").standardized.path)
         }
         candidatePaths.append(contentsOf: [
             root.appendingPathComponent("nxnative").standardized.path,
+            bundleDir.appendingPathComponent("nxnative").standardized.path,
             root.standardized.path,
             Bundle.main.resourceURL?.appendingPathComponent("nxnative").path ?? ""
         ])
-        
-        for path in candidatePaths where !path.isEmpty {
-            let scriptPath = URL(fileURLWithPath: path).appendingPathComponent("scripts/build_ipa_from_nsp.py").path
-            let dmPath = URL(fileURLWithPath: path).appendingPathComponent("dm").path
-            if fileManager.fileExists(atPath: scriptPath) && fileManager.fileExists(atPath: dmPath) {
+
+        var seen = Set<String>()
+        for path in candidatePaths where !path.isEmpty && seen.insert(path).inserted {
+            if Self.isValidNxnativeDirectory(path) {
                 return NxNativeDetectionResult(path: path, isValid: true)
             }
         }
-        
-        let fallbackPath = root.appendingPathComponent("nxnative").path
+
+        let fallbackPath = savedCustomNxnativeDirectory ?? root.appendingPathComponent("nxnative").path
         return NxNativeDetectionResult(path: fallbackPath, isValid: false)
     }
     

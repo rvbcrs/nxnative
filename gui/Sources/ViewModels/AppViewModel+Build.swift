@@ -193,13 +193,26 @@ extension AppViewModel {
         
         if panel.runModal() == .OK, let url = panel.url {
             let res = SystemDetector.shared.detectNxnativeDirectory(customDir: url.path)
-            self.nxnativePath = res.path
-            self.isNxnativeValid = res.isValid
             if res.isValid {
+                SystemDetector.shared.saveCustomNxnativeDirectory(res.path)
+                self.nxnativePath = res.path
+                self.isNxnativeValid = true
+                self.logs.append(LogEntry(level: .success, message: "Core repository path saved: \(res.path)"))
+                refreshEnginePatches()
+                detectMetalToolchain()
                 refreshPrerequisites()
-                checkForUpdates()
+                checkForUpdates(force: true)
+            } else {
+                SoundEffectService.shared.play(.error)
+                self.logs.append(LogEntry(level: .error, message: "Selected folder is not a valid nxnative repository (missing scripts/build_ipa_from_nsp.py or dm/): \(url.path)"))
             }
         }
+    }
+
+    public func resetNxnativeFolderToDefault() {
+        SystemDetector.shared.saveCustomNxnativeDirectory(nil)
+        detectEnvironment()
+        checkForUpdates(force: true)
     }
     
     public func selectGameFolder() {

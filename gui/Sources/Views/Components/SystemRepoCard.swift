@@ -53,6 +53,17 @@ public struct SystemRepoCard: View {
                         viewModel.selectNxnativeFolder()
                     }
                     .buttonStyle(NXSecondaryButtonStyle())
+
+                    if SystemDetector.shared.savedCustomNxnativeDirectory != nil {
+                        Button {
+                            viewModel.resetNxnativeFolderToDefault()
+                        } label: {
+                            Image(systemName: "arrow.counterclockwise")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .buttonStyle(NXSecondaryButtonStyle())
+                        .help("Reset to automatic Core repository path")
+                    }
                     
                     if !viewModel.isNxnativeValid {
                         if viewModel.isCloningRepository {

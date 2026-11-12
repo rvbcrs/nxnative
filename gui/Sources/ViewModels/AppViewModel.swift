@@ -13,6 +13,7 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         public static let savedCustomOutputFolder = "NXNative_SavedCustomOutputFolder"
         public static let savedUseCustomOutput = "NXNative_SavedUseCustomOutput"
         public static let savedProdKeysPath = "NXNative_SavedProdKeysPath"
+        public static let savedNxnativePath = "NXNative_SavedNxnativePath"
         public static let savedShowFps = "NXNative_SavedShowFps"
         public static let savedKeepExtracted = "NXNative_SavedKeepExtracted"
         public static let savedPlatform = "NXNative_SavedPlatform"

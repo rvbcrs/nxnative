@@ -24,7 +24,7 @@ public struct LauncherUpdateSheet: View {
     }
     
     private var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.1"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.2"
     }
     
     private var targetVersion: String {
@@ -38,14 +38,14 @@ public struct LauncherUpdateSheet: View {
     private var v2Categories: [HighlightCategory] {
         [
             HighlightCategory(
-                title: "v2.1.1 Highlights: iOS Increased Memory Limit & OoT Shader-Chain Safety",
+                title: "v2.1.2 Highlights: Persistent Core Repo Path, iOS Memory Limit & OoT Safety",
                 icon: "sparkles",
                 color: Color(red: 0.18, green: 0.82, blue: 0.44),
                 points: [
+                    "Persistent Core Repository Path: User-selected nxnative repository directories are now saved across restarts and shared across all build/deploy tools, with a reset button and read-only /Applications fallback to ~/NativePort.",
                     "iOS Increased Memory Limit Provisioning: Automatically provisions and embeds com.apple.developer.kernel.increased-memory-limit via an isolated ProvisioningStub Xcode project for both standalone IPAs and the NxN Launcher Hub.",
                     "Hardened iOS Code Signing: Strips stale AppleDouble/xattr/_CodeSignature metadata, enforces strict team/bundle/entitlement profile matching, and runs bounded signing tools with timeouts and error reporting.",
-                    "Shader-Chain-Safe OoT Hot-Patching: Matches ported Zelda: Ocarina of Time bundles against their exact DMSH_CHAIN (archiving prior dmhost-<chain> binaries) to prevent black screens after upstream updates.",
-                    "Updated OoT Profile & README Showcase: Enables pso_mtl4, handheld op_mode, and full pad_layout for OoT, plus optimized macOS and iOS demo GIFs in README."
+                    "Shader-Chain-Safe OoT Hot-Patching: Matches ported Zelda: Ocarina of Time bundles against their exact DMSH_CHAIN (archiving prior dmhost-<chain> binaries) to prevent black screens after upstream updates."
                 ]
             ),
             HighlightCategory(

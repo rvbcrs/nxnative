@@ -455,6 +455,9 @@ extension AppViewModel {
             guard let self = self else { return }
             self.isCloningRepository = false
             if success {
+                if !SystemDetector.isValidNxnativeDirectory(SystemDetector.shared.savedCustomNxnativeDirectory ?? "") {
+                    SystemDetector.shared.saveCustomNxnativeDirectory(nil)
+                }
                 PatchService.shared.applyPatchesIfNeeded(nxnativePath: dest.path)
                 self.detectEnvironment()
                 completion(true, nil)

@@ -1,24 +1,22 @@
 <div align="center">
-  <a href="README.md"><b>Overview & Guide</b></a> &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="README.md"><b>Overview &amp; Guide</b></a> &nbsp;&nbsp;|&nbsp;&nbsp;
   <a href="SUPPORTED_GAMES.md"><b>Supported Games (155+)</b></a> &nbsp;&nbsp;|&nbsp;&nbsp;
   <a href="CONTRIBUTING.md"><b>Contributing</b></a> &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases/permalink/latest"><b>Latest Release (v2.1.0 .dmg)</b></a> &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases/permalink/latest"><b>Latest Release (.dmg)</b></a> &nbsp;&nbsp;|&nbsp;&nbsp;
   <a href="https://github.com/seedds/nxnative"><b>Upstream Engine (seedds/nxnative)</b></a>
 </div>
 
 <br>
 
-<p align="center">
-  <img src="docs/images/logo.png" width="140" alt="NxNative Launcher Official Logo">
-</p>
-
 <div align="center">
-
-# NxNative Launcher (NativePort)
-
-**Apple Liquid Glass macOS & iOS/iPadOS Launcher for `nxnative`**
-Native ARM64 Nintendo Switch 1 & 2 recompiled games on **Apple Silicon (`macOS 26.6+ Tahoe` & `iOS 26.0+ / iPadOS 26.0+`)** powered by **Apple Metal 4**
-
+  <p align="center">
+    <img src="docs/images/logo.png" width="140" alt="NxNative Launcher Official Logo" />
+  </p>
+  <h1 align="center">NxNative Launcher (NativePort)</h1>
+  <p align="center">
+    <strong>Apple Liquid Glass macOS &amp; iOS/iPadOS Launcher for <code>nxnative</code></strong><br>
+    Native ARM64 Nintendo Switch 1 &amp; 2 recompiled games on <strong>Apple Silicon (<code>macOS 26.6+ Tahoe</code> &amp; <code>iOS 26.0+ / iPadOS 26.0+</code>)</strong> powered by <strong>Apple Metal 4</strong>
+  </p>
 </div>
 
 ---
