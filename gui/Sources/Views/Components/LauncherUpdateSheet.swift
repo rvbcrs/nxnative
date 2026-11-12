@@ -24,7 +24,7 @@ public struct LauncherUpdateSheet: View {
     }
     
     private var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.4"
     }
     
     private var targetVersion: String {
@@ -38,9 +38,20 @@ public struct LauncherUpdateSheet: View {
     private var v2Categories: [HighlightCategory] {
         [
             HighlightCategory(
+                title: "v2.1.4 Highlights: Game Mode Sync, Cross-Platform Save Sync & Folder Badging",
+                icon: "gamecontroller.fill",
+                color: Color(red: 0.18, green: 0.82, blue: 0.44),
+                points: [
+                    "Dynamic macOS Game Mode Synchronization: Automatically synchronizes LSSupportsGameMode and game categorization in Info.plist with LaunchServices notification, allowing macOS Game Mode to reliably engage on full-screen play.",
+                    "Unified Mac & iOS Cross-Save Sync: Seamless background iCloud synchronization between Mac save folders and iOS companion devices via save.dmsync with anti-stale stub safety.",
+                    "Save Directory Icon Badging: High-resolution game cover badges automatically stamped onto Title ID save folders in both Finder and iCloud Drive.",
+                    "Storage Path Loop Prevention: Strict path resolution guards to eliminate recursive directory copy loops when modifying Application Support and Build Staging directories."
+                ]
+            ),
+            HighlightCategory(
                 title: "v2.1.3 Highlights: User-Configurable Storage, Save Backups & Switch 2 Dumps",
                 icon: "sparkles",
-                color: Color(red: 0.18, green: 0.82, blue: 0.44),
+                color: Color(red: 0.35, green: 0.65, blue: 1.0),
                 points: [
                     "User-Configurable Storage & Save Backup Readiness: Restored canonical ~/Library/Application Support/nxnative as a real directory for seamless Time Machine backups, safely migrated legacy symlinks, and added full settings controls for Game Saves and Build Staging.",
                     "Zero /Applications Pollution: Launcher never writes NxNative_Data or Staging folders inside /Applications or /System/Applications, isolating runtime and workspace files safely to ~/NativePort.",
