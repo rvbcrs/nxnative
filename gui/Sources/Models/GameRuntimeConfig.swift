@@ -337,6 +337,9 @@ public struct GameRuntimeConfig: Codable, Equatable {
         
         // 3. Export resolved controller/keyboard mapping to the game bundle
         InputProfileManager.shared.exportMapping(for: game, config: self)
+
+        // 4. Synchronize macOS Game Mode (LSSupportsGameMode) in Contents/Info.plist
+        LibraryScanner.shared.synchronizeGameModeInfoPlist(at: game.url, enableGameMode: self.enableGameMode)
     }
 
     private func mergedEnvContent(existing: String?, isOot: Bool = false) -> String {

@@ -648,6 +648,10 @@ public final class LibraryScanner {
                 _ = self.hotPatchOoTEngineIfNeeded(at: url)
             }
 
+            // 0.5 Ensure macOS Game Mode (LSSupportsGameMode in Info.plist) matches runtime environment
+            let wantGameMode = (env?["DM_FULLSCREEN"] != "0")
+            self.synchronizeGameModeInfoPlist(at: url, enableGameMode: wantGameMode)
+
             // 1. Remove macOS quarantine attribute safely with timeout to satisfy Gatekeeper
             self.runProcessWithTimeout(executable: "/usr/bin/xattr", arguments: ["-d", "com.apple.quarantine", url.path], timeoutSeconds: 2.0)
             self.runProcessWithTimeout(executable: "/usr/bin/xattr", arguments: ["-cr", url.appendingPathComponent("Contents/MacOS").path], timeoutSeconds: 2.0)
@@ -699,6 +703,58 @@ public final class LibraryScanner {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: - macOS Game Mode Info.plist Synchronization
+    @discardableResult
+    public func synchronizeGameModeInfoPlist(at url: URL, enableGameMode: Bool) -> Bool {
+        guard url.pathExtension.lowercased() == "app" else { return false }
+        let plistURL = url.appendingPathComponent("Contents/Info.plist")
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: plistURL.path) else { return false }
+
+        guard let data = try? Data(contentsOf: plistURL),
+              var plist = (try? PropertyListSerialization.propertyList(from: data, options: .mutableContainersAndLeaves, format: nil)) as? [String: Any] else {
+            return false
+        }
+
+        let currentVal = plist["LSSupportsGameMode"] as? Bool
+        let needsUpdate: Bool
+        if enableGameMode {
+            // Game Mode ON: ensure LSSupportsGameMode is true and category is a game
+            needsUpdate = (currentVal != true)
+            if needsUpdate {
+                plist["LSSupportsGameMode"] = true
+            }
+            if plist["LSApplicationCategoryType"] == nil {
+                plist["LSApplicationCategoryType"] = "public.app-category.games"
+            }
+        } else {
+            // Game Mode OFF: explicitly opt out so macOS does not engage Game Mode
+            needsUpdate = (currentVal != false)
+            if needsUpdate {
+                plist["LSSupportsGameMode"] = false
+            }
+        }
+
+        guard needsUpdate else { return true }
+
+        do {
+            let outData = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            try outData.write(to: plistURL, options: .atomic)
+
+            // Re-register bundle with macOS LaunchServices so gamepolicyd picks up the new flag
+            let lsregisterCandidates = [
+                "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+                "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister"
+            ]
+            if let lsregister = lsregisterCandidates.first(where: { fm.fileExists(atPath: $0) }) {
+                _ = self.runProcessWithTimeout(executable: lsregister, arguments: ["-f", url.path], timeoutSeconds: 2.0)
+            }
+            return true
+        } catch {
+            return false
         }
     }
 
