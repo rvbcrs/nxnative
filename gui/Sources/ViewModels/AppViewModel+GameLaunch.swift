@@ -70,6 +70,7 @@ extension AppViewModel {
         var cloudSyncPath: String? = nil
         if SaveSyncService.shared.isICloudSyncEnabled(for: game) && SaveSyncService.shared.isICloudDriveAvailable {
             let cover = GameCoverService.shared.coverImage(for: game)
+            SaveSyncService.shared.syncWithCloudDMSyncIfNeeded(for: game)
             switch SaveSyncService.shared.ensureCloudSaveConfigured(for: game, cover: cover) {
             case .success(let cloudSaveDir):
                 savePath = cloudSaveDir.path

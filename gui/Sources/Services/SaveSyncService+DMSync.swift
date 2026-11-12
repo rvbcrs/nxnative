@@ -211,4 +211,84 @@ extension SaveSyncService {
             }
         }
     }
+
+    /// Reads the saved timestamp and device name from a save.dmsync header.
+    public func inspectDMSyncHeader(at fileURL: URL) -> (timestamp: Date, device: String, entries: Int)? {
+        guard let data = try? Data(contentsOf: fileURL), data.count >= 144 else { return nil }
+        guard data.prefix(8) == Data("DMSYNC1\n".utf8) else { return nil }
+        
+        let entriesCount = Int(data.subdata(in: 12..<16).withUnsafeBytes { $0.load(as: UInt32.self).littleEndian })
+        let savedSec = data.subdata(in: 48..<56).withUnsafeBytes { $0.load(as: Int64.self).littleEndian }
+        let deviceData = data.subdata(in: 80..<144)
+        let device = String(data: deviceData, encoding: .utf8)?
+            .components(separatedBy: "\0").first ?? "unknown"
+        
+        return (Date(timeIntervalSince1970: TimeInterval(savedSec)), device, entriesCount)
+    }
+
+    /// Synchronizes saves bidirectionally between Mac local/cloud storage and the mobile container (<TITLE_ID>/save.dmsync)
+    @discardableResult
+    public func syncWithCloudDMSyncIfNeeded(for game: PortedGame) -> Bool {
+        guard let titleId = game.titleId, !titleId.isEmpty else { return false }
+        guard isICloudDriveAvailable else { return false }
+        
+        let upperTitle = titleId.uppercased()
+        let cloudDmsyncURL = dmsyncFileURL(titleId: upperTitle)
+        let localDir = resolvedSaveDirectory(forTitleId: upperTitle)
+        let cloudSaveDir = iCloudSaveDirectory(for: game)
+        
+        // 1. Check if cloud save.dmsync exists
+        if fileManager.fileExists(atPath: cloudDmsyncURL.path) {
+            guard let meta = inspectDMSyncHeader(at: cloudDmsyncURL) else { return false }
+            
+            // Inspect local Mac save date
+            let localInspection = inspectMacSave(for: upperTitle)
+            let localDate = localInspection.macModificationDate ?? Date.distantPast
+            let localFileCount = localInspection.macFileCount
+            
+            // Also check uncompressed cloud save dir date if present
+            var rawCloudDate = Date.distantPast
+            var rawCloudCount = 0
+            if fileManager.fileExists(atPath: cloudSaveDir.path) {
+                let rawFiles = ((try? fileManager.contentsOfDirectory(atPath: cloudSaveDir.path)) ?? []).filter { $0 != ".DS_Store" && !$0.hasPrefix(".") }
+                rawCloudCount = rawFiles.count
+                rawCloudDate = rawFiles.compactMap { f -> Date? in
+                    (try? fileManager.attributesOfItem(atPath: cloudSaveDir.appendingPathComponent(f).path)[.modificationDate]) as? Date
+                }.max() ?? Date.distantPast
+            }
+            
+            let newestLocalOrRawDate = max(localDate, rawCloudDate)
+            let maxCount = max(localFileCount, rawCloudCount)
+            
+            // If the mobile save.dmsync is newer than our Mac save, or if Mac has no save files:
+            if meta.timestamp > newestLocalOrRawDate.addingTimeInterval(2.0) || maxCount == 0 {
+                NSLog("[Cross-Save] Cloud save.dmsync from %@ (saved %@) is newer than Mac save (%@). Pulling...",
+                      meta.device, meta.timestamp.description, newestLocalOrRawDate.description)
+                
+                // Unpack into local directory
+                unpackDMSync(at: cloudDmsyncURL, into: localDir)
+                
+                // Also unpack into cloudSaveDir if present
+                if fileManager.fileExists(atPath: cloudSaveDir.path) {
+                    unpackDMSync(at: cloudDmsyncURL, into: cloudSaveDir)
+                }
+                
+                cloudSyncActiveCache[game.uniqueKey] = true
+                return true
+            } else if newestLocalOrRawDate > meta.timestamp.addingTimeInterval(2.0) {
+                // Mac save is newer than mobile save.dmsync -> update save.dmsync so mobile gets it!
+                NSLog("[Cross-Save] Mac save (%@) is newer than cloud save.dmsync (%@). Pushing to cloud...",
+                      newestLocalOrRawDate.description, meta.timestamp.description)
+                _ = writeDMSync(for: game)
+                return true
+            }
+        } else {
+            // save.dmsync does not exist in cloud yet: pack from Mac if Mac has saves
+            let localInspection = inspectMacSave(for: upperTitle)
+            if localInspection.macFileCount > 0 || hasEntries(cloudSaveDir.path) {
+                _ = writeDMSync(for: game)
+            }
+        }
+        return false
+    }
 }

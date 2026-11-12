@@ -11,7 +11,7 @@ public struct SaveComparisonInfo: Equatable {
 public final class SaveSyncService: ObservableObject {
     public static let shared = SaveSyncService()
     internal let fileManager = FileManager.default
-    private var cloudSyncActiveCache: [String: Bool] = [:]
+    internal var cloudSyncActiveCache: [String: Bool] = [:]
 
     private static let iCloudSyncEnabledKey = "nxnative_icloud_sync_enabled"
 
@@ -193,6 +193,9 @@ public final class SaveSyncService: ObservableObject {
             }
 
             let upperTitle = titleId.uppercased()
+
+            // 0. Synchronize with mobile save.dmsync if present (ensures iPhone's newer saves are pulled)
+            syncWithCloudDMSyncIfNeeded(for: game)
 
             // v1.8.5 created symlink aliases here; iCloud Drive does not sync symlinks, so the iPhone never saw them.
             // The iPhone reads <root>/<TITLE_ID>/save.dmsync as a real folder (writeDMSync).
@@ -413,8 +416,14 @@ public final class SaveSyncService: ObservableObject {
             }
         }
 
-        // Also apply to iCloud game folder if it exists
+        // Also apply to iCloud folders (both Title ID folder used by mobile and human-readable folder)
         if isICloudDriveAvailable {
+            if let titleId = game.titleId, !titleId.isEmpty {
+                let cloudTitleDir = iCloudRootURL.appendingPathComponent(titleId.uppercased(), isDirectory: true)
+                if fm.fileExists(atPath: cloudTitleDir.path) {
+                    applyFolderIcon(image: coverImg, folderURL: cloudTitleDir)
+                }
+            }
             let cloudGameDir = iCloudFolder(for: game)
             if fm.fileExists(atPath: cloudGameDir.path) {
                 applyFolderIcon(image: coverImg, folderURL: cloudGameDir)
@@ -426,12 +435,40 @@ public final class SaveSyncService: ObservableObject {
         }
     }
 
-    /// Asynchronously refreshes folder badges across all games in the library
+    /// Asynchronously refreshes folder badges across all games in the library and iCloud folders
     public func refreshAllFolderIcons(games: [PortedGame]) {
         DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let self = self else { return }
             for game in games {
                 self.applySaveDirectoryIcons(for: game)
+            }
+
+            // Also scan all folders in iCloudRootURL and stamp any Title ID or Game folder!
+            guard self.isICloudDriveAvailable else { return }
+            let root = self.iCloudRootURL
+            guard let items = try? self.fileManager.contentsOfDirectory(atPath: root.path) else { return }
+            for item in items {
+                guard item != ".DS_Store" && !item.hasPrefix(".") && item != "Ports" else { continue }
+                let folderURL = root.appendingPathComponent(item, isDirectory: true)
+                var isDir: ObjCBool = false
+                guard self.fileManager.fileExists(atPath: folderURL.path, isDirectory: &isDir), isDir.boolValue else { continue }
+
+                // If it is a 16-hex Title ID (mobile save folder)
+                if item.count == 16 && item.allSatisfy({ $0.isHexDigit }) {
+                    let tid = item.uppercased()
+                    let cover = games.first(where: { $0.titleId?.uppercased() == tid }).flatMap { GameCoverService.shared.coverImage(for: $0) ?? NSWorkspace.shared.icon(forFile: $0.url.path) }
+                        ?? GameCoverService.shared.coverImage(titleId: tid, gameName: "")
+                    if let cover = cover {
+                        self.applyFolderIcon(image: cover, folderURL: folderURL)
+                    }
+                } else {
+                    // It is a game name folder
+                    let cover = games.first(where: { self.sanitizedGameName($0).lowercased() == item.lowercased() || $0.name.lowercased() == item.lowercased() }).flatMap { GameCoverService.shared.coverImage(for: $0) ?? NSWorkspace.shared.icon(forFile: $0.url.path) }
+                        ?? GameCoverService.shared.coverImage(titleId: nil, gameName: item)
+                    if let cover = cover {
+                        self.applyFolderIcon(image: cover, folderURL: folderURL)
+                    }
+                }
             }
         }
     }
