@@ -276,6 +276,12 @@ public final class SystemDetector {
     /// Persistent application support directory (Defaults to standard macOS ~/Library/Application Support/nxnative for backups)
     public var appSupportDirectory: URL {
         if let custom = getCustomAppSupportDirectory() {
+            // If the user selected a parent folder (such as .../Library) containing an existing nxnative folder, automatically use it
+            let sub = custom.appendingPathComponent("nxnative", isDirectory: true)
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: sub.path, isDirectory: &isDir), isDir.boolValue {
+                return sub
+            }
             try? FileManager.default.createDirectory(at: custom, withIntermediateDirectories: true)
             return custom
         }

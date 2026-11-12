@@ -639,9 +639,13 @@ public final class SaveSyncService: ObservableObject {
         if let dest = try? fileManager.destinationOfSymbolicLink(atPath: localDir.path) {
             return URL(fileURLWithPath: dest)
         }
-        if fileManager.fileExists(atPath: localDir.path) {
+        
+        // If localDir already exists and has actual save files, use it directly
+        let localEntries = ((try? fileManager.contentsOfDirectory(atPath: localDir.path)) ?? []).filter { $0 != ".DS_Store" && $0 != "Icon\r" }
+        if !localEntries.isEmpty {
             return localDir
         }
+
         let envFile = SystemDetector.shared.appSupportDirectory.appendingPathComponent("\(titleId.uppercased())/env.txt")
         if let content = try? String(contentsOf: envFile, encoding: .utf8) {
             for line in content.components(separatedBy: .newlines) {
@@ -653,6 +657,30 @@ public final class SaveSyncService: ObservableObject {
                 }
             }
         }
+
+        // Check alternate candidate locations where the save might reside (e.g. subfolder nxnative/ or default App Support)
+        let upper = titleId.uppercased()
+        let lower = titleId.lowercased()
+        let candidates = [
+            SystemDetector.shared.appSupportDirectory.appendingPathComponent("nxnative/\(lower)/save", isDirectory: true),
+            SystemDetector.shared.appSupportDirectory.appendingPathComponent("nxnative/\(upper)/save", isDirectory: true),
+            SystemDetector.shared.appSupportDirectory.appendingPathComponent("\(lower)/save", isDirectory: true),
+            SystemDetector.shared.defaultAppSupportDirectory.appendingPathComponent("\(upper)/save", isDirectory: true),
+            SystemDetector.shared.defaultAppSupportDirectory.appendingPathComponent("\(lower)/save", isDirectory: true),
+            SystemDetector.shared.defaultAppSupportDirectory.appendingPathComponent("nxnative/\(lower)/save", isDirectory: true)
+        ]
+
+        for candidate in candidates {
+            if candidate.standardizedFileURL.path != localDir.standardizedFileURL.path,
+               let items = try? fileManager.contentsOfDirectory(atPath: candidate.path),
+               !items.filter({ $0 != ".DS_Store" && $0 != "Icon\r" }).isEmpty {
+                // Found candidate with actual save files! Copy into localDir so it's restored
+                try? fileManager.createDirectory(at: localDir, withIntermediateDirectories: true)
+                try? copyDirectoryContents(from: candidate, to: localDir)
+                return localDir
+            }
+        }
+
         return localDir
     }
 

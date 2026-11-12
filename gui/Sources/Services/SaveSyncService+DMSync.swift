@@ -261,7 +261,16 @@ extension SaveSyncService {
             let maxCount = max(localFileCount, rawCloudCount)
             
             // If the mobile save.dmsync is newer than our Mac save, or if Mac has no save files:
-            if meta.timestamp > newestLocalOrRawDate.addingTimeInterval(2.0) || maxCount == 0 {
+            let isStubCloud = meta.entries <= 1
+            let shouldPull: Bool
+            if maxCount == 0 {
+                // Only pull into an empty folder if cloud is not a 1-file stub, or if it is very recent (within 48h)
+                shouldPull = !isStubCloud || meta.timestamp > Date().addingTimeInterval(-86400 * 2)
+            } else {
+                shouldPull = meta.timestamp > newestLocalOrRawDate.addingTimeInterval(2.0)
+            }
+
+            if shouldPull {
                 NSLog("[Cross-Save] Cloud save.dmsync from %@ (saved %@) is newer than Mac save (%@). Pulling...",
                       meta.device, meta.timestamp.description, newestLocalOrRawDate.description)
                 
