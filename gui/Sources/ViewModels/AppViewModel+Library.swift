@@ -94,6 +94,7 @@ extension AppViewModel {
                             _ = GameRuntimeConfig.load(for: game)
                         }
                     }
+                    SaveSyncService.shared.cleanupLegacyCloudSaveFolders(games: visible)
                     SaveSyncService.shared.refreshAllFolderIcons(games: visible)
                     DeviceDeploymentService.shared.syncInstalledApps(with: visible)
                     MemoryOptimizer.shared.scheduleIdleOptimization(viewModel: self, delay: 2.0, purgeThumbnails: false)

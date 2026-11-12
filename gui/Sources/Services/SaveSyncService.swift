@@ -71,7 +71,11 @@ public final class SaveSyncService: ObservableObject {
     }
 
     public func iCloudFolder(for game: PortedGame) -> URL {
-        iCloudRootURL.appendingPathComponent(sanitizedGameName(game), isDirectory: true)
+        if let titleId = game.titleId, !titleId.isEmpty {
+            return iCloudRootURL.appendingPathComponent(titleId.uppercased(), isDirectory: true)
+        }
+        let safe = sanitizedGameName(game)
+        return iCloudRootURL.appendingPathComponent(safe.isEmpty ? "UnknownGame" : safe, isDirectory: true)
     }
 
     public func iCloudSaveDirectory(for game: PortedGame) -> URL {
@@ -400,12 +404,15 @@ public final class SaveSyncService: ObservableObject {
 
     /// Stamps save directories for a game with a custom folder badge containing the game's icon/cover
     public func applySaveDirectoryIcons(for game: PortedGame) {
-        let coverImg = GameCoverService.shared.coverImage(for: game) ?? NSWorkspace.shared.icon(forFile: game.url.path)
+        // Use the exact same icon/cover displayed in My Tab View (Library)
+        let coverImg = ArtworkStore.shared.loadSquareIcon(for: game)
 
         let fm = fileManager
         let appSup = SystemDetector.shared.appSupportDirectory
         if let titleId = game.titleId, !titleId.isEmpty {
             let upperTitle = titleId.uppercased()
+
+            // 1. Current App Support title directory and save directory
             let titleDir = appSup.appendingPathComponent(upperTitle, isDirectory: true)
             if fm.fileExists(atPath: titleDir.path) {
                 applyFolderIcon(image: coverImg, folderURL: titleDir)
@@ -414,20 +421,37 @@ public final class SaveSyncService: ObservableObject {
             if fm.fileExists(atPath: saveDir.path) {
                 applyFolderIcon(image: coverImg, folderURL: saveDir)
             }
-        }
 
-        // Also apply to iCloud folders (both Title ID folder used by mobile and human-readable folder)
-        if isICloudDriveAvailable {
-            if let titleId = game.titleId, !titleId.isEmpty {
-                let cloudTitleDir = iCloudRootURL.appendingPathComponent(titleId.uppercased(), isDirectory: true)
+            // 2. Default App Support directory if user configured a custom location
+            let defAppSup = SystemDetector.shared.defaultAppSupportDirectory
+            if defAppSup.path != appSup.path {
+                let defTitleDir = defAppSup.appendingPathComponent(upperTitle, isDirectory: true)
+                if fm.fileExists(atPath: defTitleDir.path) {
+                    applyFolderIcon(image: coverImg, folderURL: defTitleDir)
+                }
+                let defSaveDir = defTitleDir.appendingPathComponent("save", isDirectory: true)
+                if fm.fileExists(atPath: defSaveDir.path) {
+                    applyFolderIcon(image: coverImg, folderURL: defSaveDir)
+                }
+            }
+
+            // 3. Custom / alternate save location if configured ("caso o save seja em outro lugar")
+            let resolvedSave = resolvedSaveDirectory(forTitleId: upperTitle)
+            if resolvedSave.path != saveDir.path && fm.fileExists(atPath: resolvedSave.path) {
+                applyFolderIcon(image: coverImg, folderURL: resolvedSave)
+                let parentDir = resolvedSave.deletingLastPathComponent()
+                if fm.fileExists(atPath: parentDir.path) {
+                    applyFolderIcon(image: coverImg, folderURL: parentDir)
+                }
+            }
+
+            // 4. iCloud Title ID folder (used for mobile and cross-save)
+            if isICloudDriveAvailable {
+                let cloudTitleDir = iCloudRootURL.appendingPathComponent(upperTitle, isDirectory: true)
                 if fm.fileExists(atPath: cloudTitleDir.path) {
                     applyFolderIcon(image: coverImg, folderURL: cloudTitleDir)
                 }
-            }
-            let cloudGameDir = iCloudFolder(for: game)
-            if fm.fileExists(atPath: cloudGameDir.path) {
-                applyFolderIcon(image: coverImg, folderURL: cloudGameDir)
-                let cloudSaveDir = iCloudSaveDirectory(for: game)
+                let cloudSaveDir = cloudTitleDir.appendingPathComponent("save", isDirectory: true)
                 if fm.fileExists(atPath: cloudSaveDir.path) {
                     applyFolderIcon(image: coverImg, folderURL: cloudSaveDir)
                 }
@@ -443,30 +467,116 @@ public final class SaveSyncService: ObservableObject {
                 self.applySaveDirectoryIcons(for: game)
             }
 
-            // Also scan all folders in iCloudRootURL and stamp any Title ID or Game folder!
+            // Also scan all folders in iCloudRootURL and stamp any Title ID folder!
             guard self.isICloudDriveAvailable else { return }
             let root = self.iCloudRootURL
             guard let items = try? self.fileManager.contentsOfDirectory(atPath: root.path) else { return }
             for item in items {
-                guard item != ".DS_Store" && !item.hasPrefix(".") && item != "Ports" else { continue }
+                guard !item.hasPrefix(".") && item != "Icon\r" && item != "Ports" && item != "ports" else { continue }
                 let folderURL = root.appendingPathComponent(item, isDirectory: true)
                 var isDir: ObjCBool = false
                 guard self.fileManager.fileExists(atPath: folderURL.path, isDirectory: &isDir), isDir.boolValue else { continue }
 
-                // If it is a 16-hex Title ID (mobile save folder)
+                // If it is a 16-hex Title ID (canonical cross-save folder)
                 if item.count == 16 && item.allSatisfy({ $0.isHexDigit }) {
                     let tid = item.uppercased()
-                    let cover = games.first(where: { $0.titleId?.uppercased() == tid }).flatMap { GameCoverService.shared.coverImage(for: $0) ?? NSWorkspace.shared.icon(forFile: $0.url.path) }
+                    let cover = games.first(where: { $0.titleId?.uppercased() == tid }).map { ArtworkStore.shared.loadSquareIcon(for: $0) }
+                        ?? ArtworkStore.shared.loadSquareIcon(titleId: tid, gameName: "")
                         ?? GameCoverService.shared.coverImage(titleId: tid, gameName: "")
                     if let cover = cover {
                         self.applyFolderIcon(image: cover, folderURL: folderURL)
                     }
-                } else {
-                    // It is a game name folder
-                    let cover = games.first(where: { self.sanitizedGameName($0).lowercased() == item.lowercased() || $0.name.lowercased() == item.lowercased() }).flatMap { GameCoverService.shared.coverImage(for: $0) ?? NSWorkspace.shared.icon(forFile: $0.url.path) }
-                        ?? GameCoverService.shared.coverImage(titleId: nil, gameName: item)
-                    if let cover = cover {
-                        self.applyFolderIcon(image: cover, folderURL: folderURL)
+                }
+            }
+        }
+    }
+
+    /// Automatically cleans up legacy human-readable folders from iCloud Drive (migrating/backing up saves safely)
+    /// leaving exclusively the canonical 16-hex Title ID folders matching iOS and dmhost cross-save standards.
+    public func cleanupLegacyCloudSaveFolders(games: [PortedGame]) {
+        guard isICloudDriveAvailable else { return }
+        let root = iCloudRootURL
+        guard let items = try? fileManager.contentsOfDirectory(atPath: root.path) else { return }
+
+        let appSup = SystemDetector.shared.appSupportDirectory
+        let backupDir = appSup.appendingPathComponent("legacy_icloud_backups", isDirectory: true)
+
+        for item in items {
+            // Skip hidden items (.DS_Store, .probe, Icon\r) and system/protected folders
+            guard !item.hasPrefix(".") && item != "Icon\r" && item != "Ports" && item != "ports" else { continue }
+            let itemURL = root.appendingPathComponent(item, isDirectory: true)
+            var isDir: ObjCBool = false
+            guard fileManager.fileExists(atPath: itemURL.path, isDirectory: &isDir), isDir.boolValue else { continue }
+
+            // If item is already a canonical 16-hex Title ID, skip it
+            if item.count == 16 && item.allSatisfy({ $0.isHexDigit }) {
+                continue
+            }
+
+            NSLog("[iCloud] Found legacy save folder to clean up: %@", item)
+
+            // 1. Identify matching Title ID
+            let matchingGame = games.first { game in
+                sanitizedGameName(game).lowercased() == item.lowercased() ||
+                game.name.lowercased() == item.lowercased() ||
+                (game.titleId != nil && item.lowercased().contains(game.name.lowercased()))
+            }
+            let tid = matchingGame?.titleId?.uppercased()
+                ?? CompatibilityService.shared.findTitleId(forGameTitle: item)?.uppercased()
+
+            // 2. Check if legacy folder has a save directory
+            let legacySaveDir = itemURL.appendingPathComponent("save", isDirectory: true)
+            if fileManager.fileExists(atPath: legacySaveDir.path) {
+                // Ensure local safety backup
+                let destBackup = backupDir.appendingPathComponent(item, isDirectory: true)
+                if !fileManager.fileExists(atPath: destBackup.path) {
+                    try? fileManager.createDirectory(at: backupDir, withIntermediateDirectories: true)
+                    try? fileManager.copyItem(at: itemURL, to: destBackup)
+                }
+
+                // If we have a matching Title ID, verify if canonical save exists
+                if let upperTitle = tid {
+                    let canonicalLocalSave = macSaveDirectory(for: upperTitle)
+                    let cloudDMSync = root.appendingPathComponent("\(upperTitle)/save.dmsync")
+
+                    let localCount = (try? fileManager.contentsOfDirectory(atPath: canonicalLocalSave.path).count) ?? 0
+                    let hasDMSync = fileManager.fileExists(atPath: cloudDMSync.path)
+
+                    if localCount == 0 && !hasDMSync {
+                        try? fileManager.createDirectory(at: canonicalLocalSave, withIntermediateDirectories: true)
+                        try? copyDirectoryContents(from: legacySaveDir, to: canonicalLocalSave)
+                        if let g = matchingGame {
+                            _ = writeDMSync(for: g)
+                        }
+                    }
+                }
+            }
+
+            // 3. Remove legacy folder from iCloud Drive
+            do {
+                try fileManager.removeItem(at: itemURL)
+                NSLog("[iCloud] Successfully removed legacy folder: %@", item)
+            } catch {
+                NSLog("[iCloud] Error removing legacy folder %@: %@", item, error.localizedDescription)
+            }
+
+            // 4. Clean up any env.txt referencing this legacy path or any iCloud path in DM_SAVE
+            if let titles = try? fileManager.contentsOfDirectory(atPath: appSup.path) {
+                for titleDirName in titles {
+                    let envFile = appSup.appendingPathComponent("\(titleDirName)/env.txt")
+                    if let content = try? String(contentsOf: envFile, encoding: .utf8) {
+                        let lines = content.components(separatedBy: .newlines)
+                        let filtered = lines.filter { line in
+                            // Remove DM_SAVE if it points to iCloud/CloudDocs
+                            if line.hasPrefix("DM_SAVE=") && (line.contains("CloudDocs") || line.contains("nxnative_launcher")) {
+                                return false
+                            }
+                            return true
+                        }
+                        if filtered.count != lines.count {
+                            try? filtered.joined(separator: "\n").write(to: envFile, atomically: true, encoding: .utf8)
+                            NSLog("[iCloud] Cleaned legacy DM_SAVE from env.txt in %@", titleDirName)
+                        }
                     }
                 }
             }
