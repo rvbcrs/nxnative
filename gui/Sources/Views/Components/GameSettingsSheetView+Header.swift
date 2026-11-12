@@ -153,6 +153,7 @@ extension GameSettingsSheetView {
                                 if panel.runModal() == .OK, let url = panel.url {
                                     SoundEffectService.shared.play(.click)
                                     _ = GameCoverService.shared.setCustomCover(imageURL: url, for: game)
+                                    SaveSyncService.shared.applySaveDirectoryIcons(for: game)
                                 }
                             }
                             .buttonStyle(NXSecondaryButtonStyle())
@@ -162,6 +163,7 @@ extension GameSettingsSheetView {
                                 Button(viewModel.tr("settings_modal.cover_reset_btn")) {
                                     SoundEffectService.shared.play(.click)
                                     GameCoverService.shared.resetCustomCover(for: game)
+                                    SaveSyncService.shared.applySaveDirectoryIcons(for: game)
                                 }
                                 .buttonStyle(NXSecondaryButtonStyle())
                                 .controlSize(.small)

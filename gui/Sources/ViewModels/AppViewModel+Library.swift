@@ -85,7 +85,7 @@ extension AppViewModel {
                 self.reconcileLibraryFocusState(preferredPortedURL: focusOnOutputURL)
                 self.isScanningLibrary = false
                 
-                // Automatically ensure every game in the library has its correct official cover and input mapping
+                // Automatically ensure every game in the library has its correct official cover, input mapping, and folder icons
                 DispatchQueue.global(qos: .utility).async {
                     InputProfileManager.shared.exportActiveMappingToDisk(libraryFolder: self.libraryFolder)
                     for game in visible {
@@ -94,6 +94,7 @@ extension AppViewModel {
                             _ = GameRuntimeConfig.load(for: game)
                         }
                     }
+                    SaveSyncService.shared.refreshAllFolderIcons(games: visible)
                     DeviceDeploymentService.shared.syncInstalledApps(with: visible)
                     MemoryOptimizer.shared.scheduleIdleOptimization(viewModel: self, delay: 2.0, purgeThumbnails: false)
                 }
@@ -123,6 +124,12 @@ extension AppViewModel {
         let fm = FileManager.default
         if !fm.fileExists(atPath: url.path) {
             try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+        if let game = self.libraryGames.first(where: {
+            guard let tid = $0.titleId?.uppercased() else { return false }
+            return url.path.uppercased().contains(tid)
+        }) {
+            SaveSyncService.shared.applySaveDirectoryIcons(for: game)
         }
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }

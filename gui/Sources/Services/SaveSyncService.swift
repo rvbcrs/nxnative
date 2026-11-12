@@ -116,7 +116,7 @@ public final class SaveSyncService: ObservableObject {
             _ = ensureCloudSaveConfigured(for: game, cover: cover)
         } else {
             if let titleId = game.titleId {
-                revertToLocalSave(for: titleId)
+                revertToLocalSave(for: titleId, game: game)
             }
         }
         DispatchQueue.main.async {
@@ -205,28 +205,25 @@ public final class SaveSyncService: ObservableObject {
             let localSave = macSaveDirectory(for: titleId)
             let isSymlink: Bool = (try? fileManager.destinationOfSymbolicLink(atPath: localSave.path)) != nil
 
-            // If local directory exists and is NOT already a symlink, migrate existing saves
+            // If local directory exists and is NOT a symlink, migrate existing saves to iCloud
             if fileManager.fileExists(atPath: localSave.path) && !isSymlink {
                 _ = backupMacSave(titleId: titleId)
                 try copyDirectoryContents(from: localSave, to: cloudSaveDir)
-                // Safely remove local folder to replace with symlink
+                // Safely remove local folder so ONLY the iCloud save exists (single copy, no duplicates)
+                try? fileManager.removeItem(at: localSave)
+            } else if isSymlink {
+                // Remove legacy symlink if previously present
                 try? fileManager.removeItem(at: localSave)
             } else if !fileManager.fileExists(atPath: localSave.path) {
                 // Also check save.work in case it has uncommitted saves
                 let workDir = SystemDetector.shared.appSupportDirectory.appendingPathComponent("\(upperTitle)/save.work", isDirectory: true)
                 if fileManager.fileExists(atPath: workDir.path) {
                     try? copyDirectoryContents(from: workDir, to: cloudSaveDir)
+                    try? fileManager.removeItem(at: workDir)
                 }
             }
 
-            // Create transparent POSIX symlink pointing local AppSupport to iCloud Drive
-            if !fileManager.fileExists(atPath: localSave.path) {
-                let localParent = localSave.deletingLastPathComponent()
-                try? fileManager.createDirectory(at: localParent, withIntermediateDirectories: true)
-                try? fileManager.createSymbolicLink(at: localSave, withDestinationURL: cloudSaveDir)
-            }
-
-            // Write DM_SAVE and DM_SAVE_SYNC into env.txt
+            // Write DM_SAVE and DM_SAVE_SYNC into env.txt so games run exclusively against iCloud
             updateEnvFileWithCloudSave(titleId: titleId, cloudSavePath: cloudSaveDir.path, cloudSyncPath: iCloudRootURL.path)
 
             // Make the save readable by the iPhone app right away, without waiting for the Mac game to run and exit.
@@ -234,12 +231,15 @@ public final class SaveSyncService: ObservableObject {
                 NSLog("[iCloud] save.dmsync not written: %@", err.localizedDescription)
             }
 
+            // Stamp folder icons on iCloud folders and local title folder
+            applySaveDirectoryIcons(for: game)
+
             cloudSyncActiveCache[game.uniqueKey] = true
             DispatchQueue.main.async { self.objectWillChange.send() }
             return .success(cloudSaveDir)
         } catch {
             if let titleId = game.titleId {
-                revertToLocalSave(for: titleId)
+                revertToLocalSave(for: titleId, game: game)
             }
             return .failure(error)
         }
@@ -264,29 +264,54 @@ public final class SaveSyncService: ObservableObject {
         }
     }
 
-    /// Reverts an individual game from an iCloud symlink back to a genuine local directory in Application Support.
-    public func revertToLocalSave(for titleId: String) {
+    /// Reverts an individual game from iCloud back to a genuine local directory in Application Support.
+    public func revertToLocalSave(for titleId: String, game: PortedGame? = nil) {
         let upperTitle = titleId.uppercased()
         let titleFolder = SystemDetector.shared.appSupportDirectory.appendingPathComponent(upperTitle, isDirectory: true)
         let saveFolder = titleFolder.appendingPathComponent("save", isDirectory: true)
         
-        if let dest = try? fileManager.destinationOfSymbolicLink(atPath: saveFolder.path) {
-            let cloudDestURL = URL(fileURLWithPath: dest)
+        // 1. Remove any legacy symlink at saveFolder
+        if (try? fileManager.destinationOfSymbolicLink(atPath: saveFolder.path)) != nil {
             try? fileManager.removeItem(at: saveFolder)
-            try? fileManager.createDirectory(at: saveFolder, withIntermediateDirectories: true)
-            if fileManager.fileExists(atPath: cloudDestURL.path) {
-                try? copyDirectoryContents(from: cloudDestURL, to: saveFolder)
+        }
+        try? fileManager.createDirectory(at: saveFolder, withIntermediateDirectories: true)
+        
+        // 2. Identify cloud save source
+        var candidateCloudSaveDirs: [URL] = []
+        if let g = game {
+            candidateCloudSaveDirs.append(iCloudSaveDirectory(for: g))
+        }
+        candidateCloudSaveDirs.append(iCloudRootURL.appendingPathComponent(upperTitle, isDirectory: true).appendingPathComponent("save", isDirectory: true))
+        
+        if let existing = locateExistingSave(titleId: titleId, gameName: game?.name),
+           (existing.path.contains("CloudDocs") || existing.path.contains("nxnative_launcher")) {
+            var isDir: ObjCBool = false
+            if fileManager.fileExists(atPath: existing.path, isDirectory: &isDir), isDir.boolValue {
+                candidateCloudSaveDirs.insert(existing, at: 0)
             }
-        } else if !fileManager.fileExists(atPath: saveFolder.path) {
-            try? fileManager.createDirectory(at: saveFolder, withIntermediateDirectories: true)
         }
         
+        for cloudDir in candidateCloudSaveDirs {
+            if fileManager.fileExists(atPath: cloudDir.path) {
+                try? copyDirectoryContents(from: cloudDir, to: saveFolder)
+                // Clean up cloud save folder so only the local copy remains active
+                try? fileManager.removeItem(at: cloudDir)
+                break
+            }
+        }
+        
+        // 3. Clean DM_SAVE and DM_SAVE_SYNC in env.txt
         let envFile = titleFolder.appendingPathComponent("env.txt")
         if let existing = try? String(contentsOf: envFile, encoding: .utf8) {
             let cleaned = existing.components(separatedBy: .newlines)
                 .filter { !$0.hasPrefix("DM_SAVE=") && !$0.hasPrefix("DM_SAVE_SYNC=") }
                 .joined(separator: "\n")
             try? cleaned.write(to: envFile, atomically: true, encoding: .utf8)
+        }
+        
+        // 4. Update folder icons on the local save folder
+        if let g = game {
+            applySaveDirectoryIcons(for: g)
         }
     }
 
@@ -370,14 +395,57 @@ public final class SaveSyncService: ObservableObject {
         return NSWorkspace.shared.setIcon(composite, forFile: folderURL.path, options: [])
     }
 
+    /// Stamps save directories for a game with a custom folder badge containing the game's icon/cover
+    public func applySaveDirectoryIcons(for game: PortedGame) {
+        let coverImg = GameCoverService.shared.coverImage(for: game) ?? NSWorkspace.shared.icon(forFile: game.url.path)
+
+        let fm = fileManager
+        let appSup = SystemDetector.shared.appSupportDirectory
+        if let titleId = game.titleId, !titleId.isEmpty {
+            let upperTitle = titleId.uppercased()
+            let titleDir = appSup.appendingPathComponent(upperTitle, isDirectory: true)
+            if fm.fileExists(atPath: titleDir.path) {
+                applyFolderIcon(image: coverImg, folderURL: titleDir)
+            }
+            let saveDir = titleDir.appendingPathComponent("save", isDirectory: true)
+            if fm.fileExists(atPath: saveDir.path) {
+                applyFolderIcon(image: coverImg, folderURL: saveDir)
+            }
+        }
+
+        // Also apply to iCloud game folder if it exists
+        if isICloudDriveAvailable {
+            let cloudGameDir = iCloudFolder(for: game)
+            if fm.fileExists(atPath: cloudGameDir.path) {
+                applyFolderIcon(image: coverImg, folderURL: cloudGameDir)
+                let cloudSaveDir = iCloudSaveDirectory(for: game)
+                if fm.fileExists(atPath: cloudSaveDir.path) {
+                    applyFolderIcon(image: coverImg, folderURL: cloudSaveDir)
+                }
+            }
+        }
+    }
+
+    /// Asynchronously refreshes folder badges across all games in the library
+    public func refreshAllFolderIcons(games: [PortedGame]) {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let self = self else { return }
+            for game in games {
+                self.applySaveDirectoryIcons(for: game)
+            }
+        }
+    }
+
     public func revealCloudGameFolder(for game: PortedGame, cover: NSImage?) {
         if isICloudSyncEnabled(for: game) && isICloudDriveAvailable {
             _ = ensureCloudSaveConfigured(for: game, cover: cover)
             let folder = iCloudFolder(for: game)
+            applySaveDirectoryIcons(for: game)
             NSWorkspace.shared.activateFileViewerSelecting([folder])
         } else if let titleId = game.titleId {
             let local = macSaveDirectory(for: titleId)
             try? fileManager.createDirectory(at: local, withIntermediateDirectories: true)
+            applySaveDirectoryIcons(for: game)
             NSWorkspace.shared.activateFileViewerSelecting([local])
         }
     }
@@ -423,6 +491,20 @@ public final class SaveSyncService: ObservableObject {
         let localDir = macSaveDirectory(for: titleId)
         if let dest = try? fileManager.destinationOfSymbolicLink(atPath: localDir.path) {
             return URL(fileURLWithPath: dest)
+        }
+        if fileManager.fileExists(atPath: localDir.path) {
+            return localDir
+        }
+        let envFile = SystemDetector.shared.appSupportDirectory.appendingPathComponent("\(titleId.uppercased())/env.txt")
+        if let content = try? String(contentsOf: envFile, encoding: .utf8) {
+            for line in content.components(separatedBy: .newlines) {
+                if line.hasPrefix("DM_SAVE=") {
+                    let path = String(line.dropFirst("DM_SAVE=".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !path.isEmpty && fileManager.fileExists(atPath: path) {
+                        return URL(fileURLWithPath: path, isDirectory: true)
+                    }
+                }
+            }
         }
         return localDir
     }

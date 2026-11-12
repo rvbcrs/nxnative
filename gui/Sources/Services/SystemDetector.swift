@@ -267,16 +267,85 @@ public final class SystemDetector {
         return homeFallback
     }
 
+    /// Canonical default application support directory (~/Library/Application Support/nxnative)
+    public var defaultAppSupportDirectory: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/nxnative", isDirectory: true)
+    }
+
     /// Persistent application support directory (Defaults to standard macOS ~/Library/Application Support/nxnative for backups)
     public var appSupportDirectory: URL {
         if let custom = getCustomAppSupportDirectory() {
             try? FileManager.default.createDirectory(at: custom, withIntermediateDirectories: true)
             return custom
         }
-        let standard = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/nxnative", isDirectory: true)
+        let standard = defaultAppSupportDirectory
         try? FileManager.default.createDirectory(at: standard, withIntermediateDirectories: true)
         return standard
+    }
+
+    /// Safely copies and migrates all existing game folders, saves, covers, and configs from source to target directory
+    public func migrateAppSupportDirectoryContents(from sourceURL: URL, to targetURL: URL, completion: @escaping (Bool, String?) -> Void) {
+        let sourceStandardized = sourceURL.standardizedFileURL
+        let targetStandardized = targetURL.standardizedFileURL
+        guard sourceStandardized.path != targetStandardized.path else {
+            completion(true, nil)
+            return
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let fm = FileManager.default
+            do {
+                try fm.createDirectory(at: targetStandardized, withIntermediateDirectories: true)
+                guard fm.fileExists(atPath: sourceStandardized.path) else {
+                    DispatchQueue.main.async { completion(true, nil) }
+                    return
+                }
+
+                let entries = (try? fm.contentsOfDirectory(at: sourceStandardized, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+                for entry in entries {
+                    let dest = targetStandardized.appendingPathComponent(entry.lastPathComponent)
+                    var isDir: ObjCBool = false
+                    if fm.fileExists(atPath: entry.path, isDirectory: &isDir) {
+                        if isDir.boolValue {
+                            try? fm.createDirectory(at: dest, withIntermediateDirectories: true)
+                            Self.recursiveCopyContents(from: entry, to: dest, fileManager: fm)
+                        } else {
+                            if fm.fileExists(atPath: dest.path) {
+                                try? fm.removeItem(at: dest)
+                            }
+                            try fm.copyItem(at: entry, to: dest)
+                        }
+                    }
+                }
+                DispatchQueue.main.async {
+                    completion(true, nil)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    completion(false, error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private static func recursiveCopyContents(from src: URL, to dst: URL, fileManager fm: FileManager) {
+        guard let items = try? fm.contentsOfDirectory(at: src, includingPropertiesForKeys: nil, options: []) else { return }
+        for item in items {
+            let destItem = dst.appendingPathComponent(item.lastPathComponent)
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: item.path, isDirectory: &isDir) {
+                if isDir.boolValue {
+                    try? fm.createDirectory(at: destItem, withIntermediateDirectories: true)
+                    recursiveCopyContents(from: item, to: destItem, fileManager: fm)
+                } else {
+                    if fm.fileExists(atPath: destItem.path) {
+                        try? fm.removeItem(at: destItem)
+                    }
+                    try? fm.copyItem(at: item, to: destItem)
+                }
+            }
+        }
     }
 
     /// Default Staging directory for port builds (never placed in /Applications)

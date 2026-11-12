@@ -406,15 +406,44 @@ extension AppViewModel {
         panel.message = tr("system.select_app_support_folder_message")
         
         if panel.runModal() == .OK, let url = panel.url {
-            SystemDetector.shared.saveCustomAppSupportDirectory(url)
-            objectWillChange.send()
+            let oldFolder = SystemDetector.shared.appSupportDirectory
+            guard oldFolder.standardizedFileURL.path != url.standardizedFileURL.path else { return }
+            
+            logs.append(LogEntry(level: .info, message: "Migrating game saves & application support to: \(url.path)..."))
+            SystemDetector.shared.migrateAppSupportDirectoryContents(from: oldFolder, to: url) { [weak self] success, error in
+                guard let self = self else { return }
+                if success {
+                    SystemDetector.shared.saveCustomAppSupportDirectory(url)
+                    self.logs.append(LogEntry(level: .success, message: "Game saves successfully migrated to: \(url.path)"))
+                    SaveSyncService.shared.refreshAllFolderIcons(games: self.libraryGames)
+                    self.objectWillChange.send()
+                } else {
+                    self.logs.append(LogEntry(level: .error, message: "Failed to migrate game saves: \(error ?? "Unknown error")"))
+                    SoundEffectService.shared.play(.error)
+                }
+            }
         }
     }
     
     public func resetAppSupportFolderToDefault() {
-        SystemDetector.shared.saveCustomAppSupportDirectory(nil)
-        SystemDetector.shared.ensureStorageDirectoriesAndSymlinks()
-        objectWillChange.send()
+        let oldFolder = SystemDetector.shared.appSupportDirectory
+        let defaultFolder = SystemDetector.shared.defaultAppSupportDirectory
+        guard oldFolder.standardizedFileURL.path != defaultFolder.standardizedFileURL.path else { return }
+        
+        logs.append(LogEntry(level: .info, message: "Restoring game saves to default location: \(defaultFolder.path)..."))
+        SystemDetector.shared.migrateAppSupportDirectoryContents(from: oldFolder, to: defaultFolder) { [weak self] success, error in
+            guard let self = self else { return }
+            if success {
+                SystemDetector.shared.saveCustomAppSupportDirectory(nil)
+                SystemDetector.shared.ensureStorageDirectoriesAndSymlinks()
+                self.logs.append(LogEntry(level: .success, message: "Game saves restored to standard macOS folder: \(defaultFolder.path)"))
+                SaveSyncService.shared.refreshAllFolderIcons(games: self.libraryGames)
+                self.objectWillChange.send()
+            } else {
+                self.logs.append(LogEntry(level: .error, message: "Failed to restore game saves: \(error ?? "Unknown error")"))
+                SoundEffectService.shared.play(.error)
+            }
+        }
     }
     
     public var stagingFolder: URL {
