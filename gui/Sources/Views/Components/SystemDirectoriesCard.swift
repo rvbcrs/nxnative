@@ -282,6 +282,142 @@ public struct SystemDirectoriesCard: View {
                 
                 Divider().opacity(0.2)
                 
+                // Application Support & Game Saves Directory
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(viewModel.tr("system.app_support_folder"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(NXTheme.textPrimary)
+                        
+                        Spacer()
+                        
+                        if viewModel.isUsingDefaultAppSupportFolder {
+                            Text(viewModel.tr("system.app_support_standard_badge"))
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.green.opacity(0.2))
+                                .foregroundColor(.green)
+                                .clipShape(Capsule())
+                        }
+                    }
+                    
+                    Text(viewModel.tr("system.app_support_folder_desc"))
+                        .font(.system(size: 11))
+                        .foregroundColor(NXTheme.modalDescription)
+                    
+                    HStack(spacing: 8) {
+                        HStack {
+                            Text(viewModel.appSupportFolder.path)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundColor(NXTheme.textPrimary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(NXTheme.glassSurfaceElevated)
+                        .cornerRadius(8)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(NXTheme.specularRim, lineWidth: 0.8)
+                        )
+                        
+                        Button(action: {
+                            SoundEffectService.shared.play(.click)
+                            viewModel.revealInFinder(url: viewModel.appSupportFolder)
+                        }) {
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        .buttonStyle(NXSecondaryButtonStyle())
+                        .help(viewModel.tr("build.show_in_finder"))
+                        
+                        Button(viewModel.tr("common.change")) {
+                            viewModel.selectAppSupportFolder()
+                        }
+                        .buttonStyle(NXSecondaryButtonStyle())
+                        
+                        if !viewModel.isUsingDefaultAppSupportFolder {
+                            Button(viewModel.tr("system.reset_default")) {
+                                viewModel.resetAppSupportFolderToDefault()
+                            }
+                            .buttonStyle(NXSecondaryButtonStyle())
+                        }
+                    }
+                }
+                
+                Divider().opacity(0.2)
+                
+                // Build Workspace & Staging Directory
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(viewModel.tr("system.staging_folder"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(NXTheme.textPrimary)
+                        
+                        Spacer()
+                        
+                        if viewModel.isUsingDefaultStagingFolder {
+                            Text(viewModel.tr("system.staging_standard_badge"))
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(NXTheme.secondary.opacity(0.2))
+                                .foregroundColor(NXTheme.secondary)
+                                .clipShape(Capsule())
+                        }
+                    }
+                    
+                    Text(viewModel.tr("system.staging_folder_desc"))
+                        .font(.system(size: 11))
+                        .foregroundColor(NXTheme.modalDescription)
+                    
+                    HStack(spacing: 8) {
+                        HStack {
+                            Text(viewModel.stagingFolder.path)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundColor(NXTheme.textPrimary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(NXTheme.glassSurfaceElevated)
+                        .cornerRadius(8)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(NXTheme.specularRim, lineWidth: 0.8)
+                        )
+                        
+                        Button(action: {
+                            SoundEffectService.shared.play(.click)
+                            viewModel.revealInFinder(url: viewModel.stagingFolder)
+                        }) {
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        .buttonStyle(NXSecondaryButtonStyle())
+                        .help(viewModel.tr("build.show_in_finder"))
+                        
+                        Button(viewModel.tr("common.change")) {
+                            viewModel.selectStagingFolder()
+                        }
+                        .buttonStyle(NXSecondaryButtonStyle())
+                        
+                        if !viewModel.isUsingDefaultStagingFolder {
+                            Button(viewModel.tr("system.reset_default")) {
+                                viewModel.resetStagingFolderToDefault()
+                            }
+                            .buttonStyle(NXSecondaryButtonStyle())
+                        }
+                    }
+                }
+                
+                Divider().opacity(0.2)
+                
                 // Hidden Games from Library
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {

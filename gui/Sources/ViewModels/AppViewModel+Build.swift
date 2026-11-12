@@ -14,7 +14,7 @@ extension AppViewModel {
         !isBuilding &&
         effectiveGameFolder != nil &&
         selectedGame != nil &&
-        (isProdKeysValid || selectedGame?.isSwitch2 == true || selectedGame?.isNup == true) &&
+        (isProdKeysValid || selectedGame?.isSwitch2 == true || selectedGame?.isNup == true || selectedGame?.isDumpFolder == true) &&
         isNxnativeValid &&
         !isDiskSpaceLow
     }
@@ -69,8 +69,7 @@ extension AppViewModel {
             logs.append(LogEntry(level: .info, message: "\(label) identified: '\(firstFile.path)'."))
         } else if detectedGames.count > 1 || sel.files.count < detectedFiles.count || hasSubfolderFiles {
             let safeName = sel.name.replacingOccurrences(of: "[^a-zA-Z0-9._-]", with: "_", options: .regularExpression)
-            let stagingDir = URL(fileURLWithPath: defaultInstallPath)
-                .appendingPathComponent("Staging")
+            let stagingDir = SystemDetector.shared.stagingDirectory
                 .appendingPathComponent(safeName)
             
             let fm = FileManager.default
@@ -224,7 +223,7 @@ extension AppViewModel {
         panel.delegate = GameFilePickerDelegate.sharedWithApps
         
         var allowedTypes: [UTType] = [.application, .package, .folder, .zip]
-        for ext in ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "ipa"] {
+        for ext in ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "nca", "ipa"] {
             if let t = UTType(filenameExtension: ext) {
                 allowedTypes.append(t)
             }
@@ -232,7 +231,7 @@ extension AppViewModel {
         panel.allowedContentTypes = allowedTypes
         
         panel.prompt = tr("common.choose")
-        panel.message = "Select a game file (.nsp, .nsz, .nzs, .xci, .xcz, .nup, .app) or a folder holding your games."
+        panel.message = "Select a game file (.nsp, .nsz, .nzs, .xci, .xcz, .nup, .nca, .app) or a folder holding your games."
         
         if panel.runModal() == .OK, let url = panel.url {
             handleDroppedURLs([url], openPortModalForSingleGame: true)
@@ -244,11 +243,12 @@ extension AppViewModel {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Choose Output Folder"
-        panel.message = "Select the folder where the IPA or Mac App will be saved."
+        panel.prompt = tr("common.choose")
+        panel.message = tr("build.choose_output_folder_prompt")
         
         if panel.runModal() == .OK, let url = panel.url {
             self.customOutputFolder = url
+            self.useCustomOutputFolder = true
         }
     }
     
@@ -257,8 +257,8 @@ extension AppViewModel {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Select prod.keys"
-        panel.message = "Choose your Nintendo Switch prod.keys file."
+        panel.prompt = tr("common.choose")
+        panel.message = tr("system.keys_missing_desc")
         
         if panel.runModal() == .OK, let url = panel.url {
             self.prodKeysPath = url.path
@@ -272,8 +272,8 @@ extension AppViewModel {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Select Ryujinx Folder"
-        panel.message = "Select your Ryujinx folder to automatically locate prod.keys."
+        panel.prompt = tr("common.choose")
+        panel.message = tr("settings.ryujinx_folder_prompt")
         
         if panel.runModal() == .OK, let url = panel.url {
             detectEnvironment(customRyujinxDir: url.path)

@@ -11,7 +11,7 @@ public final class GameFilePickerDelegate: NSObject, NSOpenSavePanelDelegate {
 
     public init(allowApps: Bool) {
         self.allowApps = allowApps
-        var exts: Set<String> = ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "zip"]
+        var exts: Set<String> = ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "nca", "zip"]
         if allowApps {
             exts.insert("app")
             exts.insert("ipa")
@@ -153,7 +153,7 @@ extension AppViewModel {
         panel.delegate = GameFilePickerDelegate.sharedWithApps
         
         var allowedTypes: [UTType] = [.application, .package, .folder, .zip]
-        for ext in ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "ipa"] {
+        for ext in ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "nca", "ipa"] {
             if let t = UTType(filenameExtension: ext) {
                 allowedTypes.append(t)
             }
@@ -232,7 +232,7 @@ extension AppViewModel {
     public func handleDroppedURLs(_ urls: [URL], openPortModalForSingleGame: Bool = false) {
         dropErrorMessage = nil
         let isSingleItem = (urls.count == 1)
-        let romExts: Set<String> = ["nsp", "nsz", "nzs", "xci", "xcz", "nup"]
+        let romExts: Set<String> = ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "nca"]
         var addedAppURLs: [URL] = []
         var addedFolders: [URL] = []
 
@@ -248,9 +248,9 @@ extension AppViewModel {
             } else if ext == "zip" {
                 extractDroppedZip(zipURL: url)
             } else if isDir.boolValue {
-                let isDumpDir = FileManager.default.fileExists(
-                    atPath: url.appendingPathComponent("base/exefs/main.npdm").path
-                )
+                let isDumpDir = GameScanner.shared.inspectDumpFolder(url: url) != nil ||
+                                FileManager.default.fileExists(atPath: url.appendingPathComponent("base/exefs/main.npdm").path) ||
+                                FileManager.default.fileExists(atPath: url.appendingPathComponent("exefs/main.npdm").path)
                 if isDumpDir {
                     addGameFolder(
                         url.deletingLastPathComponent(),
@@ -317,7 +317,9 @@ extension AppViewModel {
     }
 
     private func containsSwitchRoms(in directory: URL) -> Bool {
-        if FileManager.default.fileExists(atPath: directory.appendingPathComponent("base/exefs/main.npdm").path) {
+        if GameScanner.shared.inspectDumpFolder(url: directory) != nil ||
+           FileManager.default.fileExists(atPath: directory.appendingPathComponent("base/exefs/main.npdm").path) ||
+           FileManager.default.fileExists(atPath: directory.appendingPathComponent("exefs/main.npdm").path) {
             return true
         }
         guard let enumerator = FileManager.default.enumerator(
@@ -326,7 +328,7 @@ extension AppViewModel {
             options: [.skipsHiddenFiles, .skipsPackageDescendants]
         ) else { return false }
         
-        let romExts: Set<String> = ["nsp", "nsz", "nzs", "xci", "xcz", "nup"]
+        let romExts: Set<String> = ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "nca"]
         var count = 0
         for case let fileURL as URL in enumerator {
             count += 1
@@ -334,7 +336,9 @@ extension AppViewModel {
             if romExts.contains(fileURL.pathExtension.lowercased()) {
                 return true
             }
-            if FileManager.default.fileExists(atPath: fileURL.appendingPathComponent("base/exefs/main.npdm").path) {
+            if GameScanner.shared.inspectDumpFolder(url: fileURL) != nil ||
+               FileManager.default.fileExists(atPath: fileURL.appendingPathComponent("base/exefs/main.npdm").path) ||
+               FileManager.default.fileExists(atPath: fileURL.appendingPathComponent("exefs/main.npdm").path) {
                 return true
             }
         }

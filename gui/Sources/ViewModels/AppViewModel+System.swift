@@ -387,4 +387,60 @@ extension AppViewModel {
             }
         }
     }
+    
+    // MARK: - Customizable Application Support and Staging Folders
+    public var appSupportFolder: URL {
+        SystemDetector.shared.appSupportDirectory
+    }
+    
+    public var isUsingDefaultAppSupportFolder: Bool {
+        SystemDetector.shared.getCustomAppSupportDirectory() == nil
+    }
+    
+    public func selectAppSupportFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = tr("common.choose")
+        panel.message = tr("system.select_app_support_folder_message")
+        
+        if panel.runModal() == .OK, let url = panel.url {
+            SystemDetector.shared.saveCustomAppSupportDirectory(url)
+            objectWillChange.send()
+        }
+    }
+    
+    public func resetAppSupportFolderToDefault() {
+        SystemDetector.shared.saveCustomAppSupportDirectory(nil)
+        SystemDetector.shared.ensureStorageDirectoriesAndSymlinks()
+        objectWillChange.send()
+    }
+    
+    public var stagingFolder: URL {
+        SystemDetector.shared.stagingDirectory
+    }
+    
+    public var isUsingDefaultStagingFolder: Bool {
+        SystemDetector.shared.getCustomStagingDirectory() == nil
+    }
+    
+    public func selectStagingFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = tr("common.choose")
+        panel.message = tr("system.select_staging_folder_message")
+        
+        if panel.runModal() == .OK, let url = panel.url {
+            SystemDetector.shared.saveCustomStagingDirectory(url)
+            objectWillChange.send()
+        }
+    }
+    
+    public func resetStagingFolderToDefault() {
+        SystemDetector.shared.saveCustomStagingDirectory(nil)
+        objectWillChange.send()
+    }
 }

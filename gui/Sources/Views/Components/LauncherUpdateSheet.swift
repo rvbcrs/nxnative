@@ -24,7 +24,7 @@ public struct LauncherUpdateSheet: View {
     }
     
     private var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.3"
     }
     
     private var targetVersion: String {
@@ -38,9 +38,20 @@ public struct LauncherUpdateSheet: View {
     private var v2Categories: [HighlightCategory] {
         [
             HighlightCategory(
-                title: "v2.1.2 Highlights: Persistent Core Repo Path, iOS Memory Limit & OoT Safety",
+                title: "v2.1.3 Highlights: User-Configurable Storage, Save Backups & Switch 2 Dumps",
                 icon: "sparkles",
                 color: Color(red: 0.18, green: 0.82, blue: 0.44),
+                points: [
+                    "User-Configurable Storage & Save Backup Readiness: Restored canonical ~/Library/Application Support/nxnative as a real directory for seamless Time Machine backups, safely migrated legacy symlinks, and added full settings controls for Game Saves and Build Staging.",
+                    "Zero /Applications Pollution: Launcher never writes NxNative_Data or Staging folders inside /Applications or /System/Applications, isolating runtime and workspace files safely to ~/NativePort.",
+                    "Multi-Layout Switch 2 Dump Support: GameScanner now detects standard dumps, flat root extractions (from nup extract), and standalone updates, skipping prod.keys requirements for all unencrypted dumps.",
+                    "Native .nca Archive Support: Full recognition and handling of .nca files across unified file pickers and drag-and-drop operations."
+                ]
+            ),
+            HighlightCategory(
+                title: "v2.1.2 Highlights: Persistent Core Repo Path, iOS Memory Limit & OoT Safety",
+                icon: "shield.fill",
+                color: Color(red: 0.35, green: 0.65, blue: 1.0),
                 points: [
                     "Persistent Core Repository Path: User-selected nxnative repository directories are now saved across restarts and shared across all build/deploy tools, with a reset button and read-only /Applications fallback to ~/NativePort.",
                     "iOS Increased Memory Limit Provisioning: Automatically provisions and embeds com.apple.developer.kernel.increased-memory-limit via an isolated ProvisioningStub Xcode project for both standalone IPAs and the NxN Launcher Hub.",

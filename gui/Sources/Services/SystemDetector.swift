@@ -150,121 +150,230 @@ public final class SystemDetector {
         findBestPython().path ?? "/usr/bin/python3"
     }
     
-    /// Resolves the true workspace directory (folder containing NxNative_Launcher.app, or ~/NativePort when app folder is read-only)
+    // MARK: - Customizable Workspace, Staging and AppSupport Directories
+    public static let savedWorkspacePathKey = "NXNative_SavedWorkspacePath"
+    public static let savedStagingPathKey = "NXNative_SavedStagingPath"
+    public static let savedAppSupportPathKey = "NXNative_SavedAppSupportPath"
+
+    public func getCustomWorkspaceDirectory() -> URL? {
+        guard let saved = UserDefaults.standard.string(forKey: Self.savedWorkspacePathKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !saved.isEmpty else { return nil }
+        let url = URL(fileURLWithPath: saved, isDirectory: true).standardizedFileURL
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+            return url
+        }
+        return nil
+    }
+
+    public func saveCustomWorkspaceDirectory(_ url: URL?) {
+        if let url = url {
+            let standardized = url.standardizedFileURL.path
+            UserDefaults.standard.set(standardized, forKey: Self.savedWorkspacePathKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.savedWorkspacePathKey)
+        }
+    }
+
+    public func getCustomStagingDirectory() -> URL? {
+        guard let saved = UserDefaults.standard.string(forKey: Self.savedStagingPathKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !saved.isEmpty else { return nil }
+        let url = URL(fileURLWithPath: saved, isDirectory: true).standardizedFileURL
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+            return url
+        }
+        return nil
+    }
+
+    public func saveCustomStagingDirectory(_ url: URL?) {
+        if let url = url {
+            let standardized = url.standardizedFileURL.path
+            UserDefaults.standard.set(standardized, forKey: Self.savedStagingPathKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.savedStagingPathKey)
+        }
+    }
+
+    public func getCustomAppSupportDirectory() -> URL? {
+        guard let saved = UserDefaults.standard.string(forKey: Self.savedAppSupportPathKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !saved.isEmpty else { return nil }
+        let url = URL(fileURLWithPath: saved, isDirectory: true).standardizedFileURL
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+            return url
+        }
+        return nil
+    }
+
+    public func saveCustomAppSupportDirectory(_ url: URL?) {
+        if let url = url {
+            let standardized = url.standardizedFileURL.path
+            UserDefaults.standard.set(standardized, forKey: Self.savedAppSupportPathKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.savedAppSupportPathKey)
+        }
+    }
+
+    /// Resolves the true workspace directory (folder containing NxNative_Launcher.app, or ~/NativePort when app folder is in /Applications or read-only)
     public func resolveRootDirectory() -> URL {
+        if let custom = getCustomWorkspaceDirectory() {
+            return custom
+        }
+
         let bundleURL = Bundle.main.bundleURL
         let bundleDir = bundleURL.deletingLastPathComponent()
         let fm = FileManager.default
-        if bundleURL.pathExtension.lowercased() == "app" && bundleDir.path != "/" {
-            if fm.isWritableFile(atPath: bundleDir.path) ||
-               fm.fileExists(atPath: bundleDir.appendingPathComponent("NxNative_Data").path) {
-                return bundleDir
-            }
-            let homeFallback = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort")
+        let bundlePath = bundleDir.path
+        
+        // Never treat /Applications or /System/Applications as the workspace or root data directory
+        let isSystemAppDir = bundlePath == "/Applications" ||
+                             bundlePath.hasPrefix("/Applications/") ||
+                             bundlePath == "/System/Applications" ||
+                             bundlePath.hasPrefix("/System/Applications/")
+        
+        if isSystemAppDir {
+            let homeFallback = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort", isDirectory: true)
             try? fm.createDirectory(at: homeFallback, withIntermediateDirectories: true)
             return homeFallback
         }
+        
+        if bundleURL.pathExtension.lowercased() == "app" && bundlePath != "/" {
+            if fm.isWritableFile(atPath: bundlePath) ||
+               fm.fileExists(atPath: bundleDir.appendingPathComponent("NxNative_Data").path) {
+                return bundleDir
+            }
+            let homeFallback = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort", isDirectory: true)
+            try? fm.createDirectory(at: homeFallback, withIntermediateDirectories: true)
+            return homeFallback
+        }
+        
         if fm.fileExists(atPath: bundleDir.appendingPathComponent("nxnative").path) ||
            fm.fileExists(atPath: bundleDir.appendingPathComponent("NxNative_Launcher.app").path) {
             return bundleDir
         }
+        
         let ssdPath = URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort")
         if fm.fileExists(atPath: ssdPath.path) {
             return ssdPath
         }
-        if bundleDir.path != "/" && !bundleDir.path.hasPrefix("/Applications") && !bundleDir.path.contains("/.build/") {
+        
+        if bundlePath != "/" && !isSystemAppDir && !bundlePath.contains("/.build/") {
             return bundleDir
         }
-        return URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort")
+        
+        let homeFallback = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort", isDirectory: true)
+        try? fm.createDirectory(at: homeFallback, withIntermediateDirectories: true)
+        return homeFallback
     }
 
-    /// Root storage folder located inside the same directory where NxNative_Launcher.app is installed
+    /// Persistent application support directory (Defaults to standard macOS ~/Library/Application Support/nxnative for backups)
+    public var appSupportDirectory: URL {
+        if let custom = getCustomAppSupportDirectory() {
+            try? FileManager.default.createDirectory(at: custom, withIntermediateDirectories: true)
+            return custom
+        }
+        let standard = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/nxnative", isDirectory: true)
+        try? FileManager.default.createDirectory(at: standard, withIntermediateDirectories: true)
+        return standard
+    }
+
+    /// Default Staging directory for port builds (never placed in /Applications)
+    public var stagingDirectory: URL {
+        if let custom = getCustomStagingDirectory() {
+            try? FileManager.default.createDirectory(at: custom, withIntermediateDirectories: true)
+            return custom
+        }
+        let dir = resolveRootDirectory().appendingPathComponent("Staging", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Root storage folder located inside the safe workspace directory
     public var dataRootDirectory: URL {
         let dir = resolveRootDirectory().appendingPathComponent("NxNative_Data", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
 
-    /// Persistent application support directory located next to NxNative_Launcher.app
-    public var appSupportDirectory: URL {
-        let dir = dataRootDirectory.appendingPathComponent("AppSupport", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
-    }
-
-    /// Deployment & build cache directory located next to NxNative_Launcher.app
+    /// Deployment & build cache directory located inside ~/Library/Caches/nxnative
     public var cachesDirectory: URL {
-        let dir = dataRootDirectory.appendingPathComponent("Caches", isDirectory: true)
+        let dir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Caches/nxnative", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
 
-    /// Temporary working directory (TMPDIR) for port/compilation located next to NxNative_Launcher.app
+    /// Temporary working directory (TMPDIR) for port/compilation located inside ~/NativePort/NxNative_Data/Temp
     public var tempDirectory: URL {
         let dir = dataRootDirectory.appendingPathComponent("Temp", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
 
-    /// Runtime logs directory located next to NxNative_Launcher.app
+    /// Runtime logs directory located inside ~/Library/Logs/nxnative
     public var logsDirectory: URL {
-        let dir = dataRootDirectory.appendingPathComponent("Logs", isDirectory: true)
+        let dir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/nxnative", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
 
-    /// Default Staging directory for port builds located next to NxNative_Launcher.app
-    public var stagingDirectory: URL {
-        let dir = resolveRootDirectory().appendingPathComponent("Staging", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
-    }
-
-    /// Ensures storage directories exist in the Launcher install folder and maintains compatibility symlinks from ~/Library
+    /// Ensures standard macOS storage directories exist and safely unwraps any legacy symlink in ~/Library
     public func ensureStorageDirectoriesAndSymlinks() {
         let fm = FileManager.default
-        let appSupTarget = appSupportDirectory
-        let cachesTarget = cachesDirectory
-        let logsTarget = logsDirectory
+        let home = fm.homeDirectoryForCurrentUser
+        let standardAppSupport = home.appendingPathComponent("Library/Application Support/nxnative")
+        let standardCaches = home.appendingPathComponent("Library/Caches/nxnative")
+        let standardLogs = home.appendingPathComponent("Library/Logs/nxnative")
         _ = tempDirectory
         _ = stagingDirectory
 
-        let home = fm.homeDirectoryForCurrentUser
-        let mappings: [(link: URL, target: URL)] = [
-            (home.appendingPathComponent("Library/Application Support/nxnative"), appSupTarget),
-            (home.appendingPathComponent("Library/Caches/nxnative"), cachesTarget),
-            (home.appendingPathComponent("Library/Logs/nxnative"), logsTarget)
-        ]
-
-        for item in mappings {
-            let linkPath = item.link.path
-            let targetPath = item.target.path
-            if linkPath == targetPath { continue }
-
-            if let existingDest = try? fm.destinationOfSymbolicLink(atPath: linkPath) {
-                if existingDest != targetPath {
-                    try? fm.removeItem(at: item.link)
-                    try? fm.createSymbolicLink(at: item.link, withDestinationURL: item.target)
-                }
-                continue
+        // 1. If standardAppSupport is a symlink, unwrap it into a real folder and migrate existing saves
+        if let dest = try? fm.destinationOfSymbolicLink(atPath: standardAppSupport.path) {
+            let destURL = URL(fileURLWithPath: dest)
+            let tempDir = fm.temporaryDirectory.appendingPathComponent("nxnative_appsupport_migration_\(UUID().uuidString)")
+            if fm.fileExists(atPath: destURL.path) {
+                try? fm.copyItem(at: destURL, to: tempDir)
             }
-
-            var isDir: ObjCBool = false
-            if fm.fileExists(atPath: linkPath, isDirectory: &isDir) {
-                if isDir.boolValue, let entries = try? fm.contentsOfDirectory(atPath: linkPath) {
+            try? fm.removeItem(at: standardAppSupport)
+            try? fm.createDirectory(at: standardAppSupport, withIntermediateDirectories: true)
+            if fm.fileExists(atPath: tempDir.path) {
+                if let entries = try? fm.contentsOfDirectory(atPath: tempDir.path) {
                     for entry in entries {
-                        let src = item.link.appendingPathComponent(entry)
-                        let dst = item.target.appendingPathComponent(entry)
+                        let src = tempDir.appendingPathComponent(entry)
+                        let dst = standardAppSupport.appendingPathComponent(entry)
                         if !fm.fileExists(atPath: dst.path) {
                             try? fm.moveItem(at: src, to: dst)
                         }
                     }
                 }
-                try? fm.removeItem(at: item.link)
+                try? fm.removeItem(at: tempDir)
             }
+        } else {
+            try? fm.createDirectory(at: standardAppSupport, withIntermediateDirectories: true)
+        }
 
-            try? fm.createDirectory(at: item.link.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? fm.createSymbolicLink(at: item.link, withDestinationURL: item.target)
+        // 2. Ensure Caches and Logs are real directories in ~/Library (no broken symlinks)
+        if (try? fm.destinationOfSymbolicLink(atPath: standardCaches.path)) != nil {
+            try? fm.removeItem(at: standardCaches)
+        }
+        try? fm.createDirectory(at: standardCaches, withIntermediateDirectories: true)
+
+        if (try? fm.destinationOfSymbolicLink(atPath: standardLogs.path)) != nil {
+            try? fm.removeItem(at: standardLogs)
+        }
+        try? fm.createDirectory(at: standardLogs, withIntermediateDirectories: true)
+
+        // 3. Clean up any empty NxNative_Data or Staging mistakenly left inside /Applications
+        let appData = URL(fileURLWithPath: "/Applications/NxNative_Data")
+        if (try? fm.contentsOfDirectory(atPath: appData.path))?.isEmpty == true {
+            try? fm.removeItem(at: appData)
+        }
+        let appStaging = URL(fileURLWithPath: "/Applications/Staging")
+        if (try? fm.contentsOfDirectory(atPath: appStaging.path))?.isEmpty == true {
+            try? fm.removeItem(at: appStaging)
         }
     }
     

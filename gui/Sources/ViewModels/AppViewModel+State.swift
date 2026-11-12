@@ -46,7 +46,7 @@ extension AppViewModel {
     public var isDiskSpaceLow: Bool {
         guard let avail = availableDiskBytes else { return false }
         let targetBytes: Int64
-        if let sel = selectedGame {
+        if let sel = gameForPortModal ?? selectedGame {
             targetBytes = sel.totalSizeBytes
         } else if !detectedFiles.isEmpty {
             targetBytes = detectedFiles.reduce(0) { $0 + $1.sizeBytes }
@@ -54,6 +54,16 @@ extension AppViewModel {
             return false
         }
         return avail < (targetBytes + 300_000_000)
+    }
+
+    public var diskSpaceWarningShortDesc: String {
+        guard let avail = availableDiskBytes else {
+            return tr("build.disk_space_low_desc")
+        }
+        let targetBytes: Int64 = (gameForPortModal ?? selectedGame)?.totalSizeBytes ?? detectedFiles.reduce(0) { $0 + $1.sizeBytes }
+        let availStr = ByteCountFormatter.string(fromByteCount: avail, countStyle: .file)
+        let totalStr = ByteCountFormatter.string(fromByteCount: targetBytes, countStyle: .file)
+        return tr("build.disk_space_short_desc", totalStr, availStr)
     }
 
     // MARK: - Modal Presentation & Navigation Guard

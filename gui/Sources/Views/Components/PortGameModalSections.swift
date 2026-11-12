@@ -395,6 +395,36 @@ public struct PortAdvancedSettingsView: View {
                         
                         portToggleRow(title: viewModel.tr("build.opt_survey_only"), isOn: $viewModel.surveyOnly, index: 9)
                     }
+                    
+                    Divider().opacity(0.15)
+                    
+                    // Output Destination Folder
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(viewModel.tr("port_modal.output_folder_title"))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(NXTheme.textPrimary)
+                                Text(viewModel.appOutputDirectory.path)
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundColor(NXTheme.modalDescription)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            Spacer()
+                            Button(action: {
+                                SoundEffectService.shared.play(.click)
+                                viewModel.selectOutputFolder()
+                            }) {
+                                Text(viewModel.tr("common.change"))
+                                    .font(.system(size: 10, weight: .bold))
+                            }
+                            .buttonStyle(NXSecondaryButtonStyle())
+                            .controlSize(.small)
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
                 }
                 .padding(10)
                 .background(NXTheme.glassSurfaceElevated.opacity(0.40))

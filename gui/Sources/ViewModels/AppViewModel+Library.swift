@@ -332,7 +332,7 @@ extension AppViewModel {
         panel.delegate = GameFilePickerDelegate.sharedWithApps
         
         var allowedTypes: [UTType] = [.application, .package, .folder, .zip]
-        for ext in ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "ipa"] {
+        for ext in ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "nca", "ipa"] {
             if let t = UTType(filenameExtension: ext) {
                 allowedTypes.append(t)
             }
@@ -340,7 +340,7 @@ extension AppViewModel {
         panel.allowedContentTypes = allowedTypes
         
         panel.prompt = tr("common.choose")
-        panel.message = "Select game files (.nsp, .nsz, .nzs, .xci, .xcz, .nup, .app) or folders holding them."
+        panel.message = "Select game files (.nsp, .nsz, .nzs, .xci, .xcz, .nup, .nca, .app) or folders holding them."
         
         if panel.runModal() == .OK {
             handleDroppedURLs(panel.urls, openPortModalForSingleGame: selectedTab == 0)

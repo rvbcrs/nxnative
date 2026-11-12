@@ -36,6 +36,12 @@ public struct SelectableGame: Identifiable, Hashable {
         return files.contains { $0.type == .switch2Dump } || (isNup && (titleId == nil || titleId?.uppercased().hasPrefix("0400") == true))
     }
     
+    public var isDumpFolder: Bool {
+        files.contains { item in
+            item.type == .switch2Dump || (try? item.url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        }
+    }
+    
     public var updateCount: Int {
         files.filter { $0.type == .update }.count + files.reduce(0) { $0 + $1.nupUpdateCount }
     }

@@ -100,6 +100,17 @@ extension Translations {
         "compatibility.switch_all": "Todos os Switches",
         "compatibility.switch1": "Nintendo Switch 1",
         "compatibility.switch2": "Nintendo Switch 2",
-        "compatibility.my_device": "Meu Mac"
+        "compatibility.my_device": "Meu Mac",
+        "build.disk_space_low": "Espaço em Disco Insuficiente",
+        "build.disk_space_low_desc": "O local atual não tem espaço livre suficiente. Escolha outra pasta ou unidade.",
+        "build.disk_space_short_desc": "Requer ~%@, mas o destino possui apenas %@ livre.",
+        "build.disk_space_warning_format": "Aviso de armazenamento: A extração de %@ requer ~%@, mas há apenas %@ livres no destino. Liberte pelo menos %@ no volume ou selecione outro destino.",
+        "build.choose_output_folder_prompt": "Selecione a pasta onde o IPA ou App do Mac será guardado.",
+        "build.choose_output_folder_title": "Escolher Pasta de Destino",
+        "port_modal.switch2_no_keys_badge": "Dump do Switch 2 · Não Precisa de Keys",
+        "port_modal.nup_no_keys_badge": "Contentor NUP · Não Precisa de Keys",
+        "port_modal.output_folder_title": "Pasta de Destino",
+        "port_modal.output_folder_desc": "Pasta onde o jogo compilado (.app ou .ipa) será guardado.",
+        "settings.ryujinx_folder_prompt": "Selecione a sua pasta do Ryujinx para localizar as prod.keys automaticamente."
     ]
 }

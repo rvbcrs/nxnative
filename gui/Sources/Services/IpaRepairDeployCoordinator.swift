@@ -118,7 +118,7 @@ public final class IpaRepairDeployCoordinator: ObservableObject {
                         return
                     }
 
-                    if !viewModel.isProdKeysValid && !matchedSource.isSwitch2 && !matchedSource.isNup {
+                    if !viewModel.isProdKeysValid && !matchedSource.isSwitch2 && !matchedSource.isNup && !matchedSource.isDumpFolder {
                         let msg = L10n.t("ipa_health.err_prodkeys_invalid")
                         self.isRepairing = false
                         self.currentStageLabel = ""

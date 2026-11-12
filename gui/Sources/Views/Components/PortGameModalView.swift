@@ -129,11 +129,11 @@ public struct PortGameModalView: View {
                             .foregroundColor(NXTheme.modalDescription)
                     }
                     
-                    if game.isSwitch2 || game.isNup {
+                    if game.isSwitch2 || game.isNup || game.isDumpFolder {
                         HStack(spacing: 4) {
                             Image(systemName: "sparkles.tv.fill")
                                 .font(.system(size: 9, weight: .bold))
-                            Text(game.isNup ? "NUP Container · No Keys Needed" : "Switch 2 Dump · No Keys Needed")
+                            Text(game.isNup ? viewModel.tr("port_modal.nup_no_keys_badge") : viewModel.tr("port_modal.switch2_no_keys_badge"))
                                 .font(.system(size: 9, weight: .bold, design: .rounded))
                         }
                         .foregroundColor(.white)
@@ -346,10 +346,25 @@ public struct PortGameModalView: View {
                         Image(systemName: "internaldrive.fill")
                             .foregroundColor(.red)
                             .font(.system(size: 12))
-                        Text(viewModel.tr("build.disk_space_low"))
-                            .font(.system(size: 11))
-                            .foregroundColor(NXTheme.textPrimary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(viewModel.tr("build.disk_space_low"))
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(NXTheme.textPrimary)
+                            Text(viewModel.diskSpaceWarningShortDesc)
+                                .font(.system(size: 10))
+                                .foregroundColor(NXTheme.modalDescription)
+                                .lineLimit(2)
+                        }
                         Spacer()
+                        Button(action: {
+                            SoundEffectService.shared.play(.click)
+                            viewModel.selectOutputFolder()
+                        }) {
+                            Text(viewModel.tr("common.choose_folder"))
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        .buttonStyle(NXSecondaryButtonStyle())
+                        .controlSize(.small)
                     }
                     .padding(8)
                     .background(NXTheme.glassSurfaceElevated.opacity(0.8))

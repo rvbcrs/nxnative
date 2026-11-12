@@ -10,7 +10,7 @@ public struct NupMetadata {
 
 public final class GameScanner {
     public static let shared = GameScanner()
-    public static let allowedExtensions: Set<String> = ["nsp", "nsz", "nzs", "xci", "xcz", "nup"]
+    public static let allowedExtensions: Set<String> = ["nsp", "nsz", "nzs", "xci", "xcz", "nup", "nca"]
     
     private static let skippedDirectoryNames: Set<String> = [
         "staging", "shader", "extract", "romfs", "exefs", "pso", "logs", "tools", "font", "aoc", ".git", "node_modules", ".build", "build"
@@ -147,12 +147,19 @@ public final class GameScanner {
             titleId = headerTid.uppercased()
             hasExplicitTitleId = true
         } else {
-            let clean = cleanGameTitle(filename)
-            if let matchedTid = CompatibilityService.shared.findTitleId(forGameTitle: clean) {
-                titleId = matchedTid.uppercased()
-            } else if let embeddedName = nupMeta?.embeddedTitle,
-                      let matchedTid = CompatibilityService.shared.findTitleId(forGameTitle: embeddedName) {
-                titleId = matchedTid.uppercased()
+            let hex16Regex = try? NSRegularExpression(pattern: "(?:^|[^0-9A-Fa-f])([0-9A-Fa-f]{16})(?:[^0-9A-Fa-f]|$)", options: [])
+            if let match = hex16Regex?.firstMatch(in: filename, range: NSRange(filename.startIndex..., in: filename)),
+               let r = Range(match.range(at: 1), in: filename) {
+                titleId = String(filename[r]).uppercased()
+                hasExplicitTitleId = true
+            } else {
+                let clean = cleanGameTitle(filename)
+                if let matchedTid = CompatibilityService.shared.findTitleId(forGameTitle: clean) {
+                    titleId = matchedTid.uppercased()
+                } else if let embeddedName = nupMeta?.embeddedTitle,
+                          let matchedTid = CompatibilityService.shared.findTitleId(forGameTitle: embeddedName) {
+                    titleId = matchedTid.uppercased()
+                }
             }
         }
         
@@ -179,6 +186,19 @@ public final class GameScanner {
                 type = .switch2Dump
             } else {
                 type = .base
+            }
+        } else if ext == "nca" {
+            if let tid = titleId, tid.hasPrefix("0400") || lower.contains("switch 2") || lower.contains("switch2") {
+                type = .switch2Dump
+            } else if lower.contains("update") || lower.contains("patch") {
+                type = .update
+            } else if lower.contains("dlc") || lower.contains("addon") {
+                type = .dlc
+            } else if hasExplicitTitleId, let tid = titleId, let val = UInt64(tid, radix: 16) {
+                let low = val & 0xFFF
+                type = (low == 0) ? .base : ((low == 0x800) ? .update : .dlc)
+            } else {
+                type = (size > 50 * 1024 * 1024) ? .base : .unknown
             }
         } else if hasExplicitTitleId, let tid = titleId, let val = UInt64(tid, radix: 16) {
             let low = val & 0xFFF
@@ -410,6 +430,10 @@ public final class GameScanner {
             for u in updateFolders {
                 guard (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
                 let verName = u.lastPathComponent
+                // Evita duplicar se o baseItem já for este standalone update específico
+                if baseItem.versionString == "v\(verName)" && !fm.fileExists(atPath: url.appendingPathComponent("base/exefs/main.npdm").path) {
+                    continue
+                }
                 if fm.fileExists(atPath: u.appendingPathComponent("exefs").path) || fm.fileExists(atPath: u.appendingPathComponent("romfs").path) {
                     let uSize = fastDumpSubfolderSize(url: u, parentDumpURL: url, titleId: baseItem.titleId, verName: verName)
                     items.append(GameFileItem(
@@ -426,12 +450,10 @@ public final class GameScanner {
         return items
     }
     
-    /// Detecta se uma pasta é um dump de Nintendo Switch (Switch 1 ou Switch 2: base/exefs/main.npdm).
-    public func inspectDumpFolder(url: URL) -> GameFileItem? {
+    /// Extrai o Program ID (Title ID) de 16 caracteres a partir de um arquivo main.npdm (formato META / ACI0)
+    public static func extractProgramId(from npdmURL: URL) -> String? {
         let fm = FileManager.default
-        let npdmURL = url.appendingPathComponent("base/exefs/main.npdm")
         guard fm.fileExists(atPath: npdmURL.path) else { return nil }
-        
         guard let data = try? Data(contentsOf: npdmURL, options: .mappedIfSafe), data.count >= 0x80 else { return nil }
         guard data.prefix(4) == Data([0x4D, 0x45, 0x54, 0x41]) else { return nil } // "META"
         
@@ -445,36 +467,88 @@ public final class GameScanner {
         let programId = data.subdata(in: (Int(aci0Offset) + 0x10)..<(Int(aci0Offset) + 0x18)).withUnsafeBytes {
             $0.load(as: UInt64.self).littleEndian
         }
-        let tidString = String(format: "%016llX", programId).uppercased()
+        return String(format: "%016llX", programId).uppercased()
+    }
+    
+    /// Detecta se uma pasta é um dump descompactado de Switch 1 ou Switch 2:
+    /// 1. Layout Padrão: base/exefs/main.npdm com base/romfs ou updates/
+    /// 2. Layout Direto (Flat / nup extract): exefs/main.npdm e romfs/ diretamente na raiz da pasta
+    /// 3. Layout de Update Autônomo: updates/<version>/exefs/main.npdm (sem base/, o update contém o jogo completo)
+    public func inspectDumpFolder(url: URL) -> GameFileItem? {
+        let fm = FileManager.default
         
-        // Detecta versão em updates/
-        var versionString: String? = nil
+        // 1. Layout Padrão: base/exefs/main.npdm
+        let baseNpdm = url.appendingPathComponent("base/exefs/main.npdm")
+        if let tidString = Self.extractProgramId(from: baseNpdm) {
+            var versionString: String? = nil
+            let updatesURL = url.appendingPathComponent("updates")
+            if let updateFolders = try? fm.contentsOfDirectory(at: updatesURL, includingPropertiesForKeys: [.isDirectoryKey]) {
+                let numericVers = updateFolders.compactMap { u -> Int? in
+                    let name = u.lastPathComponent
+                    guard (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { return nil }
+                    return Int(name)
+                }
+                if let maxVer = numericVers.max() {
+                    versionString = "v\(maxVer)"
+                }
+            }
+            let totalSize = fastDumpFolderSize(url: url, titleId: tidString)
+            let isSwitch2 = tidString.hasPrefix("0400")
+            let fileType: GameFileType = isSwitch2 ? .switch2Dump : .base
+            return GameFileItem(
+                url: url,
+                name: url.lastPathComponent,
+                sizeBytes: totalSize,
+                type: fileType,
+                titleId: tidString,
+                versionString: versionString
+            )
+        }
+        
+        // 2. Layout Direto (Flat): exefs/main.npdm + romfs/ na raiz da pasta (gerado por nup extract)
+        let flatNpdm = url.appendingPathComponent("exefs/main.npdm")
+        let flatRomfs = url.appendingPathComponent("romfs")
+        if fm.fileExists(atPath: flatRomfs.path), let tidString = Self.extractProgramId(from: flatNpdm) {
+            let totalSize = fastDumpFolderSize(url: url, titleId: tidString)
+            let isSwitch2 = tidString.hasPrefix("0400")
+            let fileType: GameFileType = isSwitch2 ? .switch2Dump : .base
+            return GameFileItem(
+                url: url,
+                name: url.lastPathComponent,
+                sizeBytes: totalSize,
+                type: fileType,
+                titleId: tidString,
+                versionString: "v0"
+            )
+        }
+        
+        // 3. Layout de Update Autônomo: updates/<version>/exefs/main.npdm sem base/
         let updatesURL = url.appendingPathComponent("updates")
         if let updateFolders = try? fm.contentsOfDirectory(at: updatesURL, includingPropertiesForKeys: [.isDirectoryKey]) {
-            let numericVers = updateFolders.compactMap { u -> Int? in
-                let name = u.lastPathComponent
+            let validUpdates = updateFolders.compactMap { u -> (ver: Int, folder: URL, tid: String)? in
                 guard (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { return nil }
-                return Int(name)
+                guard let v = Int(u.lastPathComponent) else { return nil }
+                let npdm = u.appendingPathComponent("exefs/main.npdm")
+                let romfs = u.appendingPathComponent("romfs")
+                guard fm.fileExists(atPath: romfs.path), let tid = Self.extractProgramId(from: npdm) else { return nil }
+                return (ver: v, folder: u, tid: tid)
             }
-            if let maxVer = numericVers.max() {
-                versionString = "v\(maxVer)"
+            if let best = validUpdates.max(by: { $0.ver < $1.ver }) {
+                let totalSize = fastDumpFolderSize(url: url, titleId: best.tid)
+                let isSwitch2 = best.tid.hasPrefix("0400")
+                let fileType: GameFileType = isSwitch2 ? .switch2Dump : .base
+                return GameFileItem(
+                    url: url,
+                    name: url.lastPathComponent,
+                    sizeBytes: totalSize,
+                    type: fileType,
+                    titleId: best.tid,
+                    versionString: "v\(best.ver)"
+                )
             }
         }
         
-        // Fast instant size calculation (avoids walking 100,000+ shader/cache or extracted files inside *_build)
-        let totalSize = fastDumpFolderSize(url: url, titleId: tidString)
-        
-        let isSwitch2 = tidString.hasPrefix("0400")
-        let fileType: GameFileType = isSwitch2 ? .switch2Dump : .base
-        
-        return GameFileItem(
-            url: url,
-            name: url.lastPathComponent,
-            sizeBytes: totalSize,
-            type: fileType,
-            titleId: tidString,
-            versionString: versionString
-        )
+        return nil
     }
     
     /// Calculates accurate dump folder size (base, updates, dlc) while skipping *_build loose artifacts, backed by mtime cache.
@@ -498,6 +572,14 @@ public final class GameScanner {
         let baseRomfsSize = fullDirectorySize(at: url.appendingPathComponent("base/romfs"))
         if baseRomfsSize > 0 {
             totalSize += baseRomfsSize
+            hasLooseRomFS = true
+        }
+
+        // 1b. Flat dump (exefs + romfs directly in the folder root, e.g. nup extract)
+        totalSize += fullDirectorySize(at: url.appendingPathComponent("exefs"))
+        let rootRomfsSize = fullDirectorySize(at: url.appendingPathComponent("romfs"))
+        if rootRomfsSize > 0 {
+            totalSize += rootRomfsSize
             hasLooseRomFS = true
         }
 
@@ -565,7 +647,9 @@ public final class GameScanner {
             dumpURL,
             dumpURL.appendingPathComponent("base"),
             dumpURL.appendingPathComponent("updates"),
-            dumpURL.appendingPathComponent("dlc")
+            dumpURL.appendingPathComponent("dlc"),
+            dumpURL.appendingPathComponent("exefs"),
+            dumpURL.appendingPathComponent("romfs")
         ]
         var latest = Date.distantPast
         for candidate in candidates {
