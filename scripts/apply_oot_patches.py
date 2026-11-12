@@ -124,6 +124,9 @@ def patch_game_tsv(apply: bool) -> list[str]:
         ("pool_skip_retired", "on"),
         ("tex_release", "1"),
         ("rt_lossy", "on"),
+        ("pso_mtl4", "on"),
+        ("op_mode", "handheld"),
+        ("pad_layout", "full"),
         (
             "upscaler_chain",
             "f8965bffbdf51d78,d17eefaff4f0bc23,a335c1db6270c355>aad7ea7e5c02f41d|b106afba1a18faa9|fa3033d05c0a41d6|04135bb812a0d66e|8df148d58b7cbe8e",

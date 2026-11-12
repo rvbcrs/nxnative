@@ -157,24 +157,57 @@ if [ "$MERGE_OK" -eq 1 ]; then
         MERGE_OK=0
     else
         echo "✅ Rebuilding bundled Zelda OoT prebuilt engine binary..."
-        mkdir -p "$REPO_ROOT/gui/Resources/engine/0400486024DEC000"
-        cp -f "$REPO_ROOT/dm/host/dmhost" "$REPO_ROOT/gui/Resources/engine/0400486024DEC000/dmhost"
-        chmod 755 "$REPO_ROOT/gui/Resources/engine/0400486024DEC000/dmhost"
-        codesign --force --sign - "$REPO_ROOT/gui/Resources/engine/0400486024DEC000/dmhost" >/dev/null 2>&1 || true
-        if ! git diff --quiet -- \
+        OOT_ENGINE_DIR="$REPO_ROOT/gui/Resources/engine/0400486024DEC000"
+        mkdir -p "$OOT_ENGINE_DIR"
+        NEW_CHAIN="$(sed -n 's/^#define DMSH_CHAIN "\([0-9a-fA-F]*\)".*/\1/p' "$REPO_ROOT/dm/gfx/nvn/dmsh_chain.h" | head -n 1)"
+        if [ -f "$OOT_ENGINE_DIR/dmhost" ] && [ -n "$NEW_CHAIN" ]; then
+            OLD_CHAIN="$(python3 -c '
+import re, sys
+from pathlib import Path
+data = Path(sys.argv[1]).read_bytes()
+new_chain = sys.argv[2].lower().encode()
+m = re.search(rb"\x00([0-9a-f]{12})\x000400486", data)
+if m and m.group(1) != new_chain:
+    print(m.group(1).decode())
+' "$OOT_ENGINE_DIR/dmhost" "$NEW_CHAIN" 2>/dev/null || true)"
+            if [ -n "$OLD_CHAIN" ] && [ ! -f "$OOT_ENGINE_DIR/dmhost-$OLD_CHAIN" ]; then
+                echo "📦 Archiving previous shader-chain dmhost (dmhost-$OLD_CHAIN) so older ported .app bundles remain protected..."
+                cp -f "$OOT_ENGINE_DIR/dmhost" "$OOT_ENGINE_DIR/dmhost-$OLD_CHAIN"
+                chmod 755 "$OOT_ENGINE_DIR/dmhost-$OLD_CHAIN"
+                codesign --force --sign - "$OOT_ENGINE_DIR/dmhost-$OLD_CHAIN" >/dev/null 2>&1 || true
+            fi
+        fi
+
+        cp -f "$REPO_ROOT/dm/host/dmhost" "$OOT_ENGINE_DIR/dmhost"
+        chmod 755 "$OOT_ENGINE_DIR/dmhost"
+        codesign --force --sign - "$OOT_ENGINE_DIR/dmhost" >/dev/null 2>&1 || true
+
+        if [ -n "$NEW_CHAIN" ] && ! python3 -c '
+import sys
+from pathlib import Path
+data = Path(sys.argv[1]).read_bytes()
+chain = sys.argv[2].lower().encode()
+assert (b"\x00" + chain + b"\x00") in data, f"Missing DMSH_CHAIN {chain!r}"
+assert b"DM_FIXED_RESOLUTION" in data and b"DM_SHARPEN" in data, "Missing OoT custom enhancements"
+' "$OOT_ENGINE_DIR/dmhost" "$NEW_CHAIN"; then
+            echo "❌ ERROR: Rebuilt OoT dmhost failed chain/enhancement binary sanity check!"
+            git reset --hard HEAD~1
+            MERGE_OK=0
+        fi
+        if [ "$MERGE_OK" -eq 1 ] && [ -n "$(git status --porcelain -- \
             dm/gfx/nvn/nvn_mtl.m \
             dm/gfx/nvn/oot_enhancements.inc \
             dm/gfx/msl/present.metal \
             dm/gfx/msl/copy.metal \
             dm/games/0400486024DEC000 \
-            gui/Resources/engine/0400486024DEC000/dmhost; then
+            gui/Resources/engine/0400486024DEC000 2>/dev/null)" ]; then
             git add \
                 dm/gfx/nvn/nvn_mtl.m \
                 dm/gfx/nvn/oot_enhancements.inc \
                 dm/gfx/msl/present.metal \
                 dm/gfx/msl/copy.metal \
                 dm/games/0400486024DEC000 \
-                gui/Resources/engine/0400486024DEC000/dmhost 2>/dev/null || true
+                gui/Resources/engine/0400486024DEC000 2>/dev/null || true
             git commit -m "chore(sync): preserve isolated Zelda OoT enhancements and rebuild dmhost" >/dev/null 2>&1 || true
         fi
         echo "✅ dmhost compilation smoke test (including OoT 0400486024DEC000) passed successfully!"

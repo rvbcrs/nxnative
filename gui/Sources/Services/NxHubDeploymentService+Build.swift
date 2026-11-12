@@ -392,6 +392,7 @@ extension NxHubDeploymentService {
         let builtApp = hubDerivedDataURL.appendingPathComponent("Build/Products/Release-iphoneos/DmShell.app")
         let builtExec = builtApp.appendingPathComponent("DmShell")
         guard fm.fileExists(atPath: builtExec.path) else { return nil }
+        guard shellBinaryHasIncreasedMemoryLimit(at: builtApp) else { return nil }
 
         let repoPath = BundledTools.nxnativeRootPath
         let shellScript = URL(fileURLWithPath: (repoPath as NSString).appendingPathComponent("dm/ios/tools/build_shell.sh"))
@@ -438,6 +439,16 @@ extension NxHubDeploymentService {
             "host=\(Int(dmHostMtime))",
             "fws=\(fwTokens.joined(separator: ","))"
         ].joined(separator: "|")
+    }
+
+    /// Checks whether the compiled DmShell.app carries the Increased Memory Limit entitlement.
+    private func shellBinaryHasIncreasedMemoryLimit(at appURL: URL) -> Bool {
+        let res = BoundedProcess.run(
+            "/usr/bin/codesign",
+            ["-d", "--entitlements", ":-", appURL.path],
+            timeout: 4.0
+        )
+        return res.success && res.output.contains("com.apple.developer.kernel.increased-memory-limit")
     }
 
     public func isHubUpToDateOnDevice(device: ConnectedAppleDevice, library: ShellLibraryState, teamId: String) -> Bool {

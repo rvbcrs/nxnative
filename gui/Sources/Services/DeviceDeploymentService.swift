@@ -292,7 +292,17 @@ public final class DeviceDeploymentService: ObservableObject {
                 self.activeDeployment.detailMessage = "Ensuring bundle integrity and Apple Developer profile..."
             }
 
-            self.applyCodeSignatureAndProvisioning(targetAppURL: targetAppURL, device: device, team: team)
+            let (signOK, signError) = self.applyCodeSignatureAndProvisioning(targetAppURL: targetAppURL, device: device, team: team)
+            guard signOK else {
+                DispatchQueue.main.async {
+                    self.failDeployment(
+                        category: .signatureVerificationFailed,
+                        title: "iOS Code Signing Failed",
+                        detail: signError ?? "Could not obtain a valid provisioning profile or signing identity."
+                    )
+                }
+                return
+            }
 
             guard self.activeDeployment.isRunning else { return }
 

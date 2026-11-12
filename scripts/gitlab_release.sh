@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.0")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.1")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -138,28 +138,28 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
 
 ---
 
-### 🌟 Highlights & New Features in {tag_name}
+### 🌟 Highlights & Fixes in {tag_name}
 
-- **🧭 Guided Onboarding Wizard**:
-  - First-launch setup assistant checking Xcode Command Line Tools, Homebrew, `.NET`, Python (`zbic`), Switch encryption keys (`prod.keys`), and local cover artwork readiness.
+- **📱 iOS & iPadOS Increased Memory Limit & Signing Reliability**:
+  - Automatically provisions and signs both standalone game IPAs and the **NxN Launcher Hub** (`DmShell.app`) with `com.apple.developer.kernel.increased-memory-limit` using an isolated `ProvisioningStub` Xcode project—preventing iOS Jetsam crashes in memory-heavy games.
+  - Enforces strict team, device, and bundle-ID matching when selecting provisioning profiles (with clean fallback to standard entitlements when needed), verifies `DmShell.app` entitlements before reusing cached Hub builds, and surfaces actionable errors if signing fails.
+  - Strips AppleDouble (`._*`), `.DS_Store`, extended attributes, and stale `_CodeSignature` seals before signing, and executes `codesign` / `security` / `xattr` via bounded subprocess wrappers with async pipe draining and hard timeouts.
 
-- **📦 Direct DMG Self-Updater**:
-  - Downloads, mounts, swaps `NxNative_Launcher.app`, and relaunches seamlessly from GitLab releases—working cleanly even when installed from a standalone `.app` bundle outside a git repository.
+- **🗡️ The Legend of Zelda: Ocarina of Time (`0400486024DEC000`) Shader-Chain Protection**:
+  - Introduces shader-chain-aware hot-patching (`DMSH_CHAIN` verification against `msl/b-<chain>` and `dm/c1_full.tsv`) and archives previous `dmhost-<chain>` binaries (`sync_upstream.sh`), ensuring previously ported `.app` bundles never receive an incompatible `dmhost` binary (preventing black screens).
+  - Enables `pso_mtl4 on`, `op_mode handheld`, and `pad_layout full` in the OoT profile and patcher alongside the rebuilt prebuilt `dmhost` binary.
 
-- **🛡️ Rate-Limit-Safe GitLab Synchronization**:
-  - Enforces a 30-minute cooldown on background `git fetch` checks, eliminates redundant mirror retries against the same GitLab URL, honors HTTP `429 Retry-After` backoff, and keeps repository documentation image-free so GitLab pages never hit raw-blob rate limits.
+- **📖 Documentation & Showcase**:
+  - Added the official **NxNative Launcher** logo and optimized macOS & iOS/iPadOS demo GIFs to `README.md`.
 
-- **📱 iOS & iPadOS AFC USB Transfer, IPA Health & Themes**:
-  - Direct Apple File Conduit (AFC) USB RomFS transfers with cryptographic identity verification and on-device verification caching.
-  - Automated IPA health verification and repair (missing binaries, `Info.plist`, shader libraries) before `devicectl` / AltServer deployment.
-  - Overhauled iOS shell controller UI with refined visual themes and localized macOS menu bar items.
+---
 
-- **🗡️ The Legend of Zelda: Ocarina of Time (`0400486024DEC000`) Enhancements**:
-  - Dedicated render-scale patcher supporting `720p`, `1080p`, `1440p`, `4K`, and `Ultrawide` presets alongside a prebuilt `dmhost` binary and isolated per-title patch application.
-  - Preserves 60 FPS cutscenes (NDVE bypass), authentic `frame_step` pacing, AMD FidelityFX CAS slider, `DM_TEX_RELEASE=1` texture fix, and fast HMMA shader compilation.
+### ✨ Recent Platform & Launcher Capabilities
 
-- **⚡ Upstream Engine Sync (`seedds/nxnative`)**:
-  - Integrated latest NativeAOT, Vulkan/MSAA, counter report, CRC-16 sampler cache, atomic memory ordering, and **155+ verified Nintendo Switch 1 & Switch 2 game profiles**.
+- **🧭 Guided Onboarding Wizard & Direct DMG Self-Updater**: First-launch dependency/key setup wizard plus one-click GitLab DMG download, mount, swap, and relaunch outside git checkouts.
+- **🛡️ Rate-Limit-Safe GitLab Sync**: 30-minute background fetch cooldowns, no redundant mirror retries, and HTTP `429 Retry-After` backoff.
+- **🔌 iOS AFC USB Transfer & IPA Health**: Direct Apple File Conduit USB RomFS transfer with verification caching, automated IPA repair, and overhauled iOS shell themes.
+- **⚡ Upstream Engine Sync (`seedds/nxnative`)**: NativeAOT, Vulkan/Metal 4 advances, CRC-16 sampler cache, atomic memory ordering, and 155+ Switch 1 & Switch 2 game profiles.
 
 ---
 

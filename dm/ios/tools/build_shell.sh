@@ -123,6 +123,22 @@ APP=$DD/Build/Products/Release-iphoneos/DmShell.app
 while IFS=$'\t' read -r tid path name; do
   fw=$APP/Frameworks/$(basename "$path"); [ -d "$fw" ] || die "the app does not embed $(basename "$path")"
 done < "$FWLIST"
+if [ -n "${DM_ENTITLEMENTS-default}" ]; then
+  ENT=Gen/DmShell.entitlements
+  if [ -n "${DM_ENTITLEMENTS:-}" ]; then cp "$DM_ENTITLEMENTS" "$ENT" || die "copy DM_ENTITLEMENTS"; fi
+  for fw in "$APP/Frameworks/"*.framework; do
+    [ -d "$fw" ] || continue
+    find "$fw" -name '._*' -delete 2> /dev/null || true
+    xattr -cr "$fw" 2> /dev/null || true
+    codesign --force --sign - "$fw" || die "ad-hoc signature of framework $fw"
+  done
+  EXE=$APP/DmShell
+  find "$APP" -name '._*' -delete 2> /dev/null || true
+  xattr -cr "$EXE" 2> /dev/null || true
+  codesign --force --sign - --entitlements "$ENT" "$EXE" || die "ad-hoc signature with Increased Memory Limit"
+  codesign -d --entitlements - "$EXE" > /dev/null 2>&1 || die "DmShell executable has no entitlements"
+  t "entitlements in DmShell ad-hoc signature (com.apple.developer.kernel.increased-memory-limit)"
+fi
 t "done: $APP ($(du -sh "$APP" | cut -f1)), unsigned"
 
 if [ -n "${DM_PACK_IPA:-}" ]; then

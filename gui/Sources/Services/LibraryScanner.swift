@@ -500,6 +500,68 @@ public final class LibraryScanner {
         return false
     }
 
+    private static func isValidShaderChainHex(_ value: String) -> Bool {
+        let count = value.count
+        guard count >= 8 && count <= 16 else { return false }
+        return value.unicodeScalars.allSatisfy {
+            ($0.value >= 48 && $0.value <= 57) || // 0-9
+            ($0.value >= 97 && $0.value <= 102)   // a-f
+        }
+    }
+
+    /// Detects the compiled shader translation chain (DMSH_CHAIN) expected by a ported `.app` bundle.
+    /// Reads `Contents/Resources/msl/b-<chain>[.img]` and validates against `Contents/Resources/dm/c1_full.tsv` (`# chain b-<chain>`).
+    public func detectedShaderChain(at url: URL) -> String? {
+        let fm = FileManager.default
+        let mslDir = url.appendingPathComponent("Contents/Resources/msl")
+        var mslChains: [String] = []
+        if let entries = try? fm.contentsOfDirectory(atPath: mslDir.path) {
+            for entry in entries.sorted() {
+                guard entry.hasPrefix("b-") else { continue }
+                var trimmed = String(entry.dropFirst(2))
+                if trimmed.hasSuffix(".img") {
+                    trimmed = String(trimmed.dropLast(4))
+                }
+                trimmed = trimmed.lowercased()
+                if Self.isValidShaderChainHex(trimmed) && !mslChains.contains(trimmed) {
+                    mslChains.append(trimmed)
+                }
+            }
+        }
+
+        let c1URL = url.appendingPathComponent("Contents/Resources/dm/c1_full.tsv")
+        var c1Chain: String?
+        if let c1Handle = try? FileHandle(forReadingFrom: c1URL) {
+            defer { try? c1Handle.close() }
+            if let chunk = try? c1Handle.read(upToCount: 256),
+               let firstLine = String(data: chunk, encoding: .utf8)?.components(separatedBy: .newlines).first,
+               let range = firstLine.range(of: "# chain b-") {
+                let tail = String(firstLine[range.upperBound...])
+                let token = tail.split(separator: " ", maxSplits: 1).first.map(String.init)?.lowercased() ?? ""
+                if Self.isValidShaderChainHex(token) {
+                    c1Chain = token
+                }
+            }
+        }
+
+        if let c1 = c1Chain {
+            if mslChains.isEmpty || mslChains.contains(c1) {
+                return c1
+            }
+        }
+        return mslChains.first ?? c1Chain
+    }
+
+    /// Verifies that a Mach-O `dmhost` binary embeds the exact null-terminated `DMSH_CHAIN` literal.
+    public static func binarySupportsShaderChain(_ binaryData: Data, chain: String) -> Bool {
+        let lowerChain = chain.lowercased()
+        guard isValidShaderChainHex(lowerChain) else { return false }
+        var needleBytes: [UInt8] = [0]
+        needleBytes.append(contentsOf: lowerChain.utf8)
+        needleBytes.append(0)
+        return binaryData.range(of: Data(needleBytes)) != nil
+    }
+
     @discardableResult
     public func hotPatchOoTEngineIfNeeded(at url: URL) -> Bool {
         guard isOcarinaOfTime(at: url) else { return false }
@@ -507,21 +569,47 @@ public final class LibraryScanner {
         let fm = FileManager.default
         let targetHost = url.appendingPathComponent("Contents/MacOS/dmhost")
         guard fm.fileExists(atPath: targetHost.path) else { return false }
-        
-        var candidateSources: [URL] = []
-        if let resURL = Bundle.main.resourceURL {
-            candidateSources.append(resURL.appendingPathComponent("engine/0400486024DEC000/dmhost"))
-        }
-        candidateSources.append(Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/engine/0400486024DEC000/dmhost"))
-        candidateSources.append(URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/gui/Resources/engine/0400486024DEC000/dmhost"))
-        candidateSources.append(URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/NxNative_Launcher.app/Contents/Resources/engine/0400486024DEC000/dmhost"))
-        
-        guard let sourceHost = candidateSources.first(where: { fm.fileExists(atPath: $0.path) }),
-              let sourceData = try? Data(contentsOf: sourceHost) else {
+
+        // Strictly require a verified shader chain match so future upstream chain bumps
+        // NEVER overwrite an existing ported .app with an incompatible dmhost binary (black screen).
+        guard let appChain = detectedShaderChain(at: url) else {
+            print("[OoT HotPatch] Skipping hot-patch for \(url.lastPathComponent): could not verify bundle shader chain.")
             return false
         }
 
-        let sourceDigest = SHA256.hash(data: sourceData)
+        var searchRoots: [URL] = []
+        if let resURL = Bundle.main.resourceURL {
+            searchRoots.append(resURL)
+        }
+        searchRoots.append(Bundle.main.bundleURL.appendingPathComponent("Contents/Resources"))
+        searchRoots.append(URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/gui/Resources"))
+        searchRoots.append(URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/NxNative_Launcher.app/Contents/Resources"))
+
+        var candidateSources: [URL] = []
+        for root in searchRoots {
+            candidateSources.append(root.appendingPathComponent("engine/0400486024DEC000/dmhost-\(appChain)"))
+        }
+        for root in searchRoots {
+            candidateSources.append(root.appendingPathComponent("engine/0400486024DEC000/dmhost"))
+        }
+
+        var matchedSource: (url: URL, data: Data)?
+        for candidate in candidateSources {
+            guard fm.fileExists(atPath: candidate.path),
+                  let data = try? Data(contentsOf: candidate),
+                  Self.binarySupportsShaderChain(data, chain: appChain) else {
+                continue
+            }
+            matchedSource = (candidate, data)
+            break
+        }
+
+        guard let sourceHost = matchedSource else {
+            print("[OoT HotPatch] Skipping hot-patch for \(url.lastPathComponent): no bundled dmhost supports shader chain b-\(appChain).")
+            return false
+        }
+
+        let sourceDigest = SHA256.hash(data: sourceHost.data)
         if let targetData = try? Data(contentsOf: targetHost) {
             let targetDigest = SHA256.hash(data: targetData)
             if sourceDigest == targetDigest {
@@ -531,7 +619,7 @@ public final class LibraryScanner {
         
         do {
             try? fm.removeItem(at: targetHost)
-            try fm.copyItem(at: sourceHost, to: targetHost)
+            try fm.copyItem(at: sourceHost.url, to: targetHost)
             try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: targetHost.path)
             _ = self.runProcessWithTimeout(executable: "/usr/bin/xattr", arguments: ["-d", "com.apple.quarantine", targetHost.path], timeoutSeconds: 1.0)
             _ = self.runProcessWithTimeout(executable: "/usr/bin/codesign", arguments: ["--force", "--sign", "-", targetHost.path], timeoutSeconds: 2.0)
