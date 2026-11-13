@@ -244,8 +244,15 @@ extension NxHubDeploymentService {
         env["TMPDIR"] = tempDirPath
         env["TEMP"] = tempDirPath
         env["TMP"] = tempDirPath
-        let currentPath = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
-        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + currentPath
+
+        let pythonPath = SystemDetector.findBestPythonPath()
+        env["FONT_PY"] = pythonPath
+        let brewPaths = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        let basePaths = env["PATH"] != nil ? "\(brewPaths):\(env["PATH"]!)" : brewPaths
+        env["PATH"] = BundledTools.augmentedPath(base: basePaths, python: pythonPath)
+        for (k, v) in BundledTools.environment(for: pythonPath) {
+            env[k] = v
+        }
 
         DispatchQueue.global(qos: .userInitiated).async {
             let proc = Process()
@@ -332,8 +339,15 @@ extension NxHubDeploymentService {
         env["TEMP"] = tempDirPath
         env["TMP"] = tempDirPath
         env["DM_PACK_IPA"] = outputIPAURL.path
-        let currentPath = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
-        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + currentPath
+
+        let pythonPath = SystemDetector.findBestPythonPath()
+        env["FONT_PY"] = pythonPath
+        let brewPaths = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        let basePaths = env["PATH"] != nil ? "\(brewPaths):\(env["PATH"]!)" : brewPaths
+        env["PATH"] = BundledTools.augmentedPath(base: basePaths, python: pythonPath)
+        for (k, v) in BundledTools.environment(for: pythonPath) {
+            env[k] = v
+        }
 
         progressHandler("Compilando NxN Launcher IPA com \(fwPaths.count) jogo(s)...")
 

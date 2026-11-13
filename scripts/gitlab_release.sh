@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.0")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.1")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -140,30 +140,23 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
 
 ### 🌟 Highlights & Fixes in {tag_name}
 
-- **📱 Experimental Switch 2 & NUP Porting for iOS & iPadOS**:
-  - **Unlocked iOS Target Platform for Switch 2**: Users can now attempt porting Nintendo Switch 2 titles (`0400...`) and NUP containers directly to iOS (`.ipa`), enabling mobile testing on flagship Apple Silicon iPhones and iPads.
-  - **Dynamic Platform & Execution Routing**: `BuildRunner.swift` now dynamically routes `--platform ios` for dumps and NUP packages rather than forcing `.macApp`, properly generating `.ipa` archives with full RomFS separate support.
-  - **Interactive Liquid Glass Experimental Badges & Guidance**: Replaced the previous "Coming Soon" blocking overlay in both the Port Game modal and Build Options wizard with an interactive "Experimental" Liquid Glass capsule badge and device hardware recommendations (A17 Pro+ or A18 Pro with 8GB RAM).
-  - **Multi-Language Hardware Notice**: Added localized experimental advisories and hardware guidance across 14 supported languages in the Port modal and Build Options wizard.
-  - **Switch 2 iOS UI & Shelf Integration**: The unified library, Hero view, and carousel cards now recognize and badge Switch 2 iOS packages (`iOS (Switch 2)` / `iOS (S2)`), with seamless deployment via AirDrop, AltStore, TrollStore, or native devicectl.
-  - **Updated Hardware Compatibility Matrix**: Updated `generate_supported_games.py`, `SUPPORTED_GAMES.md`, and `CompatibilityService.swift` with Switch 2 iOS specs (`iPhone: A18 Pro (Switch 2 Exp.)`).
-
-- **🛠️ Fixes & Polish**:
-  - **Preserved User Target Platform**: Opening the port modal preserves explicit user platform selections (`.ios` or `.macApp`) rather than resetting to Mac.
-  - **Shelf Reorganization**: Updated `switch2LibraryGames` to include both Mac App and iOS IPA Switch 2 titles under unified Switch 2 browsing.
+- **📱 Fix iOS Shell Preparation & Button-Icon Font Generation (`fontTools`)**:
+  - **Fixed `ModuleNotFoundError: No module named 'fontTools'`**: Resolved project preparation failures when building the multi-game iOS shell (`DmShell.xcodeproj` / `DmShell.app`) for device deployment or IPA packaging.
+  - **Forwarded `FONT_PY` to Shell Build Scripts**: `NxHubDeploymentService+Build.swift` now explicitly forwards `FONT_PY` pointing to the launcher's bundled Python interpreter (which comes pre-installed with `fonttools 4.68.0`).
+  - **Augmented PATH with Bundled Python**: `prepareShellProject` and `buildShellIPA` now prioritize bundled Python binaries in `PATH` via `BundledTools.augmentedPath` and configure isolated execution environments, preventing subprocesses from falling back to an unconfigured system Python.
 
 ---
 
 ### 📦 Previous Release Highlights (Last 3 Releases)
+
+- **v2.2.0 — Experimental Switch 2 & NUP Porting for iOS & iPadOS**:
+  - Unlocked iOS Target Platform for Switch 2 and NUP packages on flagship iPhones/iPads, dynamic platform routing, and Liquid Glass experimental badges.
 
 - **v2.1.9 — Game Presets System with Encrypted `.nxn` Sharing & Apple Liquid Glass UI**:
   - Authenticated AES-256-GCM encryption with `HKDF<SHA256>` derivation for sharing `.nxn` presets across users, plus built-in profiles for Zelda: Ocarina of Time (720p/60fps, 1080p/60fps, Default) and all Switch titles.
 
 - **v2.1.8 — Universal Framegen Across All Mac Switch Titles**:
   - Unlocked Framegen toggle for all `.macApp` Switch games with adaptive 30 → 60 FPS and 60 → 120 FPS frame doubling.
-
-- **v2.1.7 — Zelda: Ocarina of Time Shader Split Hotfix & 160-Game Audit**:
-  - Restored `/Layout2Shader/=layout`, `/Layout/=layout`, and `/Movie/=movie` to `shader_groups`, resolving shader table mismatches.
 
 ---
 
