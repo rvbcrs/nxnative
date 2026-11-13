@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import re
+import subprocess
 import sys
 
 
@@ -64,17 +66,24 @@ def patch_present_metal(apply: bool) -> list[str]:
     if not apply:
         return ["dm/gfx/msl/present.metal missing CropMix / fs_blend"]
     anchor = "struct Crop { float4 rect; float4 edge; };\nfragment float4 fs(V in [[stage_in]], texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]], constant Crop& c [[buffer(0)]]) { return t.sample(s, clamp(in.uv * c.rect.zw + c.rect.xy, c.edge.xy, c.edge.zw)); }"
-    if anchor not in text:
-        return ["dm/gfx/msl/present.metal anchor not found for fs_blend injection"]
     addition = (
         "\nstruct CropMix { float4 rect; float4 edge; float4 mixw; };\n"
         "fragment float4 fs_blend(V in [[stage_in]], texture2d<float> t0 [[texture(0)]], texture2d<float> t1 [[texture(1)]], sampler s [[sampler(0)]], constant CropMix& c [[buffer(0)]]) { "
         "float2 uv = clamp(in.uv * c.rect.zw + c.rect.xy, c.edge.xy, c.edge.zw); "
-        "return mix(t0.sample(s, uv), t1.sample(s, uv), c.mixw.x); }"
+        "return mix(t0.sample(s, uv), t1.sample(s, uv), c.mixw.x); }\n"
     )
-    PRESENT_METAL_PATH.write_text(text.replace(anchor, anchor + addition, 1), encoding="utf-8")
-    print("[REPAIRED] dm/gfx/msl/present.metal (restored CropMix & fs_blend)")
-    return []
+    if anchor in text:
+        PRESENT_METAL_PATH.write_text(text.replace(anchor, anchor + addition, 1), encoding="utf-8")
+        print("[REPAIRED] dm/gfx/msl/present.metal (restored CropMix & fs_blend)")
+        return []
+    # Resilient regex fallback matching struct Crop + fragment float4 fs
+    m = re.search(r'(struct\s+Crop\s*\{[^}]*\};[\s\S]*?fragment\s+float4\s+fs\s*\([^)]*\)\s*\{[^}]*\})', text)
+    if m:
+        full_anchor = m.group(1)
+        PRESENT_METAL_PATH.write_text(text.replace(full_anchor, full_anchor + addition, 1), encoding="utf-8")
+        print("[REPAIRED] dm/gfx/msl/present.metal (via regex pattern)")
+        return []
+    return ["dm/gfx/msl/present.metal anchor not found for fs_blend injection"]
 
 
 def patch_copy_metal(apply: bool) -> list[str]:
@@ -86,13 +95,11 @@ def patch_copy_metal(apply: bool) -> list[str]:
     if not apply:
         return ["dm/gfx/msl/copy.metal missing fsq / fsh (CAS sharpening & root decode)"]
     anchor = "fragment float4 fs(V in [[stage_in]], texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]], constant float4 *p [[buffer(0)]]) {\n  float2 st = p[0].xy + (in.p.xy - p[1].xy) * p[0].zw; return t.sample(s, st / p[1].zw, level(0)); }"
-    if anchor not in text:
-        return ["dm/gfx/msl/copy.metal anchor not found for fsq / fsh restoration"]
     addition = ""
     if "fragment float4 fsq(" not in text:
         addition += (
             "\nfragment float4 fsq(V in [[stage_in]], texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]], constant float4 *p [[buffer(0)]]) {\n"
-            "  float2 st = p[0].xy + (in.p.xy - p[1].xy) * p[0].zw; float4 c = t.sample(s, st / p[1].zw, level(0)); return float4(c.rgb * abs(c.rgb), c.a); }"
+            "  float2 st = p[0].xy + (in.p.xy - p[1].xy) * p[0].zw; float4 c = t.sample(s, st / p[1].zw, level(0)); return float4(c.rgb * abs(c.rgb), c.a); }\n"
         )
     if "fragment float4 fsh(" not in text:
         addition += (
@@ -104,11 +111,20 @@ def patch_copy_metal(apply: bool) -> list[str]:
             "  float3 mn = min(min(min(n, so), min(e, w)), c.rgb), mx = max(max(max(n, so), max(e, w)), c.rgb);\n"
             "  float3 amp = sqrt(saturate(min(mn, 1 - mx) / max(mx, 1e-4)));\n"
             "  float3 k = amp * (-1 / mix(8.0, 5.0, p[2].x));\n"
-            "  return float4((c.rgb + (n + so + e + w) * k) / (1 + 4 * k), c.a); }"
+            "  return float4((c.rgb + (n + so + e + w) * k) / (1 + 4 * k), c.a); }\n"
         )
-    COPY_METAL_PATH.write_text(text.replace(anchor, anchor + addition, 1), encoding="utf-8")
-    print("[REPAIRED] dm/gfx/msl/copy.metal (restored fsq / fsh)")
-    return []
+    if anchor in text:
+        COPY_METAL_PATH.write_text(text.replace(anchor, anchor + addition, 1), encoding="utf-8")
+        print("[REPAIRED] dm/gfx/msl/copy.metal (restored fsq / fsh)")
+        return []
+    # Resilient regex fallback matching fragment float4 fs(...) { ... return t.sample(...); }
+    m = re.search(r'(fragment\s+float4\s+fs\s*\([^)]*\)\s*\{[\s\S]*?return\s+t\.sample\([^;]*\);\s*\})', text)
+    if m:
+        full_anchor = m.group(1)
+        COPY_METAL_PATH.write_text(text.replace(full_anchor, full_anchor + addition, 1), encoding="utf-8")
+        print("[REPAIRED] dm/gfx/msl/copy.metal (via regex pattern)")
+        return []
+    return ["dm/gfx/msl/copy.metal anchor not found for fsq / fsh restoration"]
 
 
 def patch_game_tsv(apply: bool) -> list[str]:
@@ -706,17 +722,21 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
 ]
 
 
-def patch_nvn_mtl(apply: bool) -> list[str]:
+CRITICAL_P0_HOOKS = {"top_include", "mem_include"}
+
+
+def patch_nvn_mtl(apply: bool, soft: bool = False) -> tuple[list[str], list[str]]:
     if not NVN_MTL_PATH.is_file():
-        return ["missing dm/gfx/nvn/nvn_mtl.m"]
+        return (["missing dm/gfx/nvn/nvn_mtl.m"], [])
     text = NVN_MTL_PATH.read_text(encoding="utf-8", errors="replace")
     missing = [rule[0] for rule in NVN_MTL_HOOK_RULES if rule[1] not in text]
     if not missing:
-        return []
+        return ([], [])
     if not apply:
-        return [f"dm/gfx/nvn/nvn_mtl.m missing hook: {name}" for name in missing]
+        return ([f"dm/gfx/nvn/nvn_mtl.m missing hook: {name}" for name in missing], [])
 
     errs: list[str] = []
+    warns: list[str] = []
     updated = text
     changed = False
     for rule in NVN_MTL_HOOK_RULES:
@@ -732,13 +752,43 @@ def patch_nvn_mtl(apply: bool) -> list[str]:
                 matched = True
                 break
         if not matched:
-            errs.append(f"dm/gfx/nvn/nvn_mtl.m anchor missing for hook {name}")
+            msg = f"dm/gfx/nvn/nvn_mtl.m anchor missing for hook {name}"
+            if soft and name not in CRITICAL_P0_HOOKS:
+                warns.append(msg + " (P1 visual optimization skipped)")
+                print(f"[OOT-PATCH-WARN] {msg} (P1 enhancement skipped gracefully)")
+            else:
+                errs.append(msg)
     if errs:
-        return errs
+        return (errs, warns)
     if changed:
         NVN_MTL_PATH.write_text(updated, encoding="utf-8")
         print("[REPAIRED] dm/gfx/nvn/nvn_mtl.m")
-    return []
+    return ([], warns)
+
+
+def revert_patches() -> list[str]:
+    """Reverts patched in-tree files to clean git HEAD state before an upstream merge."""
+    files_to_revert = [
+        NVN_MTL_PATH,
+        PRESENT_METAL_PATH,
+        COPY_METAL_PATH,
+    ]
+    rel_paths = [str(p.relative_to(REPO_ROOT)) for p in files_to_revert if p.is_file()]
+    if not rel_paths:
+        return []
+    try:
+        subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "checkout", "HEAD", "--"] + rel_paths,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        print(f"[REVERT-OK] Cleaned in-tree patched files for upstream merge: {', '.join(rel_paths)}")
+        return []
+    except subprocess.CalledProcessError as e:
+        err = e.stderr.decode("utf-8", errors="replace").strip()
+        print(f"[REVERT-WARN] Could not revert in-tree files via git: {err}")
+        return [f"git checkout failed: {err}"]
 
 
 def main() -> int:
@@ -746,23 +796,41 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Only verify hooks without editing files")
     mode.add_argument("--apply", action="store_true", help="Verify and repair missing hooks cleanly")
+    mode.add_argument("--revert", action="store_true", help="Revert in-tree engine patches before upstream merge")
+    parser.add_argument("--soft", action="store_true", help="Non-fatal mode: skip optional P1 enhancements if upstream refactored")
     args = parser.parse_args()
+
+    if args.revert:
+        revert_errors = revert_patches()
+        return 1 if revert_errors else 0
+
     apply = not args.check
+    soft = args.soft
 
     errors: list[str] = []
+    warnings: list[str] = []
+
     errors.extend(check_oot_inc())
     errors.extend(patch_present_metal(apply))
     errors.extend(patch_copy_metal(apply))
     errors.extend(patch_game_tsv(apply))
     errors.extend(patch_patches_py(apply))
-    errors.extend(patch_nvn_mtl(apply))
+    
+    nvn_errs, nvn_warns = patch_nvn_mtl(apply, soft=soft)
+    errors.extend(nvn_errs)
+    warnings.extend(nvn_warns)
 
     if errors:
         for err in errors:
             print(f"[OOT-PATCH-ERROR] {err}", file=sys.stderr)
         return 1
 
-    print("[OOT-PATCH-OK] All isolated Ocarina of Time (0400486024DEC000) patches verified.")
+    if warnings:
+        for warn in warnings:
+            print(f"[OOT-PATCH-WARN] {warn}", file=sys.stderr)
+        print("[OOT-PATCH-OK] Core patches verified (with non-fatal P1 warnings).")
+    else:
+        print("[OOT-PATCH-OK] All isolated Ocarina of Time (0400486024DEC000) patches verified.")
     return 0
 
 

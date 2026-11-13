@@ -394,6 +394,7 @@ public final class UpdateCheckerService {
                                 file.hasPrefix("scripts/") ||
                                 file == "dm/gfx/nvn/oot_enhancements.inc" ||
                                 file.hasPrefix("dm/games/0400486024DEC000/") ||
+                                file == "dm/games/game.py" ||
                                 file == "dm/tools/tests/test_oot_render_scale.py"
                             if keepOurs {
                                 _ = self.runGitWithStatus(["checkout", "HEAD", "--", file], in: nxnativePath)

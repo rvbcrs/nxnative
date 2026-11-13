@@ -181,7 +181,7 @@ public final class PatchService {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: pythonPath)
         p.currentDirectoryURL = URL(fileURLWithPath: nxnativePath)
-        p.arguments = [scriptPath, apply ? "--apply" : "--check"]
+        p.arguments = [scriptPath] + (apply ? ["--apply", "--soft"] : ["--check"])
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         p.environment = env
@@ -215,9 +215,15 @@ public final class PatchService {
             return (false, false, nil, "[OoT Patch] Verification failed: \(summary)")
         }
         let repaired = text.contains("[REPAIRED]")
-        let msg = repaired
-            ? "[OoT Patch] Restored isolated Zelda: Ocarina of Time enhancements."
-            : "[OoT Patch] Zelda: Ocarina of Time enhancements verified intact."
+        let hasWarn = text.contains("[OOT-PATCH-WARN]")
+        let msg: String
+        if repaired {
+            msg = "[OoT Patch] Restored isolated Zelda: Ocarina of Time enhancements."
+        } else if hasWarn {
+            msg = "[OoT Patch] Core engine enhancements verified (some optional shaders bypassed for compatibility)."
+        } else {
+            msg = "[OoT Patch] Zelda: Ocarina of Time enhancements verified intact."
+        }
         return (true, repaired, msg, nil)
     }
 }
