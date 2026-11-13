@@ -3,13 +3,14 @@ import AppKit
 
 public struct SystemUpdatesCard: View {
     @ObservedObject public var viewModel: AppViewModel
+    @ObservedObject private var localizer = LocalizationService.shared
     
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
     }
     
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.7"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.8"
     }
     
     private var currentCommit: String {
@@ -17,6 +18,23 @@ public struct SystemUpdatesCard: View {
             return commit
         }
         return UpdateCheckerService.shared.getLocalCommit(nxnativePath: viewModel.nxnativePath)
+    }
+
+    private func categoryColor(for key: String) -> Color {
+        switch key {
+        case "green":
+            return Color(red: 0.13, green: 0.77, blue: 0.37)
+        case "pink":
+            return Color(red: 0.95, green: 0.45, blue: 0.75)
+        case "yellow":
+            return Color.yellow
+        case "purple":
+            return Color(red: 0.85, green: 0.45, blue: 0.95)
+        case "teal":
+            return Color(red: 0.30, green: 0.85, blue: 0.75)
+        default:
+            return Color.blue
+        }
     }
     
     public var body: some View {
@@ -53,7 +71,7 @@ public struct SystemUpdatesCard: View {
                                 .clipShape(Capsule())
                             }
                             
-                            Text("Official Distribution & Upstream Engine Sync")
+                            Text(viewModel.tr("updates.subtitle_distribution"))
                                 .font(.system(size: 12))
                                 .foregroundColor(NXTheme.modalDescription)
                         }
@@ -262,56 +280,111 @@ public struct SystemUpdatesCard: View {
                 .padding(6)
             }
             
-            // MARK: - What's New & Fixes (Changelog)
+            // MARK: - What's New & Fixes (Detailed GitLab Changelog)
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
+                    HStack(spacing: 8) {
                         Label(viewModel.tr("updates.changelog_title"), systemImage: "sparkles.rectangle.stack.fill")
                             .font(.system(size: 13, weight: .bold, design: .rounded))
                             .foregroundColor(NXTheme.textPrimary)
+
+                        let tag = viewModel.effectiveReleaseTag
+                        if !tag.isEmpty {
+                            Text(tag)
+                                .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(NXTheme.primary.opacity(0.45))
+                                .clipShape(Capsule())
+                        }
+
                         Spacer()
+
+                        if viewModel.isTranslatingReleaseNotes {
+                            HStack(spacing: 4) {
+                                ProgressView().controlSize(.mini)
+                                Text(viewModel.tr("update_modal.translating_notes"))
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundColor(NXTheme.modalDescription)
+                            }
+                        } else if viewModel.canToggleReleaseTranslation {
+                            Button(action: {
+                                viewModel.showOriginalReleaseNotes.toggle()
+                            }) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "globe")
+                                        .font(.system(size: 10, weight: .semibold))
+                                    Text(viewModel.showOriginalReleaseNotes
+                                         ? viewModel.tr("update_modal.show_translated")
+                                         : viewModel.tr("update_modal.show_original"))
+                                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                }
+                                .foregroundColor(.white.opacity(0.92))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.plain)
+                            .nxGlassInteractive(in: Capsule())
+                        }
+                    }
+
+                    if let summary = viewModel.effectiveReleaseSummary, !summary.isEmpty {
+                        Text(summary)
+                            .font(.system(size: 11.5, design: .rounded))
+                            .foregroundColor(NXTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     
                     VStack(alignment: .leading, spacing: 10) {
-                        // Highlight 1: Zelda Ocarina of Time
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                Text("🗡️")
-                                Text("The Legend of Zelda: Ocarina of Time (Switch 2 · 0400486024DEC000)")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundColor(.white)
+                        let categories = viewModel.effectiveReleaseCategories
+                        if !categories.isEmpty {
+                            ForEach(categories) { cat in
+                                let catColor = categoryColor(for: cat.colorKey)
+                                let points = cat.detailedPoints.isEmpty ? cat.summaryPoints : cat.detailedPoints
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: cat.icon)
+                                            .font(.system(size: 12, weight: .bold))
+                                            .foregroundColor(catColor)
+                                        Text(cat.title)
+                                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                                            .foregroundColor(.white)
+                                        Spacer()
+                                    }
+                                    
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        ForEach(points, id: \.self) { pt in
+                                            changeItem(pt)
+                                        }
+                                    }
+                                    .padding(.leading, 8)
+                                }
+                                .padding(10)
+                                .nxGlassCard(cornerRadius: 10, tint: catColor.opacity(0.18))
                             }
-                            
-                            VStack(alignment: .leading, spacing: 4) {
-                                changeItem(viewModel.tr("updates.changelog_oot_video"))
-                                changeItem(viewModel.tr("updates.changelog_oot_pacing"))
-                                changeItem(viewModel.tr("updates.changelog_oot_metalfx"))
-                                changeItem(viewModel.tr("updates.changelog_oot_memory"))
-                                changeItem(viewModel.tr("updates.changelog_oot_overlay"))
+                        } else {
+                            // Offline fallback before first GitLab fetch completes
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 6) {
+                                    Text("🗡️")
+                                    Text("The Legend of Zelda: Ocarina of Time (Switch 2 · 0400486024DEC000)")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(.white)
+                                }
+                                
+                                VStack(alignment: .leading, spacing: 4) {
+                                    changeItem(viewModel.tr("updates.changelog_oot_video"))
+                                    changeItem(viewModel.tr("updates.changelog_oot_pacing"))
+                                    changeItem(viewModel.tr("updates.changelog_oot_metalfx"))
+                                    changeItem(viewModel.tr("updates.changelog_oot_memory"))
+                                    changeItem(viewModel.tr("updates.changelog_oot_overlay"))
+                                }
+                                .padding(.leading, 8)
                             }
-                            .padding(.leading, 8)
+                            .padding(10)
+                            .nxGlassCard(cornerRadius: 10, tint: Color.blue.opacity(0.18))
                         }
-                        .padding(10)
-                        .nxGlassCard(cornerRadius: 10, tint: Color.blue.opacity(0.18))
-                        
-                        // Highlight 2: Launcher & Motor
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                Text("🚀")
-                                Text(viewModel.tr("updates.changelog_system_title"))
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundColor(.white)
-                            }
-                            
-                            VStack(alignment: .leading, spacing: 4) {
-                                changeItem(viewModel.tr("updates.changelog_system_updates"))
-                                changeItem(viewModel.tr("updates.changelog_system_env"))
-                                changeItem(viewModel.tr("updates.changelog_system_isolation"))
-                            }
-                            .padding(.leading, 8)
-                        }
-                        .padding(10)
-                        .nxGlassCard(cornerRadius: 10, tint: Color.purple.opacity(0.18))
                         
                         // Commits list from git if available
                         if let info = viewModel.updateInfo, !info.commitMessages.isEmpty {
@@ -380,6 +453,20 @@ public struct SystemUpdatesCard: View {
                 }
                 .padding(6)
             }
+        }
+        .onAppear {
+            if viewModel.rawReleaseCategories.isEmpty {
+                GitLabReleaseNotesService.shared.fetchLatestRelease(token: nil, force: false) { _ in
+                    DispatchQueue.main.async {
+                        viewModel.refreshReleaseNotesTranslation()
+                    }
+                }
+            } else {
+                viewModel.refreshReleaseNotesTranslation()
+            }
+        }
+        .onChange(of: localizer.currentLanguage) { _ in
+            viewModel.refreshReleaseNotesTranslation()
         }
     }
     

@@ -235,7 +235,7 @@ extension Translations {
         "settings_modal.oot_cas_subtle": "20% (控えめ)",
         "settings_modal.oot_cas_recommended": "40% (推奨)",
         "settings_modal.oot_cas_crisp": "60% (くっきり)",
-        "settings_modal.oot_framegen_title": "フレーム生成 (Metal FSR3)",
+        "settings_modal.oot_framegen_title": "Framegen",
         "settings_modal.oot_framegen_desc": "補間フレームを生成し、滑らかな 60/120 FPS を実現します。",
         "settings_modal.oot_framegen_auto": "自動",
         "settings_modal.oot_framegen_2x": "2倍を強制",

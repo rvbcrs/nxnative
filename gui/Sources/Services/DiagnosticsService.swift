@@ -9,7 +9,7 @@ public final class DiagnosticsService {
     public func generateAndCopyReport(lastLogLines: [String] = []) -> String {
         var sections: [String] = []
 
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.7"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.8"
         sections.append("### NxNative Launcher Diagnostic Report")
         sections.append("- **App Version:** \(version) (Native Apple Silicon)")
         sections.append("- **macOS Version:** \(ProcessInfo.processInfo.operatingSystemVersionString)")

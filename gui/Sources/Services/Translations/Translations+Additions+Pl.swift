@@ -235,7 +235,7 @@ extension Translations {
         "settings_modal.oot_cas_subtle": "20% (Subtelna)",
         "settings_modal.oot_cas_recommended": "40% (Zalecana)",
         "settings_modal.oot_cas_crisp": "60% (Wyraźna)",
-        "settings_modal.oot_framegen_title": "Generowanie Klatek (Metal FSR3)",
+        "settings_modal.oot_framegen_title": "Framegen",
         "settings_modal.oot_framegen_desc": "Generuje klatki pośrednie, podwajając płynność do 60/120 FPS.",
         "settings_modal.oot_framegen_auto": "Automatycznie",
         "settings_modal.oot_framegen_2x": "Wymuś 2X",

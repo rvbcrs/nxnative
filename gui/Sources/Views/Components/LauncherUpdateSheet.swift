@@ -6,16 +6,9 @@ private enum UpdateSheetTab: Hashable {
     case commits
 }
 
-private struct HighlightCategory: Identifiable {
-    var id: String { title }
-    let title: String
-    let icon: String
-    let color: Color
-    let points: [String]
-}
-
 public struct LauncherUpdateSheet: View {
     @ObservedObject public var viewModel: AppViewModel
+    @ObservedObject private var localizer = LocalizationService.shared
     @Environment(\.dismiss) private var dismiss
     @State private var selectedTab: UpdateSheetTab = .highlights
     
@@ -24,134 +17,53 @@ public struct LauncherUpdateSheet: View {
     }
     
     private var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.7"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.8"
     }
     
     private var targetVersion: String {
+        let tag = viewModel.effectiveReleaseTag
+        if !tag.isEmpty {
+            let clean = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+            if !clean.isEmpty && clean.count < 12 { return clean }
+        }
         if let remote = viewModel.updateInfo?.remoteCommit, !remote.isEmpty {
             let clean = remote.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
             if !clean.isEmpty && clean.count < 10 { return clean }
         }
         return currentVersion
     }
-    
-    private var v2Categories: [HighlightCategory] {
-        [
-            HighlightCategory(
-                title: "v2.1.7 Highlights: Zelda: Ocarina of Time Shader Split Hotfix & 160-Game Audit",
-                icon: "sparkles.tv",
-                color: Color(red: 0.22, green: 0.65, blue: 0.98),
-                points: [
-                    "Zelda OoT Build Fix (0400486024DEC000): Fixed the shader table mismatch error (167 rows only in profile) by restoring /Layout2Shader/=layout, /Layout/=layout, and /Movie/=movie in shader_groups.",
-                    "Upstream Sync Armor: Integrated shader_groups preservation into scripts/apply_oot_patches.py and PatchService to guarantee future upstream updates never alter profile shader rules.",
-                    "100% Verified Shader Audit: Audited all 160 games with checked-in shader maps in the repository, confirming zero table mismatches across the entire catalog.",
-                    "Intelligent Diagnostics: Added smart package-group mismatch hints in build_ipa_from_nsp.py to immediately pinpoint any future RomFS shader categorization errors."
-                ]
-            ),
-            HighlightCategory(
-                title: "v2.1.6 Highlights: Resilient Upstream Sync, Diablo III & 163 Verified Titles",
-                icon: "shield.lefthalf.filled.badge.checkmark",
-                color: Color(red: 0.13, green: 0.77, blue: 0.37),
-                points: [
-                    "Zero-Breakage Engine Updater: Upstream synchronization from seedds/nxnative runs in an isolated staging sandbox with soft patch degradation, ensuring new game updates never fail with exit code 1 or roll back.",
-                    "Diablo III: Eternal Collection (01001B300B9BE000): Dedicated Blizzard console package reader (d3cpk.py) extracts all 1,324 shaders in ~25s for 60 FPS gameplay with 6-channel AudioOut (Update 2.7.7.92380 v1441792).",
-                    "Diablo II: Resurrected (0100726014352000): Integrated Blizzard CASC archive extractor (casc.py) for complete Maxwell shader split.",
-                    "163 Verified Playable Titles: Synchronized with the latest upstream compatibility catalog, including compute kernel threadgroup optimizations for Apple Silicon M1/M2 and Metal 4 lossless texture compression."
-                ]
-            ),
-            HighlightCategory(
-                title: "v2.1.5 Highlights: Custom Background Artwork & 8-Player Gamepad Profiling",
-                icon: "photo.artframe",
-                color: Color(red: 0.95, green: 0.45, blue: 0.75),
-                points: [
-                    "Custom 16:9 Background Wallpaper: Select custom widescreen backgrounds (PNG, JPG, JPEG, WebP, SVG) in the game settings modal right next to the cover art, resolving black background issues on games lacking official hero banners.",
-                    "Multi-Controller Profiling (Up to 8 Players): Gamepad Profile & Remapping card now features an interactive '+ Add Controller' button with dedicated console-grade LED player capsules (P1–P8) and individual profile customization.",
-                    "Universal Image Rasterization: Automatic high-res 1080p rasterization and downsampling ensures crisp performance and instant cross-fade in the console hero background.",
-                    "Full 14-Language Localization: Complete native translations across English, Portuguese, Spanish, French, German, Italian, Japanese, Korean, Polish, Russian, Swedish, and Chinese."
-                ]
-            ),
-            HighlightCategory(
-                title: "v2.1.4 Highlights: Game Mode Sync, Cross-Platform Save Sync & Folder Badging",
-                icon: "gamecontroller.fill",
-                color: Color(red: 0.18, green: 0.82, blue: 0.44),
-                points: [
-                    "Dynamic macOS Game Mode Synchronization: Automatically synchronizes LSSupportsGameMode and game categorization in Info.plist with LaunchServices notification, allowing macOS Game Mode to reliably engage on full-screen play.",
-                    "Unified Mac & iOS Cross-Save Sync: Seamless background iCloud synchronization between Mac save folders and iOS companion devices via save.dmsync with anti-stale stub safety.",
-                    "Save Directory Icon Badging: High-resolution game cover badges automatically stamped onto Title ID save folders in both Finder and iCloud Drive.",
-                    "Storage Path Loop Prevention: Strict path resolution guards to eliminate recursive directory copy loops when modifying Application Support and Build Staging directories."
-                ]
-            ),
-            HighlightCategory(
-                title: "v2.1.3 Highlights: User-Configurable Storage, Save Backups & Switch 2 Dumps",
+
+    private func categoryColor(for key: String) -> Color {
+        switch key {
+        case "green":
+            return Color(red: 0.13, green: 0.77, blue: 0.37)
+        case "pink":
+            return Color(red: 0.95, green: 0.45, blue: 0.75)
+        case "yellow":
+            return Color.yellow
+        case "purple":
+            return Color(red: 0.85, green: 0.45, blue: 0.95)
+        case "teal":
+            return Color(red: 0.30, green: 0.85, blue: 0.75)
+        default:
+            return Color(red: 0.22, green: 0.65, blue: 0.98)
+        }
+    }
+
+    private var summarizedCategories: [ReleaseHighlightCategory] {
+        let all = viewModel.effectiveReleaseCategories
+        if !all.isEmpty {
+            let primary = all.filter { $0.isPrimarySection }
+            return Array((primary.isEmpty ? all : primary).prefix(4))
+        }
+        return [
+            ReleaseHighlightCategory(
+                title: "NxNative Launcher v\(targetVersion)",
                 icon: "sparkles",
-                color: Color(red: 0.35, green: 0.65, blue: 1.0),
-                points: [
-                    "User-Configurable Storage & Save Backup Readiness: Restored canonical ~/Library/Application Support/nxnative as a real directory for seamless Time Machine backups, safely migrated legacy symlinks, and added full settings controls for Game Saves and Build Staging.",
-                    "Zero /Applications Pollution: Launcher never writes NxNative_Data or Staging folders inside /Applications or /System/Applications, isolating runtime and workspace files safely to ~/NativePort.",
-                    "Multi-Layout Switch 2 Dump Support: GameScanner now detects standard dumps, flat root extractions (from nup extract), and standalone updates, skipping prod.keys requirements for all unencrypted dumps.",
-                    "Native .nca Archive Support: Full recognition and handling of .nca files across unified file pickers and drag-and-drop operations."
-                ]
-            ),
-            HighlightCategory(
-                title: "v2.1.2 Highlights: Persistent Core Repo Path, iOS Memory Limit & OoT Safety",
-                icon: "shield.fill",
-                color: Color(red: 0.35, green: 0.65, blue: 1.0),
-                points: [
-                    "Persistent Core Repository Path: User-selected nxnative repository directories are now saved across restarts and shared across all build/deploy tools, with a reset button and read-only /Applications fallback to ~/NativePort.",
-                    "iOS Increased Memory Limit Provisioning: Automatically provisions and embeds com.apple.developer.kernel.increased-memory-limit via an isolated ProvisioningStub Xcode project for both standalone IPAs and the NxN Launcher Hub.",
-                    "Hardened iOS Code Signing: Strips stale AppleDouble/xattr/_CodeSignature metadata, enforces strict team/bundle/entitlement profile matching, and runs bounded signing tools with timeouts and error reporting.",
-                    "Shader-Chain-Safe OoT Hot-Patching: Matches ported Zelda: Ocarina of Time bundles against their exact DMSH_CHAIN (archiving prior dmhost-<chain> binaries) to prevent black screens after upstream updates."
-                ]
-            ),
-            HighlightCategory(
-                title: "v2.1.0 Foundation: Onboarding, DMG Updater & Rate-Limit Protection",
-                icon: "arrow.down.circle.fill",
-                color: Color(red: 0.35, green: 0.65, blue: 1.0),
-                points: [
-                    "Guided Onboarding Wizard: First-launch setup flow checking Xcode Command Line Tools, Homebrew, .NET, Python, Switch encryption keys, and local artwork.",
-                    "Direct DMG Self-Updater: One-click GitLab release DMG download, mount, bundle swap, and automatic relaunch even outside git checkouts.",
-                    "Rate-Limit-Safe GitLab Sync: Adds 30-minute cooldowns on background fetches, eliminates redundant mirror retries, and adds 429 API backoff.",
-                    "Localized Menu Bar Controls: Native macOS menu bar items synchronized with the active GUI language."
-                ]
-            ),
-            HighlightCategory(
-                title: "iOS & iPadOS: AFC USB RomFS, IPA Health & Themes",
-                icon: "ipad.and.iphone",
-                color: Color(red: 0.85, green: 0.45, blue: 0.95),
-                points: [
-                    "Apple File Conduit (AFC) USB RomFS Transfer: Direct USB transfer, cryptographic RomFS identity verification, and cached device checks.",
-                    "IPA Package Health & Auto-Repair: Detects missing executables, Info.plist entries, or shader libraries before iOS deployment.",
-                    "iOS Shell Visual Overhaul: Refined controller layout, interactive feedback, and selectable Liquid Glass / Console visual themes."
-                ]
-            ),
-            HighlightCategory(
-                title: "The Legend of Zelda: Ocarina of Time (Switch 2)",
-                icon: "shield.fill",
-                color: Color(red: 0.35, green: 0.65, blue: 1.0),
-                points: [
-                    "4K & Resolution Scaling Profiles: Dedicated OoT render-scale patcher (720p, 1080p, 1440p, 4K, Ultrawide) plus prebuilt dmhost binary.",
-                    "Isolated Patching (0400486024DEC000): Keeps upstream runtime clean while preserving 60 FPS cutscenes, AMD CAS slider, and foliage fixes.",
-                    "Pink Texture & HMMA Fixes: Preserves CPU texture buffers (DM_TEX_RELEASE=1) and cuts HMMA MSL compilation from 932s to 3.5s."
-                ]
-            ),
-            HighlightCategory(
-                title: "Upstream Core Engine & NativeAOT (seedds/nxnative)",
-                icon: "bolt.fill",
-                color: Color.yellow,
-                points: [
-                    "NativeAOT & Shader Cache Sync: Merged upstream Metal 4 / Vulkan advances, pipeline archive prewarming, and counter report fixes.",
-                    "Atomic Memory & Sampler Fixes: Explicit acquire/release ordering and CRC-16 sampler cache fix for smooth compatibility across 155+ titles.",
-                    "Strict Per-Game Gamepad Toggle: 1:1 native controller passthrough option without conflicting auto-remap."
-                ]
-            ),
-            HighlightCategory(
-                title: "Apple Liquid Glass UI & Zero-Hang Launcher",
-                icon: "lock.shield.fill",
-                color: Color(red: 0.30, green: 0.85, blue: 0.75),
-                points: [
-                    "PS5-Style Console Deck: Full-screen promo art, unified info deck, categorized Switch 1/2 & iOS library, and full gamepad navigation.",
-                    "Launch Watchdog & Bounded Subprocesses: 6s anti-hang launch watchdog, 2.0s subprocess timeouts, and preserved host environment."
-                ]
+                colorKey: "blue",
+                summaryPoints: [viewModel.tr("update_modal.default_summary")],
+                detailedPoints: [viewModel.tr("update_modal.default_summary")],
+                isPrimarySection: true
             )
         ]
     }
@@ -189,6 +101,12 @@ public struct LauncherUpdateSheet: View {
         .fixedSize(horizontal: false, vertical: true)
         .animation(.easeInOut(duration: 0.30), value: viewModel.isApplyingUpdate)
         .animation(.easeInOut(duration: 0.30), value: viewModel.updateCompletedReadyToRelaunch)
+        .onAppear {
+            viewModel.refreshReleaseNotesTranslation()
+        }
+        .onChange(of: localizer.currentLanguage) { _ in
+            viewModel.refreshReleaseNotesTranslation()
+        }
     }
     
     // MARK: - Header View
@@ -207,7 +125,9 @@ public struct LauncherUpdateSheet: View {
                 Text(viewModel.tr("update_modal.title"))
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
-                Text(viewModel.updateInfo?.hasUpdate == true ? "Upgrade Available: v\(currentVersion) → v\(targetVersion)" : "NxNative Launcher v\(currentVersion) (Latest Release)")
+                Text(viewModel.updateInfo?.hasUpdate == true
+                     ? viewModel.tr("update_modal.upgrade_available", currentVersion, targetVersion)
+                     : viewModel.tr("update_modal.latest_release_label", currentVersion))
                     .font(.system(size: 12))
                     .foregroundColor(NXTheme.modalDescription)
             }
@@ -271,8 +191,8 @@ public struct LauncherUpdateSheet: View {
                 NXLiquidSegmentedPicker(
                     selection: $selectedTab,
                     options: [
-                        NXSegmentOption(id: .highlights, title: "v\(targetVersion) Highlights", icon: "sparkles"),
-                        NXSegmentOption(id: .commits, title: "Git Commits (\(viewModel.updateInfo?.commitMessages.count ?? 0))", icon: "list.bullet")
+                        NXSegmentOption(id: .highlights, title: viewModel.tr("update_modal.highlights_tab", targetVersion), icon: "sparkles"),
+                        NXSegmentOption(id: .commits, title: viewModel.tr("update_modal.commits_tab", viewModel.updateInfo?.commitMessages.count ?? 0), icon: "list.bullet")
                     ]
                 )
                 
@@ -301,42 +221,72 @@ public struct LauncherUpdateSheet: View {
                     .foregroundColor(NXTheme.primary)
             }
             
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text("NxNative Launcher \(targetVersion)")
+                    Text(viewModel.updateInfo?.releaseName ?? "NxNative Launcher v\(targetVersion)")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
                     
-                    Text(viewModel.updateInfo?.hasUpdate == true ? "v\(currentVersion) → v\(targetVersion)" : "v\(currentVersion)")
+                    Text(viewModel.updateInfo?.hasUpdate == true ? "v\(currentVersion) → v\(targetVersion)" : "v\(targetVersion)")
                         .font(.system(size: 11, weight: .heavy, design: .monospaced))
                         .foregroundColor(NXTheme.primary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(NXTheme.primary.opacity(0.18))
                         .cornerRadius(4)
+
+                    Spacer(minLength: 4)
+
+                    if viewModel.isTranslatingReleaseNotes {
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.mini)
+                            Text(viewModel.tr("update_modal.translating_notes"))
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundColor(NXTheme.modalDescription)
+                        }
+                    } else if viewModel.canToggleReleaseTranslation {
+                        Button(action: {
+                            viewModel.showOriginalReleaseNotes.toggle()
+                        }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "globe")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                Text(viewModel.showOriginalReleaseNotes
+                                     ? viewModel.tr("update_modal.show_translated")
+                                     : viewModel.tr("update_modal.show_original"))
+                                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            }
+                            .foregroundColor(.white.opacity(0.92))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                        }
+                        .buttonStyle(.plain)
+                        .nxGlassInteractive(in: Capsule())
+                    }
                 }
                 
-                Text("Release featuring Zelda OoT Remake optimized defaults, gamepad remapping bypass toggle, streamlined About dialog, and smart startup updates.")
+                Text(viewModel.effectiveReleaseSummary ?? viewModel.tr("update_modal.default_summary"))
                     .font(.system(size: 11))
                     .foregroundColor(NXTheme.modalDescription)
                     .lineLimit(2)
             }
-            Spacer()
         }
         .padding(12)
         .nxGlassCard(cornerRadius: 12, tint: NXTheme.primary.opacity(0.15))
     }
     
-    // MARK: - Highlights Scroll View
+    // MARK: - Highlights Scroll View (Summarized)
     private var highlightsScrollView: some View {
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(v2Categories) { cat in
+                ForEach(summarizedCategories) { cat in
+                    let catColor = categoryColor(for: cat.colorKey)
+                    let points = cat.summaryPoints.isEmpty ? Array(cat.detailedPoints.prefix(3)) : cat.summaryPoints
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
                             Image(systemName: cat.icon)
                                 .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(cat.color)
+                                .foregroundColor(catColor)
                             Text(cat.title)
                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                                 .foregroundColor(.white)
@@ -344,11 +294,11 @@ public struct LauncherUpdateSheet: View {
                         }
                         
                         VStack(alignment: .leading, spacing: 4) {
-                            ForEach(cat.points, id: \.self) { pt in
+                            ForEach(points, id: \.self) { pt in
                                 HStack(alignment: .top, spacing: 6) {
                                     Text("•")
                                         .font(.system(size: 11, weight: .bold))
-                                        .foregroundColor(cat.color.opacity(0.85))
+                                        .foregroundColor(catColor.opacity(0.85))
                                     Text(pt)
                                         .font(.system(size: 11, design: .rounded))
                                         .foregroundColor(Color.white.opacity(0.90))
@@ -359,8 +309,18 @@ public struct LauncherUpdateSheet: View {
                         .padding(.leading, 4)
                     }
                     .padding(10)
-                    .nxGlassCard(cornerRadius: 10, tint: cat.color.opacity(0.08))
+                    .nxGlassCard(cornerRadius: 10, tint: catColor.opacity(0.08))
                 }
+
+                HStack(spacing: 6) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(NXTheme.modalDescription)
+                    Text(viewModel.tr("update_modal.full_notes_hint"))
+                        .font(.system(size: 10.5, design: .rounded))
+                        .foregroundColor(NXTheme.modalDescription)
+                }
+                .padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.trailing, 2)

@@ -10,6 +10,7 @@ extension AppViewModel {
             guard let self = self else { return }
             self.isCheckingUpdate = false
             self.updateInfo = info
+            self.refreshReleaseNotesTranslation()
             
             if let info = info, info.hasUpdate {
                 if showModalIfAvailable && !self.isBuilding {
@@ -41,6 +42,7 @@ extension AppViewModel {
             guard let self = self else { return }
             self.isCheckingUpdate = false
             self.updateInfo = info
+            self.refreshReleaseNotesTranslation()
         }
     }
     
@@ -374,5 +376,94 @@ extension AppViewModel {
     
     public func updateCheckerDidProduceLog(_ message: String) {
         self.logs.append(LogEntry(level: .info, message: message))
+    }
+
+    // MARK: - Dynamic GitLab Release Notes & Localization
+
+    public var rawReleaseCategories: [ReleaseHighlightCategory] {
+        if let cats = updateInfo?.releaseCategories, !cats.isEmpty {
+            return cats
+        }
+        return GitLabReleaseNotesService.shared.cachedPayload()?.categories ?? []
+    }
+
+    public var rawReleaseSummary: String? {
+        if let summary = updateInfo?.releaseSummary, !summary.isEmpty {
+            return summary
+        }
+        return GitLabReleaseNotesService.shared.cachedPayload()?.summary
+    }
+
+    public var effectiveReleaseTag: String {
+        if let remote = updateInfo?.remoteCommit, !remote.isEmpty {
+            return remote
+        }
+        if let cachedTag = GitLabReleaseNotesService.shared.cachedPayload()?.tagName, !cachedTag.isEmpty {
+            return cachedTag
+        }
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.8"
+        return "v\(ver)"
+    }
+
+    public var canToggleReleaseTranslation: Bool {
+        LocalizationService.shared.effectiveLanguage != .en && translatedReleaseCategories != nil
+    }
+
+    public var effectiveReleaseCategories: [ReleaseHighlightCategory] {
+        if !showOriginalReleaseNotes,
+           LocalizationService.shared.effectiveLanguage != .en,
+           let translated = translatedReleaseCategories, !translated.isEmpty {
+            return translated
+        }
+        return rawReleaseCategories
+    }
+
+    public var effectiveReleaseSummary: String? {
+        if !showOriginalReleaseNotes,
+           LocalizationService.shared.effectiveLanguage != .en,
+           let translated = translatedReleaseSummary, !translated.isEmpty {
+            return translated
+        }
+        return rawReleaseSummary
+    }
+
+    public func refreshReleaseNotesTranslation() {
+        let lang = LocalizationService.shared.effectiveLanguage
+        guard lang != .en else {
+            DispatchQueue.main.async {
+                self.translatedReleaseSummary = nil
+                self.translatedReleaseCategories = nil
+                self.isTranslatingReleaseNotes = false
+            }
+            return
+        }
+
+        let categories = rawReleaseCategories
+        guard !categories.isEmpty else { return }
+
+        let tag = effectiveReleaseTag
+        let summary = rawReleaseSummary ?? ""
+
+        if let cached = ReleaseNotesTranslator.shared.cachedTranslation(tag: tag, language: lang) {
+            DispatchQueue.main.async {
+                self.translatedReleaseSummary = cached.summary
+                self.translatedReleaseCategories = cached.categories
+                self.isTranslatingReleaseNotes = false
+            }
+            return
+        }
+
+        DispatchQueue.main.async {
+            self.isTranslatingReleaseNotes = true
+        }
+
+        ReleaseNotesTranslator.shared.translate(tag: tag, summary: summary, categories: categories, to: lang) { [weak self] translated in
+            guard let self = self else { return }
+            self.isTranslatingReleaseNotes = false
+            if let translated = translated {
+                self.translatedReleaseSummary = translated.summary
+                self.translatedReleaseCategories = translated.categories
+            }
+        }
     }
 }

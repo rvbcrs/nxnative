@@ -138,9 +138,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         let posixLocale = Locale(identifier: "en_US_POSIX")
         let usePotatoPreset = (ootResolutionPreset.lowercased() == "potato")
         let useGuestFile = oot16GBRamMode && Self.tempHasSpaceForGuestFile
-        let clampedMaxK = min(max(ootFrameGenMaxK, 2), 4)
-
-        var entries: [(String, String)] = [
+        let entries: [(String, String)] = [
             ("DM_UPSCALER", ootUpscalerMode),
             ("DM_SHARPEN", String(format: "%.2f", locale: posixLocale, ootSharpen)),
             ("DM_FIXED_RESOLUTION", ootFixedResolution ? "1" : "0"),
@@ -157,23 +155,12 @@ public struct GameRuntimeConfig: Codable, Equatable {
             ("DM_RES_PRESET", usePotatoPreset ? "1" : "0")
         ]
 
-        if ootExperimentalFrameGen {
-            entries.append(("DM_FRAMEGEN", "1"))
-            entries.append(("DM_FRAMEGEN_MAXK", "\(clampedMaxK)"))
-            entries.append(("DM_PRESENT_LINK", "2"))
-            entries.append(("DM_SLOWFRAME", "1"))
-            entries.append(("DM_SCREEN_MATCH", "0"))
-        } else {
-            entries.append(("DM_FRAMEGEN", "0"))
-            entries.append(("DM_SLOWFRAME", "0"))
-            entries.append(("DM_SCREEN_MATCH", "1"))
-        }
-
         return entries
     }
     
     public func toEnvironmentDict(for game: PortedGame? = nil, savePath: String? = nil) -> [String: String] {
         let posixLocale = Locale(identifier: "en_US_POSIX")
+        let clampedMaxK = min(max(ootFrameGenMaxK, 2), 4)
         var dict: [String: String] = [
             "DM_FPS_TARGET": enable60FPS ? "60" : "30",
             "DM_METAL_HUD": enableMetalHUD ? "1" : "0",
@@ -185,6 +172,25 @@ public struct GameRuntimeConfig: Codable, Equatable {
             "DM_DISABLE_GAMEPAD_REMAP": enableGamepadProfile ? "0" : "1",
             "DM_LAUNCHER": "0"
         ]
+        if ootExperimentalFrameGen {
+            dict["DM_FRAMEGEN"] = "1"
+            dict["DM_SLOWFRAME"] = "1"
+            if enable60FPS {
+                // 60 -> 120 FPS
+                dict["DM_FRAMEGEN_MAXK"] = "\(clampedMaxK)"
+                dict["DM_PRESENT_LINK"] = "2"
+                dict["DM_SCREEN_MATCH"] = "0"
+            } else {
+                // 30 -> 60 FPS
+                dict["DM_FRAMEGEN_MAXK"] = "2"
+                dict["DM_PRESENT_LINK"] = "1"
+                dict["DM_SCREEN_MATCH"] = "1"
+            }
+        } else {
+            dict["DM_FRAMEGEN"] = "0"
+            dict["DM_SLOWFRAME"] = "0"
+            dict["DM_SCREEN_MATCH"] = "1"
+        }
         if let sp = savePath, !sp.isEmpty {
             dict["DM_SAVE"] = sp
         }

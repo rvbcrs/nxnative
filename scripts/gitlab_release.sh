@@ -140,87 +140,25 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
 
 ### 🌟 Highlights & Fixes in {tag_name}
 
-- **🛡️ The Legend of Zelda: Ocarina of Time (`0400486024DEC000`) Shader Split Hotfix**:
-  - **Resolved 167-Row Shader Table Mismatch**: Fixed build error during porting (`shader_map.tsv: 167 row(s) only in the profile, 167 only in the split`) by restoring `/Layout2Shader/=layout`, `/Layout/=layout`, and `/Movie/=movie` to `shader_groups` in `dm/games/0400486024DEC000/game.tsv`. All 145 layout shaders and 22 movie compute shaders now map with 100% byte-for-byte fidelity to their profile packages (`ps_layout.bin`, `vs_layout.bin`, `cs_movie.bin`).
-  - **Upstream Sync Hardening**: Added mandatory `shader_groups` verification into `scripts/apply_oot_patches.py` and `PatchService.swift`, guaranteeing that subsequent upstream merges or updater runs never revert the game profile's shader categorization.
-  - **Dedicated Unit Test Verification**: Integrated `test_shader_groups_match_shader_map` into `dm/tools/tests/test_oot_render_scale.py` for continuous regression testing.
-  - **Smart Diagnostic Hints in Build Pipeline**: Enhanced `build_ipa_from_nsp.py` with intelligent package grouping hints to quickly diagnose any RomFS prefix mismatches.
-
-- **🔍 Comprehensive 160-Game Shader Catalog Audit**:
-  - Performed an exhaustive audit across all 160 game profiles with checked-in shader maps in the repository, confirming 100% zero mismatches across the entire catalog.
-
-- **🛡️ Transaction-Safe Upstream Engine Updater (Zero-Breakage Engine Updater)**:
-  - **Isolated Shadow Staging Sandbox**: Engine synchronization (`seedds/nxnative`) now executes within a transaction-safe shadow staging branch (`_staging_upstream_sync_$$`). If upstream merges, patch re-applications, or test builds encounter any conflict or compilation regression, `main` and all ported game bundles remain 100% pristine and untouched.
-  - **Unpatch -> Merge -> Repatch Architecture**: In-tree engine modifications are automatically reverted before merging from upstream, eliminating merge conflicts, followed by semantic re-application on the clean upstream base.
-  - **Soft Degradation (P0 vs P1 Patch Isolation)**: Critical P0 engine compatibility hooks are strictly enforced, while optional P1 visual enhancements (such as 4K render-scale for specific titles) degrade gracefully to native resolution if upstream refactors internal shaders, ensuring upstream updates (including support for new titles) are never rolled back or blocked with exit code 1.
-  - **Resilient Semantic Regex Patcher**: In-tree patching in `apply_oot_patches.py` now leverages flexible regular expression anchors, resilient against upstream whitespace, comment, and local variable shifts.
-  - **Automatic Settings & Macro Preservation**: Protects `game.py` and `settings.tsv` macros during upstream synchronization.
-
-- **🗡️ Diablo III: Eternal Collection (`01001B300B9BE000`) Support**:
-  - **Blizzard Console Package Shader Reader (`d3cpk.py`)**: Full support for extracting Maxwell NVN shaders from Blizzard's proprietary `.cpk` archives (`CPKs/*.cpk`, `Update/CPKs/*.cpk` with `0xA1B2C3D4` magic), successfully extracting all 1,324 shaders in ~25 seconds.
-  - **Verified Playable Profile**: 60 FPS gameplay, 6-channel AudioOut, memory layout (5 GB alias allocation), and complete bring-up across hero creation, Act I opening, and New Tristram. Requires Update 2.7.7.92380 (`v1441792`).
-
-- **⚔️ Diablo II: Resurrected (`0100726014352000`) Support**:
-  - **CASC Archive Reader (`casc.py`)**: Dedicated index and package splitter for extracting shaders directly from Blizzard CASC archives.
-
-- **🎮 163 Verified Playable Titles Catalog (`SUPPORTED_GAMES.md`)**:
-  - Updated compatibility matrix incorporating the latest upstream profiles from `seedds/nxnative`, expanding verified titles from 155 to 163.
-
-- **⚡ Upstream Engine Synchronizations (124+ Commits Merged)**:
-  - Metal compute kernel threadgroup sizing optimization for Apple Silicon M1/M2 (`max_total_threads_per_threadgroup` for kernels > 384 threads).
-  - Modern Metal 4 lossy/lossless texture compression compatibility fix (`MTLTextureCompressionTypeLossless`).
+- **⚡ Universal Framegen (`DM_FRAMEGEN`) Support Across All Switch Mac Titles**:
+  - **Unlocked for Every Game**: Enabled the **Framegen** toggle in the Framerate settings card for all `.macApp` Switch games (previously restricted to Zelda: Ocarina of Time).
+  - **Adaptive 30 → 60 FPS & 60 → 120 FPS Doubling**: Automatically selects `DM_PRESENT_LINK=1` + `DM_SCREEN_MATCH=1` when targeting 30 FPS (doubling 30 → 60 FPS) and `DM_PRESENT_LINK=2` + `DM_SCREEN_MATCH=0` when targeting 60 FPS (doubling 60 → 120 FPS).
+  - **Clean Non-Technical UI**: Simplified the Game Settings modal to present a clean **Framegen** toggle without technical jargon in the interface, keeping detailed diagnostics in the console logs.
 
 ---
 
-### ✨ Core Platform & Launcher Capabilities
+### 📦 Previous Release Highlights (Last 3 Releases)
 
-- **🖼️ Custom 16:9 Background Wallpaper (Hero Artwork)**:
-  - **Direct Solution for Missing Banners & Black Backgrounds**: Users can select and apply custom 16:9 background wallpapers directly in the Game Settings modal, right alongside the game cover artwork.
-  - **Universal Format Support (PNG, JPG, JPEG, WebP, SVG)**: Automatic hardware-accelerated downsampling and high-resolution rasterization to 1080p widescreen with real-time UI cross-fade.
-  - **One-Click Reversion**: Easy reset button to revert back to default official artwork at any time.
+- **v2.1.7 — Zelda: Ocarina of Time Shader Split Hotfix & 160-Game Audit**:
+  - Restored `/Layout2Shader/=layout`, `/Layout/=layout`, and `/Movie/=movie` to `shader_groups` in `dm/games/0400486024DEC000/game.tsv`, resolving the 167-row shader table mismatch and verifying 0 mismatches across all 160 game profiles.
+  - Added `shader_groups` verification to `apply_oot_patches.py`, `PatchService.swift`, and `test_oot_render_scale.py`, plus smart package grouping hints in `build_ipa_from_nsp.py`.
 
-- **🎮 Multi-Controller Gamepad Profiling (Up to 8 Players)**:
-  - **Interactive Controller Slot Manager**: Apple Liquid Glass `+ Add Controller` button to configure up to 8 gamepads (P1 through P8) individually for any game.
-  - **Console-Grade Player LED Indicators**: Visual player capsules with distinct console-inspired indicator LEDs (Blue, Red, Green, Yellow, Purple, Cyan, Orange, Pink) and seamless individual profile assignment.
-  - **Dynamic Slot Removal**: Secondary controllers can be effortlessly added or removed, instantly synchronizing with game runtime and launch mapping configurations.
+- **v2.1.6 — Transaction-Safe Upstream Updater & Diablo III / II Support**:
+  - Added isolated shadow staging sandbox (`_staging_upstream_sync_$$`) with Unpatch -> Merge -> Repatch architecture, P0/P1 soft degradation, and semantic regex patching in `apply_oot_patches.py`.
+  - Added **Diablo III: Eternal Collection** (`d3cpk.py` Blizzard `.cpk` shader reader) and **Diablo II: Resurrected** (`casc.py` CASC reader), expanding the verified catalog to 163 titles and merging 124+ upstream Metal 4 / M1-M2 compute commits.
 
-- **🌐 Comprehensive 14-Language Native Localization**:
-  - Full translations for all new artwork and multi-controller controls across English, Portuguese (BR/PT), Spanish, French, German, Italian, Japanese, Korean, Polish, Russian, Swedish, and Chinese (Simplified/Traditional).
-
-- **⚡ Dynamic macOS Game Mode Synchronization (`LSSupportsGameMode`)**:
-  - **Automatic Fullscreen Game Mode**: Synchronizes `LSSupportsGameMode` and `LSApplicationCategoryType = public.app-category.games` in `Contents/Info.plist` for ported `.app` game bundles.
-  - **Instant LaunchServices Notification**: Automatically notifies macOS LaunchServices via bounded `lsregister -f` calls upon saving configuration or launching a game, activating Apple Game Mode (exclusive CPU/GPU scheduling, reduced controller latency, and Game Mode system banner).
-
-- **☁️ Unified Mac & iOS Cross-Platform Save Synchronization (`save.dmsync`)**:
-  - **Bi-Directional iCloud Auto-Sync**: Unifies local Mac game saves with iOS companion devices running `DmShell.app` via background `save.dmsync` iCloud Drive synchronization.
-  - **Anti-Stale Stub Safety**: Intelligent candidate directory resolution guards against pulling empty or stale stub cloud saves.
-  - **Custom Folder Box Art Icons**: Stamps high-resolution game cover badges directly onto each Title ID save directory in Finder and iCloud Drive.
-
----
-
-### ✨ Recent Platform & Launcher Capabilities
-
-- **📁 User-Configurable Storage & Safe macOS Application Support**: Zero `/Applications` pollution, restored canonical `~/Library/Application Support/nxnative` physical directory for Time Machine backups, and one-click directory migration.
-- **🎮 Enhanced Game Scanner & Multi-Layout Switch 2 Dump Support**: Detection of standard dumps, flat root extractions (`nup extract`), standalone updates, and native `.nca` archive handling without cryptographic key prerequisites for unencrypted dumps.
-- **📱 iOS & iPadOS Increased Memory Limit & Signing Reliability**: Automatic provisioning of `com.apple.developer.kernel.increased-memory-limit` via isolated `ProvisioningStub`, preventing Jetsam crashes on memory-intensive titles.
-- **🗡️ The Legend of Zelda: Ocarina of Time (`0400486024DEC000`) Shader-Chain Protection**: Hot-patching and archived `dmhost-<chain>` binaries prevent black screens on previously ported `.app` bundles after upstream shader chain updates.
-
----
-
-### ✨ Recent Platform & Launcher Capabilities
-
-- **🧭 Guided Onboarding Wizard & Direct DMG Self-Updater**: First-launch dependency/key setup wizard plus one-click GitLab DMG download, mount, swap, and relaunch outside git checkouts.
-- **🛡️ Rate-Limit-Safe GitLab Sync**: 30-minute background fetch cooldowns, no redundant mirror retries, and HTTP `429 Retry-After` backoff.
-- **🔌 iOS AFC USB Transfer & IPA Health**: Direct Apple File Conduit USB RomFS transfer with verification caching, automated IPA repair, and overhauled iOS shell themes.
-- **⚡ Upstream Engine Sync (`seedds/nxnative`)**: NativeAOT, Vulkan/Metal 4 advances, CRC-16 sampler cache, atomic memory ordering, and 155+ Switch 1 & Switch 2 game profiles.
-
----
-
-### 💎 Core Architecture & Launcher Highlights
-
-- **Apple Liquid Glass UI**: Console-grade dark translucent interface with dynamic promo artwork, unified info deck, glass controls (`NXLiquidGlassSlider`), and full gamepad navigation.
-- **Zero-Hang Launcher**: 6-second launch watchdog, 2.0-second bounded subprocess timeouts, selective executable signing (no slow `--deep` scans), and inherited `ProcessInfo` environment variables.
-- **Per-Game Gamepad Remap Toggle**: Strict 1:1 native controller passthrough option alongside Switch / PlayStation / Xbox auto-mapping profiles.
+- **v2.1.5 — Wallpaper, Multi-Controller (8P), Game Mode & iCloud Sync**:
+  - Added Custom 16:9 Background Wallpaper (Hero Artwork), Multi-Controller Gamepad Profiling (up to 8 players with console LEDs), 14-language localization, dynamic `LSSupportsGameMode` LaunchServices sync, and bi-directional iCloud `save.dmsync` auto-sync.
 
 ---
 

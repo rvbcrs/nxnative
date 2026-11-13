@@ -235,7 +235,7 @@ extension Translations {
         "settings_modal.oot_cas_subtle": "20% (Subtil)",
         "settings_modal.oot_cas_recommended": "40% (Rekommenderad)",
         "settings_modal.oot_cas_crisp": "60% (Skarp)",
-        "settings_modal.oot_framegen_title": "Bildrute-generering (Metal FSR3)",
+        "settings_modal.oot_framegen_title": "Framegen",
         "settings_modal.oot_framegen_desc": "Genererar interpolerade bildrutor för att fördubbla flytet till 60/120 FPS.",
         "settings_modal.oot_framegen_auto": "Automatisk",
         "settings_modal.oot_framegen_2x": "Tvinga 2X",

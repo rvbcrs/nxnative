@@ -29,7 +29,7 @@ public struct GameSettingsSheetView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if game.platform == .macApp {
-                        // Section 0: Framerate (60 FPS)
+                        // Section 0: Framerate (60 FPS) + Framegen
                         settingCard(
                             rowIndex: 0,
                             title: viewModel.tr("settings_modal.framerate_title"),
@@ -37,19 +37,25 @@ public struct GameSettingsSheetView: View {
                             iconColor: Color(red: 0.13, green: 0.77, blue: 0.37)
                         ) {
                             let isRowFocused = viewModel.settingsModalFocusIndex == 0
-                            HStack(alignment: .center, spacing: 12) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(viewModel.activeSettingsConfig.enable60FPS ? viewModel.tr("settings_modal.fps_60") : viewModel.tr("settings_modal.fps_30"))
-                                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                        .foregroundColor(.white)
-                                    Text(viewModel.tr("settings_modal.fps_desc"))
-                                        .font(.system(size: 11, weight: .medium))
-                                        .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                            VStack(alignment: .leading, spacing: 14) {
+                                HStack(alignment: .center, spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(viewModel.activeSettingsConfig.enable60FPS ? viewModel.tr("settings_modal.fps_60") : viewModel.tr("settings_modal.fps_30"))
+                                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                            .foregroundColor(.white)
+                                        Text(viewModel.tr("settings_modal.fps_desc"))
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
+                                    }
+                                    Spacer(minLength: 12)
+                                    Toggle("", isOn: $viewModel.activeSettingsConfig.enable60FPS)
+                                        .labelsHidden()
+                                        .toggleStyle(.switch)
                                 }
-                                Spacer(minLength: 12)
-                                Toggle("", isOn: $viewModel.activeSettingsConfig.enable60FPS)
-                                    .labelsHidden()
-                                    .toggleStyle(.switch)
+
+                                Divider().background(Color.white.opacity(0.12))
+
+                                framegenToggleSection(isRowFocused: isRowFocused)
                             }
                         }
                         .id("setting_row_0")
@@ -468,57 +474,6 @@ public struct GameSettingsSheetView: View {
                     )
                 }
 
-                Divider().background(Color.white.opacity(0.12))
-
-                // Experimental Stage-1 120 Hz Frame Blend (DM_FRAMEGEN)
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(viewModel.tr("settings_modal.oot_framegen_title"))
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white)
-                            Text(viewModel.tr("settings_modal.oot_framegen_desc"))
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
-                        }
-                        Spacer(minLength: 12)
-                        Toggle("", isOn: $viewModel.activeSettingsConfig.ootExperimentalFrameGen)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                    }
-
-                    if viewModel.activeSettingsConfig.ootExperimentalFrameGen {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(viewModel.tr("settings_modal.oot_framegen_cadence"))
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
-
-                            NXLiquidSegmentedPicker(
-                                selection: $viewModel.activeSettingsConfig.ootFrameGenMaxK,
-                                options: [
-                                    NXSegmentOption(value: 2, title: viewModel.tr("settings_modal.oot_framegen_2x"), icon: "waveform.path"),
-                                    NXSegmentOption(value: 4, title: viewModel.tr("settings_modal.oot_framegen_auto"), icon: "gauge.with.dots.needle.67percent")
-                                ]
-                            )
-
-                            HStack(spacing: 6) {
-                                Image(systemName: "clock.badge.checkmark")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(NXTheme.secondary)
-                                Text(viewModel.tr("settings_modal.oot_framegen_warmup"))
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundColor(.white.opacity(0.88))
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color.black.opacity(0.28))
-                            )
-                        }
-                    }
-                }
-                
                 // Badge indicating active enhancements
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.seal.fill")
@@ -538,6 +493,24 @@ public struct GameSettingsSheetView: View {
         }
     }
     
+    @ViewBuilder
+    private func framegenToggleSection(isRowFocused: Bool) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(viewModel.tr("settings_modal.oot_framegen_title"))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white)
+                Text(viewModel.tr("settings_modal.oot_framegen_desc"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
+            }
+            Spacer(minLength: 12)
+            Toggle("", isOn: $viewModel.activeSettingsConfig.ootExperimentalFrameGen)
+                .labelsHidden()
+                .toggleStyle(.switch)
+        }
+    }
+
     private var ootUpscalerDescription: String {
         switch viewModel.activeSettingsConfig.ootUpscalerMode {
         case "off":

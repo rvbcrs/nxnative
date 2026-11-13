@@ -422,6 +422,10 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
     @Published public var isSyncingUpstream: Bool = false
     @Published public var updateSuccessBanner: String? = nil
     @Published public var updateErrorBanner: String? = nil
+    @Published public var translatedReleaseSummary: String? = nil
+    @Published public var translatedReleaseCategories: [ReleaseHighlightCategory]? = nil
+    @Published public var isTranslatingReleaseNotes: Bool = false
+    @Published public var showOriginalReleaseNotes: Bool = false
     
     // MARK: - Advanced Options
     @Published public var appName: String = ""

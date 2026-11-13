@@ -62,9 +62,9 @@ public final class UpdateCheckerService {
             
             let fm = FileManager.default
             let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
-            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.7"
+            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.8"
             guard fm.fileExists(atPath: gitDir) else {
-                self.checkGitLabApiDirectly(currentVersion: currentAppVer, nxnativePath: nxnativePath) { info in
+                self.checkGitLabApiDirectly(currentVersion: currentAppVer, nxnativePath: nxnativePath, force: force) { info in
                     self.finishCheck(info: info, completion: completion)
                 }
                 return
@@ -114,19 +114,25 @@ public final class UpdateCheckerService {
             }()
             
             let hasLauncherUpdate = (aheadCount > 0 && !commits.isEmpty && localHead != remoteHead) || isNewerTag
-            let info = UpdateInfo(
-                hasUpdate: hasLauncherUpdate,
-                localCommit: localHead,
-                remoteCommit: latestRemoteTag.isEmpty ? remoteHead : latestRemoteTag,
-                commitMessages: commits,
-                checkDate: Date(),
-                repoURL: remoteURL.isEmpty ? Self.launcherRepoURL : remoteURL,
-                upstreamBehindCount: upstreamAheadCount,
-                upstreamCommitMessages: upstreamCommits,
-                upstreamRepoURL: Self.upstreamRepoURL
-            )
-            
-            self.finishCheck(info: info, completion: completion)
+            let token = self.extractGitLabToken(in: nxnativePath)
+            GitLabReleaseNotesService.shared.fetchLatestRelease(token: token, force: force) { releasePayload in
+                let info = UpdateInfo(
+                    hasUpdate: hasLauncherUpdate,
+                    localCommit: localHead,
+                    remoteCommit: latestRemoteTag.isEmpty ? remoteHead : latestRemoteTag,
+                    commitMessages: commits,
+                    checkDate: Date(),
+                    repoURL: remoteURL.isEmpty ? Self.launcherRepoURL : remoteURL,
+                    upstreamBehindCount: upstreamAheadCount,
+                    upstreamCommitMessages: upstreamCommits,
+                    upstreamRepoURL: Self.upstreamRepoURL,
+                    releaseName: releasePayload?.name,
+                    releaseSummary: releasePayload?.summary,
+                    releaseCategories: releasePayload?.categories ?? [],
+                    releaseMarkdown: releasePayload?.description
+                )
+                self.finishCheck(info: info, completion: completion)
+            }
         }
     }
     
@@ -536,7 +542,37 @@ public final class UpdateCheckerService {
         return nil
     }
     
-    private func checkGitLabApiDirectly(currentVersion: String, nxnativePath: String, completion: @escaping (UpdateInfo?) -> Void) {
+    private func checkGitLabApiDirectly(currentVersion: String, nxnativePath: String, force: Bool = false, completion: @escaping (UpdateInfo?) -> Void) {
+        let token = extractGitLabToken(in: nxnativePath)
+        GitLabReleaseNotesService.shared.fetchLatestRelease(token: token, force: force) { [weak self] payload in
+            guard let self = self else {
+                completion(nil)
+                return
+            }
+            if let payload = payload {
+                let cleanRemote = payload.tagName.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+                let cleanLocal = currentVersion.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+                let isNewer = cleanRemote.compare(cleanLocal, options: .numeric) == .orderedDescending
+                let info = UpdateInfo(
+                    hasUpdate: isNewer,
+                    localCommit: currentVersion,
+                    remoteCommit: payload.tagName,
+                    commitMessages: payload.summary.isEmpty ? [] : [payload.summary],
+                    checkDate: Date(),
+                    repoURL: Self.launcherRepoURL,
+                    releaseName: payload.name,
+                    releaseSummary: payload.summary,
+                    releaseCategories: payload.categories,
+                    releaseMarkdown: payload.description
+                )
+                completion(info)
+                return
+            }
+            self.checkGitLabTagsFallback(currentVersion: currentVersion, token: token, completion: completion)
+        }
+    }
+
+    private func checkGitLabTagsFallback(currentVersion: String, token: String?, completion: @escaping (UpdateInfo?) -> Void) {
         cacheLock.lock()
         let isRateLimited = Date() < apiRateLimitUntil
         let cached = cachedUpdateInfo
@@ -553,7 +589,7 @@ public final class UpdateCheckerService {
         }
         var req = URLRequest(url: url)
         req.timeoutInterval = 4.0
-        if let tok = extractGitLabToken(in: nxnativePath) {
+        if let tok = token {
             req.addValue(tok, forHTTPHeaderField: "PRIVATE-TOKEN")
         }
         URLSession.shared.dataTask(with: req) { [weak self] data, response, _ in

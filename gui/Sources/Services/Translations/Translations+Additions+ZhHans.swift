@@ -235,7 +235,7 @@ extension Translations {
         "settings_modal.oot_cas_subtle": "20% (柔和)",
         "settings_modal.oot_cas_recommended": "40% (推荐)",
         "settings_modal.oot_cas_crisp": "60% (锐利)",
-        "settings_modal.oot_framegen_title": "帧生成技术 (Metal FSR3)",
+        "settings_modal.oot_framegen_title": "Framegen",
         "settings_modal.oot_framegen_desc": "生成插帧以使视觉流畅度倍增至 60/120 FPS。",
         "settings_modal.oot_framegen_auto": "自动",
         "settings_modal.oot_framegen_2x": "强制 2X",

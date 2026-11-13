@@ -235,7 +235,7 @@ extension Translations {
         "settings_modal.oot_cas_subtle": "20% (Subtil)",
         "settings_modal.oot_cas_recommended": "40% (Recommandé)",
         "settings_modal.oot_cas_crisp": "60% (Net)",
-        "settings_modal.oot_framegen_title": "Génération d'Images (Metal FSR3)",
+        "settings_modal.oot_framegen_title": "Framegen",
         "settings_modal.oot_framegen_desc": "Génère des images interpolées pour doubler la fluidité à 60/120 FPS.",
         "settings_modal.oot_framegen_auto": "Automatique",
         "settings_modal.oot_framegen_2x": "Forcer 2X",
