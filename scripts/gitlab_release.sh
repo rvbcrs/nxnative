@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.7")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.9")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -140,14 +140,23 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
 
 ### 🌟 Highlights & Fixes in {tag_name}
 
-- **⚡ Universal Framegen (`DM_FRAMEGEN`) Support Across All Switch Mac Titles**:
-  - **Unlocked for Every Game**: Enabled the **Framegen** toggle in the Framerate settings card for all `.macApp` Switch games (previously restricted to Zelda: Ocarina of Time).
-  - **Adaptive 30 → 60 FPS & 60 → 120 FPS Doubling**: Automatically selects `DM_PRESENT_LINK=1` + `DM_SCREEN_MATCH=1` when targeting 30 FPS (doubling 30 → 60 FPS) and `DM_PRESENT_LINK=2` + `DM_SCREEN_MATCH=0` when targeting 60 FPS (doubling 60 → 120 FPS).
-  - **Clean Non-Technical UI**: Simplified the Game Settings modal to present a clean **Framegen** toggle without technical jargon in the interface, keeping detailed diagnostics in the console logs.
+- **🎛️ Game Presets System with Encrypted `.nxn` Sharing & Apple Liquid Glass UI**:
+  - **Encrypted `.nxn` Preset Container**: Authenticated AES-256-GCM encryption with `HKDF<SHA256>` key derivation and binary header (`NXN_PRESET\x01\x00`), enabling tamper-evident, cross-user preset sharing.
+  - **Built-in Recommended Profiles for Zelda: Ocarina of Time**:
+    - `720p/60fps (16gb Macs)`: Handheld 720p, 60 FPS, Ultra Boost (AMD CAS 35%), 16GB RAM mode, 1.00 render scale.
+    - `1080p/60fps (16gb Macs)`: Docked 1080p, 60 FPS, 0.80 render scale, Potato RomFS overlay, 16GB RAM mode.
+    - `Default Recommended`: Factory enhanced profile.
+  - **Built-in Recommended Profiles for All Mac Switch Games**:
+    - `Default Recommended (60 FPS)`, `High Performance (720p / 60 FPS)`, `Battery Saver (30 FPS)`, and `Smooth ProMotion (Framegen 120 FPS)`.
+  - **Liquid Glass Preset Bar**: Smooth dropdown picker, inline custom profile saving, export/import dialogs, and deletion for custom profiles.
+  - **Export Sanitization**: Eliminates duplicate `.nxn` extension issues when exporting files via macOS `NSSavePanel`.
 
 ---
 
 ### 📦 Previous Release Highlights (Last 3 Releases)
+
+- **v2.1.8 — Universal Framegen Across All Mac Switch Titles**:
+  - Unlocked **Framegen** toggle for all `.macApp` Switch games with adaptive 30 → 60 FPS and 60 → 120 FPS frame doubling and non-technical UI.
 
 - **v2.1.7 — Zelda: Ocarina of Time Shader Split Hotfix & 160-Game Audit**:
   - Restored `/Layout2Shader/=layout`, `/Layout/=layout`, and `/Movie/=movie` to `shader_groups` in `dm/games/0400486024DEC000/game.tsv`, resolving the 167-row shader table mismatch and verifying 0 mismatches across all 160 game profiles.
@@ -156,9 +165,6 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
 - **v2.1.6 — Transaction-Safe Upstream Updater & Diablo III / II Support**:
   - Added isolated shadow staging sandbox (`_staging_upstream_sync_$$`) with Unpatch -> Merge -> Repatch architecture, P0/P1 soft degradation, and semantic regex patching in `apply_oot_patches.py`.
   - Added **Diablo III: Eternal Collection** (`d3cpk.py` Blizzard `.cpk` shader reader) and **Diablo II: Resurrected** (`casc.py` CASC reader), expanding the verified catalog to 163 titles and merging 124+ upstream Metal 4 / M1-M2 compute commits.
-
-- **v2.1.5 — Wallpaper, Multi-Controller (8P), Game Mode & iCloud Sync**:
-  - Added Custom 16:9 Background Wallpaper (Hero Artwork), Multi-Controller Gamepad Profiling (up to 8 players with console LEDs), 14-language localization, dynamic `LSSupportsGameMode` LaunchServices sync, and bi-directional iCloud `save.dmsync` auto-sync.
 
 ---
 

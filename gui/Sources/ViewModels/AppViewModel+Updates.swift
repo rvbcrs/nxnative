@@ -401,7 +401,7 @@ extension AppViewModel {
         if let cachedTag = GitLabReleaseNotesService.shared.cachedPayload()?.tagName, !cachedTag.isEmpty {
             return cachedTag
         }
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.8"
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.9"
         return "v\(ver)"
     }
 

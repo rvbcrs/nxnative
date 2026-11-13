@@ -11,7 +11,7 @@ public struct AboutLauncherView: View {
     }
     
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.8"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.9"
     }
     
     private var currentCommit: String {

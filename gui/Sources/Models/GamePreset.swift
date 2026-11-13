@@ -45,7 +45,7 @@ public struct GamePresetMetadata: Codable, Equatable {
         presetName: String,
         titleId: String? = nil,
         gameName: String? = nil,
-        appVersion: String = "2.1.8",
+        appVersion: String = "2.1.9",
         createdAt: Date = Date(),
         notes: String? = nil
     ) {
