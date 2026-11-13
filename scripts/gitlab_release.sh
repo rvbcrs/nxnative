@@ -209,6 +209,7 @@ else:
     payload = {
         "name": f"NxNative Launcher {tag_name}",
         "tag_name": tag_name,
+        "ref": "main",
         "description": desc
     }
     post_req = urllib.request.Request(rel_url, data=json.dumps(payload).encode('utf-8'), method='POST')
