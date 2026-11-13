@@ -175,6 +175,52 @@ class RenderScale(unittest.TestCase):
                                 f"register {register}",
                             )
 
+    def test_shader_groups_match_shader_map(self):
+        game_tsv = REPO / "dm/games/0400486024DEC000/game.tsv"
+        shader_map = REPO / "dm/games/0400486024DEC000/shader_map.tsv"
+        self.assertTrue(game_tsv.is_file())
+        self.assertTrue(shader_map.is_file())
+
+        rules_str = ""
+        for line in game_tsv.read_text(encoding="utf-8").splitlines():
+            if line.startswith("shader_groups\t"):
+                rules_str = line.split("\t", 1)[1].strip()
+                break
+        self.assertTrue(bool(rules_str), "shader_groups missing in game.tsv")
+
+        groups = [pair.split("=", 1) for pair in rules_str.split() if "=" in pair]
+
+        def get_group(label):
+            if label.startswith("main"):
+                return "main"
+            for k, g in groups:
+                if k in label:
+                    return g
+            return "other"
+
+        mismatches = []
+        for line in shader_map.read_text(encoding="utf-8").splitlines():
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 5 or parts[0] == "package":
+                continue
+            pkg = parts[0]
+            label = parts[4]
+            if "_" not in pkg:
+                continue
+            stage, grp_ext = pkg.split("_", 1)
+            expected_grp = grp_ext.removesuffix(".bin")
+            actual_grp = get_group(label)
+            if actual_grp != expected_grp:
+                mismatches.append((expected_grp, actual_grp, label))
+
+        self.assertEqual(
+            mismatches,
+            [],
+            f"Ocarina of Time shader_groups produced {len(mismatches)} table mismatch(es): {mismatches[:3]}",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

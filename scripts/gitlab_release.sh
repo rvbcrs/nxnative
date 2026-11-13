@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.6")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.7")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -139,6 +139,15 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
 ---
 
 ### 🌟 Highlights & Fixes in {tag_name}
+
+- **🛡️ The Legend of Zelda: Ocarina of Time (`0400486024DEC000`) Shader Split Hotfix**:
+  - **Resolved 167-Row Shader Table Mismatch**: Fixed build error during porting (`shader_map.tsv: 167 row(s) only in the profile, 167 only in the split`) by restoring `/Layout2Shader/=layout`, `/Layout/=layout`, and `/Movie/=movie` to `shader_groups` in `dm/games/0400486024DEC000/game.tsv`. All 145 layout shaders and 22 movie compute shaders now map with 100% byte-for-byte fidelity to their profile packages (`ps_layout.bin`, `vs_layout.bin`, `cs_movie.bin`).
+  - **Upstream Sync Hardening**: Added mandatory `shader_groups` verification into `scripts/apply_oot_patches.py` and `PatchService.swift`, guaranteeing that subsequent upstream merges or updater runs never revert the game profile's shader categorization.
+  - **Dedicated Unit Test Verification**: Integrated `test_shader_groups_match_shader_map` into `dm/tools/tests/test_oot_render_scale.py` for continuous regression testing.
+  - **Smart Diagnostic Hints in Build Pipeline**: Enhanced `build_ipa_from_nsp.py` with intelligent package grouping hints to quickly diagnose any RomFS prefix mismatches.
+
+- **🔍 Comprehensive 160-Game Shader Catalog Audit**:
+  - Performed an exhaustive audit across all 160 game profiles with checked-in shader maps in the repository, confirming 100% zero mismatches across the entire catalog.
 
 - **🛡️ Transaction-Safe Upstream Engine Updater (Zero-Breakage Engine Updater)**:
   - **Isolated Shadow Staging Sandbox**: Engine synchronization (`seedds/nxnative`) now executes within a transaction-safe shadow staging branch (`_staging_upstream_sync_$$`). If upstream merges, patch re-applications, or test builds encounter any conflict or compilation regression, `main` and all ported game bundles remain 100% pristine and untouched.

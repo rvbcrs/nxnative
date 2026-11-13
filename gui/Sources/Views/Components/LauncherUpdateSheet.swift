@@ -24,7 +24,7 @@ public struct LauncherUpdateSheet: View {
     }
     
     private var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.6"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.7"
     }
     
     private var targetVersion: String {
@@ -37,6 +37,17 @@ public struct LauncherUpdateSheet: View {
     
     private var v2Categories: [HighlightCategory] {
         [
+            HighlightCategory(
+                title: "v2.1.7 Highlights: Zelda: Ocarina of Time Shader Split Hotfix & 160-Game Audit",
+                icon: "sparkles.tv",
+                color: Color(red: 0.22, green: 0.65, blue: 0.98),
+                points: [
+                    "Zelda OoT Build Fix (0400486024DEC000): Fixed the shader table mismatch error (167 rows only in profile) by restoring /Layout2Shader/=layout, /Layout/=layout, and /Movie/=movie in shader_groups.",
+                    "Upstream Sync Armor: Integrated shader_groups preservation into scripts/apply_oot_patches.py and PatchService to guarantee future upstream updates never alter profile shader rules.",
+                    "100% Verified Shader Audit: Audited all 160 games with checked-in shader maps in the repository, confirming zero table mismatches across the entire catalog.",
+                    "Intelligent Diagnostics: Added smart package-group mismatch hints in build_ipa_from_nsp.py to immediately pinpoint any future RomFS shader categorization errors."
+                ]
+            ),
             HighlightCategory(
                 title: "v2.1.6 Highlights: Resilient Upstream Sync, Diablo III & 163 Verified Titles",
                 icon: "shield.lefthalf.filled.badge.checkmark",

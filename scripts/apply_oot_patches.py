@@ -151,6 +151,10 @@ def patch_game_tsv(apply: bool) -> list[str]:
         ("draw_barriers", "game"),
         ("tex_flush_upload", "on"),
         ("tex_dirty_upload", "on"),
+        (
+            "shader_groups",
+            "/Shader/=shader /Effect/=effect /Lib/=lib /Layout2Shader/=layout /Layout/=layout /UI/=layout /Movie/=movie",
+        ),
     ]
     lines = text.splitlines()
     present: dict[str, str] = {}

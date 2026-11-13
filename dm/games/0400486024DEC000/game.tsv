@@ -34,7 +34,7 @@ app_pool	0x240000000
 sys_resource	0x3000000
 
 # ---- Shader split (shader_split.py) ----
-shader_groups	/Shader/=shader /Effect/=effect /Lib/=lib /UI/=layout
+shader_groups	/Shader/=shader /Effect/=effect /Lib/=lib /Layout2Shader/=layout /Layout/=layout /UI/=layout /Movie/=movie
 shader_note	Ocarina of Time shaders
 
 # ---- Frame rate ----

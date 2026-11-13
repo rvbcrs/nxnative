@@ -2265,7 +2265,10 @@ def split_shaders(py, repo, roms, mains, pkg, env, logs, g, provisional=False, o
         diff = [n for n in names if data_rows((tmp / 'tables' / n).read_bytes()) != data_rows(g.table(n).read_bytes())]
         if diff:
             rows = '\n'.join(table_difference(n, g.table(n).read_bytes(), (tmp / 'tables' / n).read_bytes()) for n in diff)
-            raise BuildError(f'the split shader tables differ from game profile {g.id}\'s:\n{rows}\nEither these game files are not the versions the profile registers, or shader_split.py now reads them differently and the profile\'s tables were not split again (the split\'s tables: {tmp / "tables"})')
+            hint = ""
+            if "shader_map.tsv" in diff and "only in the profile" in rows and ".bin" in rows:
+                hint = "\n[Hint] If the same shaders exist but with different package names (e.g. layout vs other), check `shader_groups` in game.tsv."
+            raise BuildError(f'the split shader tables differ from game profile {g.id}\'s:\n{rows}{hint}\nEither these game files are not the versions the profile registers, or shader_split.py now reads them differently and the profile\'s tables were not split again (the split\'s tables: {tmp / "tables"})')
     rmtree(kf); rmtree(outputkf); swap_in(tmp / 'pkg', pkg); rmtree(tmp)
     note = (f'{int(m.group(1)):,} shaders' if m else '') + (f', {bad.group(1)} file(s) unreadable' if bad else '')
     if key:   # an own profile's tables are outputs too; the next split checks the profile after they were written
