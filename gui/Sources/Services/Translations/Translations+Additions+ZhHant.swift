@@ -116,6 +116,8 @@ extension Translations {
         "system.select_nonswitch_app_message": "選取要新增至遊戲庫的原生 macOS 遊戲應用程式 (.app)。",
         "system.nonswitch_dirs_help": "遞迴掃描原生 Mac 遊戲 (.app) 以組織您統一遊戲庫的資料夾。",
         "port_modal.coming_soon": "即將推出",
+        "port_modal.experimental": "實驗性",
+        "port_modal.switch2_ios_experimental_notice": "Switch 2 移植至 iOS 屬於實驗性功能。編譯將生成未簽名的 .ipa 安裝套件，需要配備 A17 Pro+ 或 A18 Pro 晶片（8GB 記憶體）的裝置。",
         "compatibility.switch_all": "所有Switch",
         "compatibility.switch1": "Nintendo Switch 1",
         "compatibility.switch2": "Nintendo Switch 2",

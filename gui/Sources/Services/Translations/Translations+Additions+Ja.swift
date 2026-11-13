@@ -121,6 +121,8 @@ extension Translations {
         "system.select_nonswitch_app_message": "ライブラリに追加するネイティブ macOS ゲーム (.app) を選択してください。",
         "system.nonswitch_dirs_help": "統合ライブラリに表示するため、ネイティブ Mac ゲーム (.app) を再帰的にスキャンするフォルダです。",
         "port_modal.coming_soon": "近日公開",
+        "port_modal.experimental": "実験的",
+        "port_modal.switch2_ios_experimental_notice": "Switch 2 の iOS への移植は実験的機能です。A17 Pro+ または A18 Pro（RAM 8GB）を搭載したデバイスが必要な未署名の .ipa パッケージを生成します。",
         "compatibility.switch_all": "すべてのSwitch",
         "compatibility.switch1": "Nintendo Switch 1",
         "compatibility.switch2": "Nintendo Switch 2",

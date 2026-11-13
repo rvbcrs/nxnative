@@ -19,7 +19,7 @@ public struct SwitchConsoleLibraryView: View {
     }
 
     private var switch2Games: [PortedGame] {
-        games.filter { $0.platform == .macApp && $0.isSwitch2 }
+        games.filter { $0.isSwitch2 }
     }
 
     private var switch1And2Games: [PortedGame] {

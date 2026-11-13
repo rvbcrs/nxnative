@@ -63,7 +63,7 @@ public final class BuildRunner {
         let pythonPath = SystemDetector.findBestPythonPath()
         
         let isDump = FileManager.default.fileExists(atPath: gameDirectory.appendingPathComponent("base/exefs/main.npdm").path) || gameDirectory.pathExtension.lowercased() == "nup"
-        let effectivePlatform: TargetPlatform = isDump ? .macApp : platform
+        let effectivePlatform: TargetPlatform = platform
         
         var arguments: [String] = [
             scriptPath,
@@ -75,7 +75,7 @@ public final class BuildRunner {
             arguments.append(contentsOf: ["-k", prodKeysPath])
         }
         
-        // Plataforma (Dumps and NUP containers are Mac-native)
+        // Target platform (Switch 1, Switch 2, dumps, and NUPs support both Mac and iOS)
         switch effectivePlatform {
         case .ios:
             arguments.append(contentsOf: ["--platform", "ios"])

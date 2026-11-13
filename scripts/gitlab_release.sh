@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.9")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.0")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -140,31 +140,30 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
 
 ### 🌟 Highlights & Fixes in {tag_name}
 
-- **🎛️ Game Presets System with Encrypted `.nxn` Sharing & Apple Liquid Glass UI**:
-  - **Encrypted `.nxn` Preset Container**: Authenticated AES-256-GCM encryption with `HKDF<SHA256>` key derivation and binary header (`NXN_PRESET\x01\x00`), enabling tamper-evident, cross-user preset sharing.
-  - **Built-in Recommended Profiles for Zelda: Ocarina of Time**:
-    - `720p/60fps (16gb Macs)`: Handheld 720p, 60 FPS, Ultra Boost (AMD CAS 35%), 16GB RAM mode, 1.00 render scale.
-    - `1080p/60fps (16gb Macs)`: Docked 1080p, 60 FPS, 0.80 render scale, Potato RomFS overlay, 16GB RAM mode.
-    - `Default Recommended`: Factory enhanced profile.
-  - **Built-in Recommended Profiles for All Mac Switch Games**:
-    - `Default Recommended (60 FPS)`, `High Performance (720p / 60 FPS)`, `Battery Saver (30 FPS)`, and `Smooth ProMotion (Framegen 120 FPS)`.
-  - **Liquid Glass Preset Bar**: Smooth dropdown picker, inline custom profile saving, export/import dialogs, and deletion for custom profiles.
-  - **Export Sanitization**: Eliminates duplicate `.nxn` extension issues when exporting files via macOS `NSSavePanel`.
+- **📱 Experimental Switch 2 & NUP Porting for iOS & iPadOS**:
+  - **Unlocked iOS Target Platform for Switch 2**: Users can now attempt porting Nintendo Switch 2 titles (`0400...`) and NUP containers directly to iOS (`.ipa`), enabling mobile testing on flagship Apple Silicon iPhones and iPads.
+  - **Dynamic Platform & Execution Routing**: `BuildRunner.swift` now dynamically routes `--platform ios` for dumps and NUP packages rather than forcing `.macApp`, properly generating `.ipa` archives with full RomFS separate support.
+  - **Interactive Liquid Glass Experimental Badges & Guidance**: Replaced the previous "Coming Soon" blocking overlay in both the Port Game modal and Build Options wizard with an interactive "Experimental" Liquid Glass capsule badge and device hardware recommendations (A17 Pro+ or A18 Pro with 8GB RAM).
+  - **Multi-Language Hardware Notice**: Added localized experimental advisories and hardware guidance across 14 supported languages in the Port modal and Build Options wizard.
+  - **Switch 2 iOS UI & Shelf Integration**: The unified library, Hero view, and carousel cards now recognize and badge Switch 2 iOS packages (`iOS (Switch 2)` / `iOS (S2)`), with seamless deployment via AirDrop, AltStore, TrollStore, or native devicectl.
+  - **Updated Hardware Compatibility Matrix**: Updated `generate_supported_games.py`, `SUPPORTED_GAMES.md`, and `CompatibilityService.swift` with Switch 2 iOS specs (`iPhone: A18 Pro (Switch 2 Exp.)`).
+
+- **🛠️ Fixes & Polish**:
+  - **Preserved User Target Platform**: Opening the port modal preserves explicit user platform selections (`.ios` or `.macApp`) rather than resetting to Mac.
+  - **Shelf Reorganization**: Updated `switch2LibraryGames` to include both Mac App and iOS IPA Switch 2 titles under unified Switch 2 browsing.
 
 ---
 
 ### 📦 Previous Release Highlights (Last 3 Releases)
 
+- **v2.1.9 — Game Presets System with Encrypted `.nxn` Sharing & Apple Liquid Glass UI**:
+  - Authenticated AES-256-GCM encryption with `HKDF<SHA256>` derivation for sharing `.nxn` presets across users, plus built-in profiles for Zelda: Ocarina of Time (720p/60fps, 1080p/60fps, Default) and all Switch titles.
+
 - **v2.1.8 — Universal Framegen Across All Mac Switch Titles**:
-  - Unlocked **Framegen** toggle for all `.macApp` Switch games with adaptive 30 → 60 FPS and 60 → 120 FPS frame doubling and non-technical UI.
+  - Unlocked Framegen toggle for all `.macApp` Switch games with adaptive 30 → 60 FPS and 60 → 120 FPS frame doubling.
 
 - **v2.1.7 — Zelda: Ocarina of Time Shader Split Hotfix & 160-Game Audit**:
-  - Restored `/Layout2Shader/=layout`, `/Layout/=layout`, and `/Movie/=movie` to `shader_groups` in `dm/games/0400486024DEC000/game.tsv`, resolving the 167-row shader table mismatch and verifying 0 mismatches across all 160 game profiles.
-  - Added `shader_groups` verification to `apply_oot_patches.py`, `PatchService.swift`, and `test_oot_render_scale.py`, plus smart package grouping hints in `build_ipa_from_nsp.py`.
-
-- **v2.1.6 — Transaction-Safe Upstream Updater & Diablo III / II Support**:
-  - Added isolated shadow staging sandbox (`_staging_upstream_sync_$$`) with Unpatch -> Merge -> Repatch architecture, P0/P1 soft degradation, and semantic regex patching in `apply_oot_patches.py`.
-  - Added **Diablo III: Eternal Collection** (`d3cpk.py` Blizzard `.cpk` shader reader) and **Diablo II: Resurrected** (`casc.py` CASC reader), expanding the verified catalog to 163 titles and merging 124+ upstream Metal 4 / M1-M2 compute commits.
+  - Restored `/Layout2Shader/=layout`, `/Layout/=layout`, and `/Movie/=movie` to `shader_groups`, resolving shader table mismatches.
 
 ---
 

@@ -139,7 +139,7 @@ def parse_game_profile_ram(tid, engine):
 
     # Min iOS Silicon
     if tid.upper().startswith("0400"):
-        ios_chip = "Mac only (Switch 2)"
+        ios_chip = "A18 Pro (Switch 2 Exp.)"
     elif min_ram == 4 or min_ram == 6:
         ios_chip = "A17 Pro+ (8GB)"
     elif min_ram == 8:

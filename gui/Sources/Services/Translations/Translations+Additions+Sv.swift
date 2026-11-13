@@ -116,6 +116,8 @@ extension Translations {
         "system.select_nonswitch_app_message": "Välj inbyggda macOS-spelapplikationer (.app) att lägga till i biblioteket.",
         "system.nonswitch_dirs_help": "Mappar som söks igenom rekursivt efter inbyggda Mac-spel (.app) för ditt enhetliga bibliotek.",
         "port_modal.coming_soon": "Kommer snart",
+        "port_modal.experimental": "Experimentell",
+        "port_modal.switch2_ios_experimental_notice": "Portning av Switch 2 till iOS är experimentell. Kompileringen skapar ett osignerat .ipa-paket som kräver en enhet med A17 Pro+ eller A18 Pro (8 GB RAM).",
         "compatibility.switch_all": "Alla Switch",
         "compatibility.switch1": "Nintendo Switch 1",
         "compatibility.switch2": "Nintendo Switch 2",

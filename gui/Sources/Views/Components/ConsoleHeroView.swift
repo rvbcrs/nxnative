@@ -177,7 +177,7 @@ public struct ConsoleGameDetailView: View {
                         } else if g.platform == .nonSwitch {
                             return "Mac Native"
                         } else {
-                            return "iOS & iPadOS IPA"
+                            return g.isSwitch2 ? "iOS (Switch 2)" : "iOS & iPadOS IPA"
                         }
                     } else if let u = unportedGame {
                         return u.isSwitch2 ? "Nintendo Switch 2" : "Nintendo Switch"

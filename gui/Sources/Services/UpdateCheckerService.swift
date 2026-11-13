@@ -62,7 +62,7 @@ public final class UpdateCheckerService {
             
             let fm = FileManager.default
             let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
-            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.9"
+            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.0"
             guard fm.fileExists(atPath: gitDir) else {
                 self.checkGitLabApiDirectly(currentVersion: currentAppVer, nxnativePath: nxnativePath, force: force) { info in
                     self.finishCheck(info: info, completion: completion)

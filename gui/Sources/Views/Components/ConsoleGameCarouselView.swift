@@ -143,7 +143,7 @@ public struct ConsoleGameCarouselView: View {
                     Spacer()
                     HStack {
                         Spacer()
-                        Text(game.platform == .macApp ? "Mac App" : "iOS IPA")
+                        Text(game.platform == .macApp ? (game.isSwitch2 ? "Switch 2" : "Mac App") : (game.isSwitch2 ? "iOS (S2)" : "iOS IPA"))
                             .font(.system(size: 9, weight: .bold, design: .rounded))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)

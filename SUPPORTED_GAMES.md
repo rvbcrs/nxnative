@@ -76,9 +76,9 @@ Currently tracking **163 tested game profiles** (157 NVN, 3 OpenGL, 4 Vulkan):
 | [Diablo II: Resurrected](dm/games/0100726014352000/README.md) | `0100726014352000` | 1.0.34.0 | Blizzard's D2R engine, FMOD • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Diablo III: Eternal Collection](dm/games/01001B300B9BE000/README.md) | `01001B300B9BE000` | 2.7.7.92380 | Blizzard's engine, FMOD • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
 | [Digimon Story Cyber Sleuth: Complete Edition](dm/games/010014E00DB56000/README.md) | `010014E00DB56000` | 1.0.3 | Media.Vision MVGL • **OpenGL** | **4 GB** | A17 Pro+ (8GB) | Playable |
-| [Donkey Kong Bananza](dm/games/040074A01BF12000/README.md) | `040074A01BF12000` | v458752 (Switch 2) | Nintendo EPD (sead / agl / gsys) • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a dump |
-| [Splatoon Raiders](dm/games/0400380020056000/README.md) | `0400380020056000` | v65536 (Switch 2) | Nintendo EPD (sead / agl / gsys) • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a dump |
-| [Star Fox](dm/games/0400E88025B1A000/README.md) | `0400E88025B1A000` | v131072 (Switch 2) | Its own engine (`vrender`, `vfs`), Wwise • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a NUP |
+| [Donkey Kong Bananza](dm/games/040074A01BF12000/README.md) | `040074A01BF12000` | v458752 (Switch 2) | Nintendo EPD (sead / agl / gsys) • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only, from a dump |
+| [Splatoon Raiders](dm/games/0400380020056000/README.md) | `0400380020056000` | v65536 (Switch 2) | Nintendo EPD (sead / agl / gsys) • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only, from a dump |
+| [Star Fox](dm/games/0400E88025B1A000/README.md) | `0400E88025B1A000` | v131072 (Switch 2) | Its own engine (`vrender`, `vfs`), Wwise • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only, from a NUP |
 | [Donkey Kong Country Returns HD](dm/games/01009D901BC56000/README.md) | `01009D901BC56000` | 1.1.0 | Unity 6000.0.28f1 IL2CPP • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
 | [Donkey Kong Country: Tropical Freeze](dm/games/0100C1F0051B6000/README.md) | `0100C1F0051B6000` | 1.0.2 | Retro Studios' engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [DRAGON BALL: Sparking! ZERO](dm/games/010035F022078000/README.md) | `010035F022078000` | 2.0.76 | Unreal Engine 5.1.1, CRIWARE • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps, up to 120 on the Mac** |
@@ -94,7 +94,7 @@ Currently tracking **163 tested game profiles** (157 NVN, 3 OpenGL, 4 Vulkan):
 | [FINAL FANTASY TACTICS - The Ivalice Chronicles](dm/games/010038B015560000/README.md) | `010038B015560000` | 1.4.0 | Square Enix's engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [FINAL FANTASY X/X-2 HD Remaster](dm/games/0100BC300CB48000/README.md) | `0100BC300CB48000` | 1.0.0 (base) | PhyreEngine (Virtuos) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Fire Emblem Engage](dm/games/0100A6301214E000/README.md) | `0100A6301214E000` | 2.0.0 | Unity 2020.3.18f1 IL2CPP, Wwise • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps** |
-| [Fire Emblem Fortune's Weave](dm/games/04007EF01F8AE000/README.md) | `04007EF01F8AE000` | v131072 (Switch 2) | Intelligent Systems' engine, NintendoWare • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a dump, up to 120 fps |
+| [Fire Emblem Fortune's Weave](dm/games/04007EF01F8AE000/README.md) | `04007EF01F8AE000` | v131072 (Switch 2) | Intelligent Systems' engine, NintendoWare • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only, from a dump, up to 120 fps |
 | [Fire Emblem: Three Houses](dm/games/010055D009F78000/README.md) | `010055D009F78000` | 1.2.0 | Koei Tecmo's KTGL • **NVN** | **8 GB** | A18+ (8GB) | ⚡ **60 fps with 1.2.0** |
 | [Ghost Trick: Phantom Detective](dm/games/010029B018432000/README.md) | `010029B018432000` | 1.0.0 (base) | Capcom's RE Engine, Wwise • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Hades](dm/games/0100535012974000/README.md) | `0100535012974000` | 1.0.38233 | Supergiant Games' engine (The Forge) • **Vulkan** | **6 GB** | A17 Pro+ (8GB) | Playable |
@@ -102,16 +102,16 @@ Currently tracking **163 tested game profiles** (157 NVN, 3 OpenGL, 4 Vulkan):
 | [Hollow Knight](dm/games/0100633007D48000/README.md) | `0100633007D48000` | 1.5.12620 | Unity 6000.0.61f1 IL2CPP, FMOD • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Hollow Knight: Silksong](dm/games/010013C00E930000/README.md) | `010013C00E930000` | 1.0.30000 | Unity 6000.0.50f1 IL2CPP • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Hyrule Warriors: Age of Calamity](dm/games/01002B00111A2000/README.md) | `01002B00111A2000` | 1.3.0 | Koei Tecmo's KTGL • **NVN** | **6 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.3.0** |
-| [Hyrule Warriors: Age of Imprisonment](dm/games/04003F40232DE000/README.md) | `04003F40232DE000` | v196608 (Switch 2) | Koei Tecmo's KTGL • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a NUP |
+| [Hyrule Warriors: Age of Imprisonment](dm/games/04003F40232DE000/README.md) | `04003F40232DE000` | v196608 (Switch 2) | Koei Tecmo's KTGL • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only, from a NUP |
 | [Hyrule Warriors: Definitive Edition](dm/games/0100AE00096EA000/README.md) | `0100AE00096EA000` | 1.0.1 | Koei Tecmo's KTGL • **NVN** | **8 GB** | A18+ (8GB) | Playable |
-| [Kirby Air Riders](dm/games/040077201BE50000/README.md) | `040077201BE50000` | v458752 (Switch 2) | Its own engine (`phx`, `Aurora`) • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a NUP |
+| [Kirby Air Riders](dm/games/040077201BE50000/README.md) | `040077201BE50000` | v458752 (Switch 2) | Its own engine (`phx`, `Aurora`) • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only, from a NUP |
 | [Kirby and the Forgotten Land](dm/games/01004D300C5AE000/README.md) | `01004D300C5AE000` | 1.1.0 | HAL Laboratory's engine (NintendoWare) • **NVN** | **8 GB** | A18+ (8GB) | Playable |
 | [Kirby Star Allies](dm/games/01007E3006DDA000/README.md) | `01007E3006DDA000` | 4.0.0a | HAL Laboratory's engine (NintendoWare) • **NVN** | **8 GB** | A18+ (8GB) | Playable |
 | [Luigi's Mansion 3](dm/games/0100DCA0064A6000/README.md) | `0100DCA0064A6000` | 1.4.0 | Next Level Games' engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.4.0** |
 | [Mario & Luigi: Brothership](dm/games/01006D0017F7A000/README.md) | `01006D0017F7A000` | 1.0.0 | Unreal Engine 4.27.2, Wwise • **NVN** | **16 GB** | A18 Pro (8GB) | up to 120 fps |
 | [Mario Golf: Super Rush](dm/games/0100C9C00E25C000/README.md) | `0100C9C00E25C000` | 4.0.0 | Camelot's engine, NintendoWare • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
-| [Mario Kart World](dm/games/0400C3F00006E000/README.md) | `0400C3F00006E000` | v0 (Switch 2) | Nintendo EPD (sead / agl / gsys, Pia) • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a dump |
-| [Mario Tennis Fever](dm/games/0400D4201C6EA000/README.md) | `0400D4201C6EA000` | v327680 (Switch 2) | Camelot's engine, NintendoWare • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a dump |
+| [Mario Kart World](dm/games/0400C3F00006E000/README.md) | `0400C3F00006E000` | v0 (Switch 2) | Nintendo EPD (sead / agl / gsys, Pia) • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only, from a dump |
+| [Mario Tennis Fever](dm/games/0400D4201C6EA000/README.md) | `0400D4201C6EA000` | v327680 (Switch 2) | Camelot's engine, NintendoWare • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only, from a dump |
 | [Mario Kart 8 Deluxe](dm/games/0100152000022000/README.md) | `0100152000022000` | 4.0.0, 4.0.1 | Nintendo (sead / agl / gsys, NintendoWare, Pia) • **NVN** | **6 GB** | A17 Pro+ (8GB) | no Mii heads |
 | [Mario + Rabbids Kingdom Battle](dm/games/010067300059A000/README.md) | `010067300059A000` | 1.9.589692 | Ubisoft Snowdrop • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Mario + Rabbids Sparks of Hope](dm/games/0100317013770000/README.md) | `0100317013770000` | 1.6.2225577 | Ubisoft Snowdrop • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
@@ -126,7 +126,7 @@ Currently tracking **163 tested game profiles** (157 NVN, 3 OpenGL, 4 Vulkan):
 | [Need for Speed: Hot Pursuit Remastered](dm/games/010029B0118E8000/README.md) | `010029B0118E8000` | 1.0.3 | Criterion's engine (Stellar Entertainment port) • **NVN** | **6 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.0.3** |
 | [NieR:Automata The End of YoRHa Edition](dm/games/010056B015FE8000/README.md) | `010056B015FE8000` | 1.0.3 | PlatinumGames' engine • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.0.3** |
 | [NieR:Automata The End of YoRHa Edition, Asian release](dm/games/0100B8E016F76000/README.md) | `0100B8E016F76000` | 1.0.3 | PlatinumGames' engine • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
-| [Nintendo Switch Sports Resort](dm/games/04008E001F098000/README.md) | `04008E001F098000` | v65536 (Switch 2) | sead / agl / gsys, Havok • **NVN2** | **16 GB** | Mac only (Switch 2) | Playable |
+| [Nintendo Switch Sports Resort](dm/games/04008E001F098000/README.md) | `04008E001F098000` | v65536 (Switch 2) | sead / agl / gsys, Havok • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Playable |
 | [OCTOPATH TRAVELER](dm/games/010057D006492000/README.md) | `010057D006492000` | 1.0.5 | Unreal Engine 4.18 • **NVN** | **6 GB** | A17 Pro+ (8GB) | ⚡ **60 fps** |
 | [Octopath Traveler 0](dm/games/01005270232F2000/README.md) | `01005270232F2000` | 1.0.5 | Unreal Engine 5 • **NVN** | **4 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.0.5** |
 | [OCTOPATH TRAVELER II](dm/games/0100A3501946E000/README.md) | `0100A3501946E000` | 1.1.1 | Unreal Engine 4.27 • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.1.1** |
@@ -142,14 +142,14 @@ Currently tracking **163 tested game profiles** (157 NVN, 3 OpenGL, 4 Vulkan):
 | [Pokémon Brilliant Diamond](dm/games/0100000011D90000/README.md) | `0100000011D90000` | 1.3.0 | Unity 2019.4.27f1 IL2CPP • **NVN** | **8 GB** | A17 Pro+ (8GB) | ⚡ **60 fps** |
 | [Pokémon Legends: Arceus](dm/games/01001F5010DFA000/README.md) | `01001F5010DFA000` | 1.1.1 | Game Freak's engine (between Sword's and Trinity) • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Pokémon Legends: Z-A](dm/games/0100F43008C44000/README.md) | `0100F43008C44000` | 2.0.2 | Game Freak's Trinity engine • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
-| [Pokémon Pokopia](dm/games/0400A3A01EE4C000/README.md) | `0400A3A01EE4C000` | v655360 (Switch 2) | Koei Tecmo's KTGL • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a dump |
+| [Pokémon Pokopia](dm/games/0400A3A01EE4C000/README.md) | `0400A3A01EE4C000` | v655360 (Switch 2) | Koei Tecmo's KTGL • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only, from a dump |
 | [Pokémon Scarlet](dm/games/0100A3D008C5C000/README.md) | `0100A3D008C5C000` | 1.0.0 | Game Freak's Trinity engine • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Pokémon Shield](dm/games/01008DB008C2C000/README.md) | `01008DB008C2C000` | 1.3.2 | Game Freak's engine (before Trinity) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Pokémon Sword](dm/games/0100ABF008968000/README.md) | `0100ABF008968000` | 1.3.2 | Game Freak's engine (before Trinity) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Pokémon Violet](dm/games/01008F6008C5E000/README.md) | `01008F6008C5E000` | 1.0.0 | Game Freak's Trinity engine • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Portal](dm/games/01007BB017812000/README.md) | `01007BB017812000` | 1.0.3 | Valve's Source engine (28 NROs) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Portal 2](dm/games/0100ABD01785C000/README.md) | `0100ABD01785C000` | 1.0.3 | Valve's Source engine (21 NROs) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
-| [PRAGMATA](dm/games/0400C76024710000/README.md) | `0400C76024710000` | v196608 (Switch 2) | RE Engine, Havok, Wwise • **NVN2** | **16 GB** | Mac only (Switch 2) | Playable |
+| [PRAGMATA](dm/games/0400C76024710000/README.md) | `0400C76024710000` | v196608 (Switch 2) | RE Engine, Havok, Wwise • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Playable |
 | [Princess Peach: Showtime!](dm/games/01007A3009184000/README.md) | `01007A3009184000` | 1.0.0 | Unreal Engine 4.27 (Good-Feel), Wwise • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.0.0** |
 | [Raging Loop](dm/games/010020400E1C2000/README.md) | `010020400E1C2000` | 1.0.0 (base) | Unity 2018.3.10f1 IL2CPP • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Red Dead Redemption](dm/games/01007820196A6000/README.md) | `01007820196A6000` | 1.0.7 | Rockstar's RAGE (Double Eleven port) • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
@@ -187,7 +187,7 @@ Currently tracking **163 tested game profiles** (157 NVN, 3 OpenGL, 4 Vulkan):
 | [The Legend of Zelda: Breath of the Wild](dm/games/01007EF00011E000/README.md) | `01007EF00011E000` | 1.9.0 | Nintendo EPD (sead / agl / gsys / ksys, Havok) • **NVN** | **8 GB** | A18+ (8GB) | ⚡ **60 fps with 1.9.0** |
 | [The Legend of Zelda: Echoes of Wisdom](dm/games/01008CF01BAAC000/README.md) | `01008CF01BAAC000` | 1.1.0 | NintendoWare (G3d / Ui2d / Vfx) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [The Legend of Zelda: Link's Awakening](dm/games/01006BB00C6F0000/README.md) | `01006BB00C6F0000` | 1.1.0 | Grezzo's engine on NintendoWare • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
-| [The Legend of Zelda: Ocarina of Time](dm/games/0400486024DEC000/README.md) | `0400486024DEC000` | v131072 (Switch 2) | Nintendo EPD's sead, agl, gsys, Havok, CRIWARE • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only, from a NUP |
+| [The Legend of Zelda: Ocarina of Time](dm/games/0400486024DEC000/README.md) | `0400486024DEC000` | v131072 (Switch 2) | Nintendo EPD's sead, agl, gsys, Havok, CRIWARE • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only, from a NUP |
 | [The Legend of Zelda: Skyward Sword HD](dm/games/01002DA013484000/README.md) | `01002DA013484000` | 1.0.1 | Nintendo's Wii-era engine, ported by Tantalus • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [The Legend of Zelda: Tears of the Kingdom](dm/games/0100F2C0115B6000/README.md) | `0100F2C0115B6000` | 1.4.3 | Nintendo EPD (sead / agl / gsys) • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.4.3** |
 | [The Rogue Prince of Persia](dm/games/01008D9022462000/README.md) | `01008D9022462000` | 1.1.0 | Unity 6000.0.64f1 IL2CPP, FMOD • **NVN** | **4 GB** | A17 Pro+ (8GB) | ⚡ **60 fps, up to 120 on the Mac** |
@@ -200,7 +200,7 @@ Currently tracking **163 tested game profiles** (157 NVN, 3 OpenGL, 4 Vulkan):
 | [Xenoblade Chronicles: Definitive Edition](dm/games/0100FF500E34A000/README.md) | `0100FF500E34A000` | 1.1.2 | Monolith's engine • **NVN** | **8 GB** | A18+ (8GB) | Playable |
 | [Xenoblade Chronicles 2](dm/games/0100E95004038000/README.md) | `0100E95004038000` | 2.1.0 | Monolith's engine • **NVN** | **8 GB** | A18+ (8GB) | Playable |
 | [Xenoblade Chronicles 3](dm/games/010074F013262000/README.md) | `010074F013262000` | 2.2.1 | Monolith's engine • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
-| [Yoshi and the Mysterious Book](dm/games/0400245021D2C000/README.md) | `0400245021D2C000` | 1.0.2 (Switch 2) | Unreal Engine 5.4.4 • **NVN2** | **16 GB** | Mac only (Switch 2) | Switch 2, Mac only |
+| [Yoshi and the Mysterious Book](dm/games/0400245021D2C000/README.md) | `0400245021D2C000` | 1.0.2 (Switch 2) | Unreal Engine 5.4.4 • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only |
 | [Yoshi's Crafted World](dm/games/01006000040C2000/README.md) | `01006000040C2000` | 1.0.1 | Unreal Engine 4.18 era (Good-Feel) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 
 ---

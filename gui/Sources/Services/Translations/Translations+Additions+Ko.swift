@@ -116,6 +116,8 @@ extension Translations {
         "system.select_nonswitch_app_message": "라이브러리에 추가할 기본 macOS 게임 애플리케이션 (.app)을 선택하십시오.",
         "system.nonswitch_dirs_help": "통합 라이브러리에 표시하기 위해 Mac 기본 게임 (.app)을 재귀적으로 검색하는 폴더입니다.",
         "port_modal.coming_soon": "출시 예정",
+        "port_modal.experimental": "실험적",
+        "port_modal.switch2_ios_experimental_notice": "Switch 2의 iOS 포팅은 실험적 기능입니다. A17 Pro+ 또는 A18 Pro(8GB RAM) 기기가 필요한 서명되지 않은 .ipa 패키지가 생성됩니다.",
         "compatibility.switch_all": "모든 Switch",
         "compatibility.switch1": "Nintendo Switch 1",
         "compatibility.switch2": "Nintendo Switch 2",

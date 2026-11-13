@@ -52,6 +52,29 @@ public struct BuildOptionsSection: View {
                         descKey: "build.platform_ios_desc"
                     )
                 }
+
+                if viewModel.platform == .ios && ((viewModel.selectedGame?.isSwitch2 == true) || (viewModel.selectedGame?.isNup == true)) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(Color.orange)
+                            .font(.system(size: 12, weight: .bold))
+                        Text(viewModel.tr("port_modal.switch2_ios_experimental_notice"))
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundColor(NXTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.orange.opacity(0.12))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(Color.orange.opacity(0.35), lineWidth: 1)
+                            )
+                    )
+                    .transition(.opacity)
+                }
             }
         }
     }
@@ -59,10 +82,9 @@ public struct BuildOptionsSection: View {
     private func platformCard(platform: TargetPlatform, icon: String, titleKey: String, descKey: String) -> some View {
         let isSelected = viewModel.platform == platform
         let isSwitch2OrNup = (viewModel.selectedGame?.isSwitch2 == true) || (viewModel.selectedGame?.isNup == true)
-        let isIosDisabled = (platform == .ios && isSwitch2OrNup)
+        let isIosExperimental = (platform == .ios && isSwitch2OrNup)
 
         return Button(action: {
-            guard !isIosDisabled else { return }
             SoundEffectService.shared.play(.click)
             viewModel.platform = platform
         }) {
@@ -71,15 +93,25 @@ public struct BuildOptionsSection: View {
                     HStack {
                         Image(systemName: icon)
                             .font(.system(size: 22, weight: .semibold))
-                            .foregroundColor(isSelected && !isIosDisabled ? (NXTheme.isNeonBlack ? .white : NXTheme.primary) : NXTheme.textSecondary)
+                            .foregroundColor(isSelected ? (NXTheme.isNeonBlack ? .white : NXTheme.primary) : NXTheme.textSecondary)
                         
                         Text(viewModel.tr(titleKey))
                             .font(.system(size: 13, weight: .bold, design: .rounded))
                             .foregroundColor(NXTheme.textPrimary)
+
+                        if isIosExperimental {
+                            Text(viewModel.tr("port_modal.experimental"))
+                                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2.5)
+                                .background(Color.orange.opacity(0.85))
+                                .clipShape(Capsule())
+                        }
                         
                         Spacer()
                         
-                        if isSelected && !isIosDisabled {
+                        if isSelected {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundColor(Color(red: 0.13, green: 0.77, blue: 0.37))
                                 .font(.system(size: 16))
@@ -92,30 +124,15 @@ public struct BuildOptionsSection: View {
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .opacity(isIosDisabled ? 0.35 : 1.0)
-
-                if isIosDisabled {
-                    Text(viewModel.tr("port_modal.coming_soon"))
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3.5)
-                        .nxGlassBar(
-                            in: Capsule(),
-                            tint: Color(red: 0.95, green: 0.48, blue: 0.16).opacity(0.75),
-                            fallbackFill: Color(red: 0.95, green: 0.48, blue: 0.16).opacity(0.90)
-                        )
-                        .shadow(color: Color.black.opacity(0.65), radius: 5, x: 0, y: 2)
-                }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isSelected && !isIosDisabled ? NXTheme.primary.opacity(0.18) : NXTheme.glassSurfaceElevated.opacity(0.5))
+                    .fill(isSelected ? NXTheme.primary.opacity(0.18) : NXTheme.glassSurfaceElevated.opacity(0.5))
             )
             .overlay {
-                if isSelected && !isIosDisabled {
+                if isSelected {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(NXTheme.primary.opacity(0.6), lineWidth: 1)
                 } else {
@@ -125,7 +142,6 @@ public struct BuildOptionsSection: View {
             }
         }
         .buttonStyle(NXPressableButtonStyle())
-        .disabled(isIosDisabled)
         .nxNoFocusRing()
     }
     

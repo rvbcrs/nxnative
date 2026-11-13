@@ -121,6 +121,8 @@ extension Translations {
         "system.select_nonswitch_app_message": "Wählen Sie native macOS-Spieleanwendungen (.app) für Ihre Bibliothek aus.",
         "system.nonswitch_dirs_help": "Ordner, die rekursiv nach nativen Mac-Spielen (.app) für Ihre einheitliche Bibliothek durchsucht werden.",
         "port_modal.coming_soon": "Demnächst",
+        "port_modal.experimental": "Experimentell",
+        "port_modal.switch2_ios_experimental_notice": "Das Portieren von Switch 2 auf iOS ist experimentell. Es wird ein unsigniertes .ipa-Paket erzeugt, das ein A17 Pro+ oder A18 Pro Gerät (8 GB RAM) erfordert.",
         "compatibility.switch_all": "Alle Switches",
         "compatibility.switch1": "Nintendo Switch 1",
         "compatibility.switch2": "Nintendo Switch 2",

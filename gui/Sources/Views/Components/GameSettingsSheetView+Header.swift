@@ -25,7 +25,7 @@ extension GameSettingsSheetView {
                     .lineLimit(1)
                 
                 HStack(spacing: 6) {
-                    Text(game.platform == .macApp ? "Mac Port" : (game.platform == .nonSwitch ? "Mac Native" : "iOS IPA"))
+                    Text(game.platform == .macApp ? "Mac Port" : (game.platform == .nonSwitch ? "Mac Native" : (game.isSwitch2 ? "iOS (Switch 2)" : "iOS IPA")))
                         .font(.system(size: 10, weight: .bold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)

@@ -121,9 +121,6 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
             if let game = selectedGame {
                 self.appName = game.name
                 self.userDidManuallyOverrideRomfsSeparate = false
-                if (game.isSwitch2 || game.isNup) && self.platform != .macApp {
-                    self.platform = .macApp
-                }
                 self.evaluateAutoRomfsSplit()
             }
         }

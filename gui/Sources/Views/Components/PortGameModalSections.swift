@@ -10,22 +10,48 @@ public struct PortPlatformSelectorView: View {
     }
     
     public var body: some View {
-        HStack(spacing: 10) {
-            platformChoiceButton(
-                platform: .macApp,
-                icon: "macbook.and.display",
-                title: viewModel.tr("port_modal.platform_mac_title"),
-                desc: viewModel.tr("port_modal.platform_mac_desc"),
-                index: 0
-            )
-            
-            platformChoiceButton(
-                platform: .ios,
-                icon: "iphone.and.arrow.forward",
-                title: viewModel.tr("port_modal.platform_ios_title"),
-                desc: viewModel.tr("port_modal.platform_ios_desc"),
-                index: 1
-            )
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                platformChoiceButton(
+                    platform: .macApp,
+                    icon: "macbook.and.display",
+                    title: viewModel.tr("port_modal.platform_mac_title"),
+                    desc: viewModel.tr("port_modal.platform_mac_desc"),
+                    index: 0
+                )
+                
+                platformChoiceButton(
+                    platform: .ios,
+                    icon: "iphone.and.arrow.forward",
+                    title: viewModel.tr("port_modal.platform_ios_title"),
+                    desc: viewModel.tr("port_modal.platform_ios_desc"),
+                    index: 1
+                )
+            }
+
+            if viewModel.platform == .ios && (viewModel.selectedGame?.isSwitch2 == true || viewModel.selectedGame?.isNup == true) {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(Color.orange)
+                        .font(.system(size: 11, weight: .bold))
+                    Text(viewModel.tr("port_modal.switch2_ios_experimental_notice"))
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundColor(NXTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.orange.opacity(0.10))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(Color.orange.opacity(0.30), lineWidth: 1)
+                        )
+                )
+                .transition(.opacity)
+            }
         }
     }
     
@@ -34,10 +60,10 @@ public struct PortPlatformSelectorView: View {
         let isFocused = viewModel.portModalFocusIndex == index
         let isSwitch2 = viewModel.selectedGame?.isSwitch2 == true
         let isNup = viewModel.selectedGame?.isNup == true
-        let isIosDisabled = (platform == .ios && (isSwitch2 || isNup))
+        let isSwitch2OrNup = isSwitch2 || isNup
+        let isIosExperimental = (platform == .ios && isSwitch2OrNup)
 
         return Button(action: {
-            guard !isIosDisabled else { return }
             SoundEffectService.shared.play(.click)
             viewModel.platform = platform
             viewModel.portModalFocusIndex = index
@@ -51,8 +77,19 @@ public struct PortPlatformSelectorView: View {
                         Text(title)
                             .font(.system(size: 12, weight: .bold, design: .rounded))
                             .foregroundColor(NXTheme.textPrimary)
+
+                        if isIosExperimental {
+                            Text(viewModel.tr("port_modal.experimental"))
+                                .font(.system(size: 8.5, weight: .heavy, design: .rounded))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.orange.opacity(0.85))
+                                .clipShape(Capsule())
+                        }
+
                         Spacer()
-                        if isSelected && !isIosDisabled {
+                        if isSelected {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundColor(Color.green)
                                 .font(.system(size: 13))
@@ -63,38 +100,22 @@ public struct PortPlatformSelectorView: View {
                         .foregroundColor(NXTheme.modalDescription)
                         .lineLimit(2)
                 }
-                .opacity(isIosDisabled ? 0.35 : 1.0)
-
-                if isIosDisabled {
-                    Text(viewModel.tr("port_modal.coming_soon"))
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3.5)
-                        .nxGlassBar(
-                            in: Capsule(),
-                            tint: Color(red: 0.95, green: 0.48, blue: 0.16).opacity(0.75),
-                            fallbackFill: Color(red: 0.95, green: 0.48, blue: 0.16).opacity(0.90)
-                        )
-                        .shadow(color: Color.black.opacity(0.65), radius: 5, x: 0, y: 2)
-                }
             }
             .padding(10)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isSelected && !isIosDisabled ? NXTheme.primary.opacity(0.18) : NXTheme.glassSurfaceElevated.opacity(0.5))
+                    .fill(isSelected ? NXTheme.primary.opacity(0.18) : NXTheme.glassSurfaceElevated.opacity(0.5))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(
-                        isFocused ? AnyShapeStyle(NXTheme.secondary) : (isSelected && !isIosDisabled ? AnyShapeStyle(NXTheme.primary.opacity(0.7)) : AnyShapeStyle(NXTheme.specularRim)),
+                        isFocused ? AnyShapeStyle(NXTheme.secondary) : (isSelected ? AnyShapeStyle(NXTheme.primary.opacity(0.7)) : AnyShapeStyle(NXTheme.specularRim)),
                         lineWidth: isFocused ? 2 : 1
                     )
             )
             .shadow(color: isFocused ? NXTheme.secondary.opacity(0.6) : Color.clear, radius: 6)
         }
         .buttonStyle(PlainButtonStyle())
-        .disabled(isIosDisabled)
         .nxNoFocusRing()
     }
 }

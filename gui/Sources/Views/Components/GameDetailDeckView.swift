@@ -28,7 +28,7 @@ public struct GameDetailDeckView: View {
                                 .font(.system(size: 20, weight: .bold, design: .rounded))
                                 .foregroundColor(NXTheme.textPrimary)
                             
-                            Text(game.platform == .macApp ? "Mac Port" : (game.platform == .nonSwitch ? "Mac Native" : "iOS IPA"))
+                            Text(game.platform == .macApp ? "Mac Port" : (game.platform == .nonSwitch ? "Mac Native" : (game.isSwitch2 ? "iOS (Switch 2)" : "iOS IPA")))
                                 .font(.system(size: 10, weight: .bold, design: .rounded))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)

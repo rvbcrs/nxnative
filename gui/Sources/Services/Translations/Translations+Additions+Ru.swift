@@ -116,6 +116,8 @@ extension Translations {
         "system.select_nonswitch_app_message": "Выберите приложения нативных игр macOS (.app) для добавления в библиотеку.",
         "system.nonswitch_dirs_help": "Папки для рекурсивного поиска нативных игр Mac (.app) в вашей единой библиотеке.",
         "port_modal.coming_soon": "Скоро",
+        "port_modal.experimental": "Экспериментально",
+        "port_modal.switch2_ios_experimental_notice": "Портирование Switch 2 на iOS является экспериментальным. При компиляции создается неподписанный пакет .ipa, для которого требуется устройство с чипом A17 Pro+ или A18 Pro (8 ГБ ОЗУ).",
         "compatibility.switch_all": "Все Switch",
         "compatibility.switch1": "Nintendo Switch 1",
         "compatibility.switch2": "Nintendo Switch 2",

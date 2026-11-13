@@ -20,7 +20,7 @@ public struct PortedGameCard: View {
             VStack(spacing: 12) {
                 // Top Platform Pill & Format
                 HStack {
-                    Text(game.platform == .macApp ? "Mac Port" : (game.platform == .nonSwitch ? "Mac Native" : "iOS IPA"))
+                    Text(game.platform == .macApp ? "Mac Port" : (game.platform == .nonSwitch ? "Mac Native" : (game.isSwitch2 ? "iOS (S2)" : "iOS IPA")))
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)

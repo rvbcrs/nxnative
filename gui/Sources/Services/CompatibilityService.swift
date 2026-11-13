@@ -655,6 +655,11 @@ public final class CompatibilityService {
             "01006C300E9F0000"  // DRAGON QUEST XI S
         ]
         
+        if upperTid.hasPrefix("0400") {
+            let s2Storage = storage == "HD: ~6 GB" ? "HD: ~10-16 GB" : storage
+            return (mac: "Mac: 16GB RAM", ios: "iPhone: A18 Pro (Switch 2 Exp.)", storage: s2Storage, minRamGB: 16, minChipTier: .a18Pro)
+        }
+        
         let mac: String
         let ios: String
         let minChipTier: IphoneChipTier

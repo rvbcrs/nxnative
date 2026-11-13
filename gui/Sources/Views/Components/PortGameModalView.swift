@@ -64,7 +64,9 @@ public struct PortGameModalView: View {
                 viewModel.selectedGameFolder = fileDir
             }
             if game.isSwitch2 || game.isNup {
-                viewModel.platform = .macApp
+                if viewModel.platform != .ios {
+                    viewModel.platform = .macApp
+                }
             }
             if viewModel.appName.isEmpty {
                 viewModel.appName = game.name
