@@ -24,7 +24,7 @@ public struct LauncherUpdateSheet: View {
     }
     
     private var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.5"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.6"
     }
     
     private var targetVersion: String {
@@ -37,6 +37,17 @@ public struct LauncherUpdateSheet: View {
     
     private var v2Categories: [HighlightCategory] {
         [
+            HighlightCategory(
+                title: "v2.1.6 Highlights: Resilient Upstream Sync, Diablo III & 163 Verified Titles",
+                icon: "shield.lefthalf.filled.badge.checkmark",
+                color: Color(red: 0.13, green: 0.77, blue: 0.37),
+                points: [
+                    "Zero-Breakage Engine Updater: Upstream synchronization from seedds/nxnative runs in an isolated staging sandbox with soft patch degradation, ensuring new game updates never fail with exit code 1 or roll back.",
+                    "Diablo III: Eternal Collection (01001B300B9BE000): Dedicated Blizzard console package reader (d3cpk.py) extracts all 1,324 shaders in ~25s for 60 FPS gameplay with 6-channel AudioOut (Update 2.7.7.92380 v1441792).",
+                    "Diablo II: Resurrected (0100726014352000): Integrated Blizzard CASC archive extractor (casc.py) for complete Maxwell shader split.",
+                    "163 Verified Playable Titles: Synchronized with the latest upstream compatibility catalog, including compute kernel threadgroup optimizations for Apple Silicon M1/M2 and Metal 4 lossless texture compression."
+                ]
+            ),
             HighlightCategory(
                 title: "v2.1.5 Highlights: Custom Background Artwork & 8-Player Gamepad Profiling",
                 icon: "photo.artframe",

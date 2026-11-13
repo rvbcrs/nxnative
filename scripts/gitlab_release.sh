@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.5")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.6")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -140,13 +140,38 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
 
 ### 🌟 Highlights & Fixes in {tag_name}
 
+- **🛡️ Transaction-Safe Upstream Engine Updater (Zero-Breakage Engine Updater)**:
+  - **Isolated Shadow Staging Sandbox**: Engine synchronization (`seedds/nxnative`) now executes within a transaction-safe shadow staging branch (`_staging_upstream_sync_$$`). If upstream merges, patch re-applications, or test builds encounter any conflict or compilation regression, `main` and all ported game bundles remain 100% pristine and untouched.
+  - **Unpatch -> Merge -> Repatch Architecture**: In-tree engine modifications are automatically reverted before merging from upstream, eliminating merge conflicts, followed by semantic re-application on the clean upstream base.
+  - **Soft Degradation (P0 vs P1 Patch Isolation)**: Critical P0 engine compatibility hooks are strictly enforced, while optional P1 visual enhancements (such as 4K render-scale for specific titles) degrade gracefully to native resolution if upstream refactors internal shaders, ensuring upstream updates (including support for new titles) are never rolled back or blocked with exit code 1.
+  - **Resilient Semantic Regex Patcher**: In-tree patching in `apply_oot_patches.py` now leverages flexible regular expression anchors, resilient against upstream whitespace, comment, and local variable shifts.
+  - **Automatic Settings & Macro Preservation**: Protects `game.py` and `settings.tsv` macros during upstream synchronization.
+
+- **🗡️ Diablo III: Eternal Collection (`01001B300B9BE000`) Support**:
+  - **Blizzard Console Package Shader Reader (`d3cpk.py`)**: Full support for extracting Maxwell NVN shaders from Blizzard's proprietary `.cpk` archives (`CPKs/*.cpk`, `Update/CPKs/*.cpk` with `0xA1B2C3D4` magic), successfully extracting all 1,324 shaders in ~25 seconds.
+  - **Verified Playable Profile**: 60 FPS gameplay, 6-channel AudioOut, memory layout (5 GB alias allocation), and complete bring-up across hero creation, Act I opening, and New Tristram. Requires Update 2.7.7.92380 (`v1441792`).
+
+- **⚔️ Diablo II: Resurrected (`0100726014352000`) Support**:
+  - **CASC Archive Reader (`casc.py`)**: Dedicated index and package splitter for extracting shaders directly from Blizzard CASC archives.
+
+- **🎮 163 Verified Playable Titles Catalog (`SUPPORTED_GAMES.md`)**:
+  - Updated compatibility matrix incorporating the latest upstream profiles from `seedds/nxnative`, expanding verified titles from 155 to 163.
+
+- **⚡ Upstream Engine Synchronizations (124+ Commits Merged)**:
+  - Metal compute kernel threadgroup sizing optimization for Apple Silicon M1/M2 (`max_total_threads_per_threadgroup` for kernels > 384 threads).
+  - Modern Metal 4 lossy/lossless texture compression compatibility fix (`MTLTextureCompressionTypeLossless`).
+
+---
+
+### ✨ Core Platform & Launcher Capabilities
+
 - **🖼️ Custom 16:9 Background Wallpaper (Hero Artwork)**:
-  - **Direct Solution for Missing Banners & Black Backgrounds**: Users can now select and apply custom 16:9 background wallpapers directly in the Game Settings modal, right alongside the game cover artwork.
+  - **Direct Solution for Missing Banners & Black Backgrounds**: Users can select and apply custom 16:9 background wallpapers directly in the Game Settings modal, right alongside the game cover artwork.
   - **Universal Format Support (PNG, JPG, JPEG, WebP, SVG)**: Automatic hardware-accelerated downsampling and high-resolution rasterization to 1080p widescreen with real-time UI cross-fade.
   - **One-Click Reversion**: Easy reset button to revert back to default official artwork at any time.
 
 - **🎮 Multi-Controller Gamepad Profiling (Up to 8 Players)**:
-  - **Interactive Controller Slot Manager**: Added a sleek Apple Liquid Glass `+ Add Controller` button to configure up to 8 gamepads (P1 through P8) individually for any game.
+  - **Interactive Controller Slot Manager**: Apple Liquid Glass `+ Add Controller` button to configure up to 8 gamepads (P1 through P8) individually for any game.
   - **Console-Grade Player LED Indicators**: Visual player capsules with distinct console-inspired indicator LEDs (Blue, Red, Green, Yellow, Purple, Cyan, Orange, Pink) and seamless individual profile assignment.
   - **Dynamic Slot Removal**: Secondary controllers can be effortlessly added or removed, instantly synchronizing with game runtime and launch mapping configurations.
 
@@ -154,21 +179,13 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
   - Full translations for all new artwork and multi-controller controls across English, Portuguese (BR/PT), Spanish, French, German, Italian, Japanese, Korean, Polish, Russian, Swedish, and Chinese (Simplified/Traditional).
 
 - **⚡ Dynamic macOS Game Mode Synchronization (`LSSupportsGameMode`)**:
-  - **Automatic Fullscreen Game Mode**: Seamlessly synchronizes `LSSupportsGameMode` and `LSApplicationCategoryType = public.app-category.games` in `Contents/Info.plist` for ported `.app` game bundles based on runtime configuration and fullscreen launch preferences.
-  - **Instant LaunchServices Notification**: Automatically notifies macOS LaunchServices via bounded `lsregister -f` calls upon saving configuration or launching a game, allowing `gamepolicyd` to activate Apple Game Mode (exclusive CPU/GPU scheduling, reduced controller latency, and Game Mode system banner) without requiring macOS reboots or cache flushing.
+  - **Automatic Fullscreen Game Mode**: Synchronizes `LSSupportsGameMode` and `LSApplicationCategoryType = public.app-category.games` in `Contents/Info.plist` for ported `.app` game bundles.
+  - **Instant LaunchServices Notification**: Automatically notifies macOS LaunchServices via bounded `lsregister -f` calls upon saving configuration or launching a game, activating Apple Game Mode (exclusive CPU/GPU scheduling, reduced controller latency, and Game Mode system banner).
 
 - **☁️ Unified Mac & iOS Cross-Platform Save Synchronization (`save.dmsync`)**:
-  - **Bi-Directional iCloud Auto-Sync**: Unifies local Mac game saves (`~/Library/Application Support/nxnative/saves/<titleId>`) with iOS companion devices running `DmShell.app` via background `save.dmsync` iCloud Drive synchronization.
-  - **Exclusive Single-Copy Cloud Sync**: Protects against diverging or colliding save states between desktop and mobile devices.
-  - **Anti-Stale Stub Safety**: Intelligent candidate directory resolution guards against pulling empty or stale stub cloud saves, ensuring game progress is never overwritten by uninitialized sessions.
-  - **Automated iCloud Legacy Cleanup**: Automatically cleans up legacy or orphaned duplicate iCloud save directory trees.
-
-- **🏷️ Visual Save Directory Badging in Finder & iCloud**:
-  - **Custom Folder Box Art Icons**: Automatically stamps high-resolution game cover badges directly onto each Title ID save directory in both macOS Finder (`~/Library/Application Support/nxnative/saves/<titleId>`) and iCloud Drive, making save folders visually identifiable at a glance.
-
-- **🛡️ Storage Path Loop Prevention & Stability**:
-  - **Recursive Copy Loop Guard**: Added strict hierarchy checks in the Application Support directory picker to prevent infinite recursive directory copy loops when parent or child directories are selected.
-  - **Error Recovery & Normalization**: Path normalization and graceful fallback to default storage locations ensure reliable setup even under restricted permissions.
+  - **Bi-Directional iCloud Auto-Sync**: Unifies local Mac game saves with iOS companion devices running `DmShell.app` via background `save.dmsync` iCloud Drive synchronization.
+  - **Anti-Stale Stub Safety**: Intelligent candidate directory resolution guards against pulling empty or stale stub cloud saves.
+  - **Custom Folder Box Art Icons**: Stamps high-resolution game cover badges directly onto each Title ID save directory in Finder and iCloud Drive.
 
 ---
 
