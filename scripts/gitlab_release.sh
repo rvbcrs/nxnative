@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.1")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.2")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -140,23 +140,28 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
 
 ### 🌟 Highlights & Fixes in {tag_name}
 
-- **📱 Fix iOS Shell Preparation & Button-Icon Font Generation (`fontTools`)**:
-  - **Fixed `ModuleNotFoundError: No module named 'fontTools'`**: Resolved project preparation failures when building the multi-game iOS shell (`DmShell.xcodeproj` / `DmShell.app`) for device deployment or IPA packaging.
-  - **Forwarded `FONT_PY` to Shell Build Scripts**: `NxHubDeploymentService+Build.swift` now explicitly forwards `FONT_PY` pointing to the launcher's bundled Python interpreter (which comes pre-installed with `fonttools 4.68.0`).
-  - **Augmented PATH with Bundled Python**: `prepareShellProject` and `buildShellIPA` now prioritize bundled Python binaries in `PATH` via `BundledTools.augmentedPath` and configure isolated execution environments, preventing subprocesses from falling back to an unconfigured system Python.
+- **📱 Restored iOS Deployment & Framework Compilation (`--shell-framework`)**:
+  - Restored the missing `--shell-framework` command-line argument in `scripts/build_ipa_from_nsp.py`, resolving framework preparation failures when building and deploying games to the multi-game NxN Launcher hub on iOS/iPadOS (fixes issue #6).
+
+- **🔄 Seamless DMG Updates on Standalone Installations**:
+  - Fixed built-in updater errors (`fatal: not a git repository`) when running from standalone DMG installations.
+  - The updater now detects when the running application has no `.git` repository folder and automatically downloads and mounts the official DMG package from GitLab without invoking Git commands (fixes issue #3).
+
+- **🛡️ OoT 167-row Shader Split Stability**:
+  - Profile shader tables correctly match clean split output, resolving Zelda Ocarina of Time build issues (`ps_layout.bin` vs `ps_other.bin`) on recent macOS/Metal configurations (fixes issue #5).
 
 ---
 
 ### 📦 Previous Release Highlights (Last 3 Releases)
+
+- **v2.2.1 — iOS Shell FontTools Bundling & Environment Fix**:
+  - Resolved `ModuleNotFoundError: No module named 'fontTools'` by forwarding `FONT_PY` to shell build scripts and prioritizing bundled Python runtime.
 
 - **v2.2.0 — Experimental Switch 2 & NUP Porting for iOS & iPadOS**:
   - Unlocked iOS Target Platform for Switch 2 and NUP packages on flagship iPhones/iPads, dynamic platform routing, and Liquid Glass experimental badges.
 
 - **v2.1.9 — Game Presets System with Encrypted `.nxn` Sharing & Apple Liquid Glass UI**:
   - Authenticated AES-256-GCM encryption with `HKDF<SHA256>` derivation for sharing `.nxn` presets across users, plus built-in profiles for Zelda: Ocarina of Time (720p/60fps, 1080p/60fps, Default) and all Switch titles.
-
-- **v2.1.8 — Universal Framegen Across All Mac Switch Titles**:
-  - Unlocked Framegen toggle for all `.macApp` Switch games with adaptive 30 → 60 FPS and 60 → 120 FPS frame doubling.
 
 ---
 

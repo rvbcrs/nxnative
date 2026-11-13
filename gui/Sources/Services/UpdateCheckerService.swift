@@ -62,7 +62,7 @@ public final class UpdateCheckerService {
             
             let fm = FileManager.default
             let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
-            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.1"
+            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.2"
             guard fm.fileExists(atPath: gitDir) else {
                 self.checkGitLabApiDirectly(currentVersion: currentAppVer, nxnativePath: nxnativePath, force: force) { info in
                     self.finishCheck(info: info, completion: completion)
@@ -168,6 +168,11 @@ public final class UpdateCheckerService {
         }
         guard !isUpdating else {
             completion(false, "Update already in progress")
+            return
+        }
+        let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
+        guard FileManager.default.fileExists(atPath: gitDir) else {
+            completion(false, "Directory is not a Git repository. Please install updates using the official DMG release.")
             return
         }
         isUpdating = true
@@ -296,6 +301,11 @@ public final class UpdateCheckerService {
         }
         guard !isUpdating else {
             completion(false, "Update or sync already in progress")
+            return
+        }
+        let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
+        guard FileManager.default.fileExists(atPath: gitDir) else {
+            completion(false, "Directory is not a Git repository. Cloning the repository is required to sync upstream commits.")
             return
         }
         isUpdating = true

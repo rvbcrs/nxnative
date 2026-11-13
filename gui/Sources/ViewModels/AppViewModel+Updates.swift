@@ -54,7 +54,9 @@ extension AppViewModel {
             return
         }
         
-        if !isNxnativeValid || nxnativePath.isEmpty {
+        let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
+        let isGitRepo = FileManager.default.fileExists(atPath: gitDir)
+        if !isNxnativeValid || nxnativePath.isEmpty || !isGitRepo {
             downloadAndInstallDmgUpdate(autoRelaunch: autoRelaunch)
             return
         }
@@ -298,6 +300,13 @@ extension AppViewModel {
             return
         }
         guard isNxnativeValid, !nxnativePath.isEmpty else { return }
+        let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
+        guard FileManager.default.fileExists(atPath: gitDir) else {
+            let msg = "Syncing upstream requires a Git repository clone."
+            self.updateErrorBanner = msg
+            self.logs.append(LogEntry(level: .warning, message: "[Sync] \(msg)"))
+            return
+        }
         isSyncingUpstream = true
         updateErrorBanner = nil
         updateSuccessBanner = nil
@@ -401,7 +410,7 @@ extension AppViewModel {
         if let cachedTag = GitLabReleaseNotesService.shared.cachedPayload()?.tagName, !cachedTag.isEmpty {
             return cachedTag
         }
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.1"
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.2"
         return "v\(ver)"
     }
 
