@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 // MARK: - Header, Game Management & Modal Dismiss Handlers
 extension GameSettingsSheetView {
@@ -97,83 +98,193 @@ extension GameSettingsSheetView {
     }
     
     func coverArtworkSection() -> some View {
-        let isCustom = GameCoverService.shared.hasCustomCover(for: game)
+        let isCustomCover = GameCoverService.shared.hasCustomCover(for: game)
         let currentCover = GameCoverService.shared.coverImage(for: game) ?? NSWorkspace.shared.icon(forFile: game.url.path)
-        
+        let isCustomBg = GameCoverService.shared.hasCustomBackground(for: game)
+        let currentBg = GameCoverService.shared.backgroundImage(for: game)
+
         return settingCard(
             rowIndex: -1,
             title: viewModel.tr("settings_modal.cover_title"),
             icon: "photo.on.rectangle.angled",
             iconColor: Color(red: 0.95, green: 0.45, blue: 0.75)
         ) {
-            HStack(spacing: 16) {
-                Image(nsImage: currentCover)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 55, height: 78)
+            VStack(alignment: .leading, spacing: 14) {
+                // MARK: - 1. Cover Artwork (Portrait)
+                HStack(spacing: 16) {
+                    Image(nsImage: currentCover)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 55, height: 78)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(NXTheme.specularRim, lineWidth: 1)
+                        )
+                        .shadow(color: Color.black.opacity(0.4), radius: 6, x: 0, y: 2)
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Text(isCustomCover ? viewModel.tr("settings_modal.cover_custom_active") : viewModel.tr("settings_modal.cover_auto_active"))
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundColor(isCustomCover ? NXTheme.secondary : NXTheme.textPrimary)
+
+                            if isCustomCover {
+                                Text(viewModel.tr("settings_modal.cover_custom_badge"))
+                                    .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(NXTheme.secondary.opacity(0.25))
+                                    .foregroundColor(NXTheme.secondary)
+                                    .clipShape(Capsule())
+                            }
+                        }
+
+                        Text(isCustomCover
+                             ? viewModel.tr("settings_modal.cover_custom_desc")
+                             : viewModel.tr("settings_modal.cover_auto_desc"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(NXTheme.modalDescription)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        NXGlassContainer(spacing: 8) {
+                            HStack(spacing: 8) {
+                                Button(viewModel.tr("settings_modal.cover_choose_btn")) {
+                                    let panel = NSOpenPanel()
+                                    panel.title = viewModel.tr("settings_modal.cover_panel_title")
+                                    panel.allowedContentTypes = [
+                                        .jpeg,
+                                        .png,
+                                        .webP,
+                                        UTType(filenameExtension: "svg") ?? .image,
+                                        .image
+                                    ]
+                                    panel.allowsMultipleSelection = false
+                                    panel.canChooseDirectories = false
+                                    if panel.runModal() == .OK, let url = panel.url {
+                                        SoundEffectService.shared.play(.click)
+                                        _ = GameCoverService.shared.setCustomCover(imageURL: url, for: game)
+                                        SaveSyncService.shared.applySaveDirectoryIcons(for: game)
+                                    }
+                                }
+                                .buttonStyle(NXSecondaryButtonStyle())
+                                .controlSize(.small)
+
+                                if isCustomCover {
+                                    Button(viewModel.tr("settings_modal.cover_reset_btn")) {
+                                        SoundEffectService.shared.play(.click)
+                                        GameCoverService.shared.resetCustomCover(for: game)
+                                        SaveSyncService.shared.applySaveDirectoryIcons(for: game)
+                                    }
+                                    .buttonStyle(NXSecondaryButtonStyle())
+                                    .controlSize(.small)
+                                    .foregroundColor(Color(red: 1.0, green: 0.4, blue: 0.4))
+                                }
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
+                    Spacer()
+                }
+
+                Divider().background(Color.white.opacity(0.12))
+
+                // MARK: - 2. Background Artwork (Widescreen 16:9)
+                HStack(spacing: 16) {
+                    Group {
+                        if let bgImg = currentBg {
+                            Image(nsImage: bgImg)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(width: 96, height: 54)
+                                .clipped()
+                        } else {
+                            ZStack {
+                                LinearGradient(
+                                    colors: [Color.black.opacity(0.7), NXTheme.primary.opacity(0.3)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                                VStack(spacing: 3) {
+                                    Image(systemName: "photo.badge.plus")
+                                        .font(.system(size: 15))
+                                        .foregroundColor(NXTheme.textMuted)
+                                    Text(viewModel.tr("settings_modal.background_no_image"))
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundColor(NXTheme.textMuted)
+                                }
+                            }
+                            .frame(width: 96, height: 54)
+                        }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .stroke(NXTheme.specularRim, lineWidth: 1)
                     )
                     .shadow(color: Color.black.opacity(0.4), radius: 6, x: 0, y: 2)
-                
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 6) {
-                        Text(isCustom ? viewModel.tr("settings_modal.cover_custom_active") : viewModel.tr("settings_modal.cover_auto_active"))
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundColor(isCustom ? NXTheme.secondary : NXTheme.textPrimary)
-                        
-                        if isCustom {
-                            Text(viewModel.tr("settings_modal.cover_custom_badge"))
-                                .font(.system(size: 8, weight: .heavy, design: .monospaced))
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 1)
-                                .background(NXTheme.secondary.opacity(0.25))
-                                .foregroundColor(NXTheme.secondary)
-                                .clipShape(Capsule())
-                        }
-                    }
-                    
-                    Text(isCustom
-                         ? viewModel.tr("settings_modal.cover_custom_desc")
-                         : viewModel.tr("settings_modal.cover_auto_desc"))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(NXTheme.modalDescription)
-                        .fixedSize(horizontal: false, vertical: true)
-                    
-                    NXGlassContainer(spacing: 8) {
-                        HStack(spacing: 8) {
-                            Button(viewModel.tr("settings_modal.cover_choose_btn")) {
-                                let panel = NSOpenPanel()
-                                panel.title = viewModel.tr("settings_modal.cover_panel_title")
-                                panel.allowedContentTypes = [.jpeg, .png, .webP, .image]
-                                panel.allowsMultipleSelection = false
-                                panel.canChooseDirectories = false
-                                if panel.runModal() == .OK, let url = panel.url {
-                                    SoundEffectService.shared.play(.click)
-                                    _ = GameCoverService.shared.setCustomCover(imageURL: url, for: game)
-                                    SaveSyncService.shared.applySaveDirectoryIcons(for: game)
-                                }
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Text(isCustomBg ? viewModel.tr("settings_modal.background_custom_active") : viewModel.tr("settings_modal.background_auto_active"))
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundColor(isCustomBg ? NXTheme.secondary : NXTheme.textPrimary)
+
+                            if isCustomBg {
+                                Text(viewModel.tr("settings_modal.cover_custom_badge"))
+                                    .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(NXTheme.secondary.opacity(0.25))
+                                    .foregroundColor(NXTheme.secondary)
+                                    .clipShape(Capsule())
                             }
-                            .buttonStyle(NXSecondaryButtonStyle())
-                            .controlSize(.small)
-                            
-                            if isCustom {
-                                Button(viewModel.tr("settings_modal.cover_reset_btn")) {
-                                    SoundEffectService.shared.play(.click)
-                                    GameCoverService.shared.resetCustomCover(for: game)
-                                    SaveSyncService.shared.applySaveDirectoryIcons(for: game)
+                        }
+
+                        Text(isCustomBg
+                             ? viewModel.tr("settings_modal.background_custom_desc")
+                             : viewModel.tr("settings_modal.background_auto_desc"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(NXTheme.modalDescription)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        NXGlassContainer(spacing: 8) {
+                            HStack(spacing: 8) {
+                                Button(viewModel.tr("settings_modal.background_choose_btn")) {
+                                    let panel = NSOpenPanel()
+                                    panel.title = viewModel.tr("settings_modal.background_panel_title")
+                                    panel.allowedContentTypes = [
+                                        .jpeg,
+                                        .png,
+                                        .webP,
+                                        UTType(filenameExtension: "svg") ?? .image,
+                                        .image
+                                    ]
+                                    panel.allowsMultipleSelection = false
+                                    panel.canChooseDirectories = false
+                                    if panel.runModal() == .OK, let url = panel.url {
+                                        SoundEffectService.shared.play(.click)
+                                        _ = GameCoverService.shared.setCustomBackground(imageURL: url, for: game)
+                                    }
                                 }
                                 .buttonStyle(NXSecondaryButtonStyle())
                                 .controlSize(.small)
-                                .foregroundColor(Color(red: 1.0, green: 0.4, blue: 0.4))
+
+                                if isCustomBg {
+                                    Button(viewModel.tr("settings_modal.background_reset_btn")) {
+                                        SoundEffectService.shared.play(.click)
+                                        GameCoverService.shared.resetCustomBackground(for: game)
+                                    }
+                                    .buttonStyle(NXSecondaryButtonStyle())
+                                    .controlSize(.small)
+                                    .foregroundColor(Color(red: 1.0, green: 0.4, blue: 0.4))
+                                }
                             }
                         }
+                        .padding(.top, 2)
                     }
-                    .padding(.top, 2)
+                    Spacer()
                 }
-                Spacer()
             }
         }
     }

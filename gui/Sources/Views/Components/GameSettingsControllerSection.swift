@@ -4,19 +4,53 @@ struct GameSettingsControllerSection: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var profileManager = InputProfileManager.shared
     let rowIndex: Int
-    @State private var selectedPlayerIndex: Int = 0
+
+    private var configuredSlots: [Int] {
+        var slots = Set<Int>([0])
+        if let map = viewModel.activeSettingsConfig.playerProfileIds {
+            for key in map.keys {
+                if let idx = Int(key), idx >= 0, idx < 8 {
+                    slots.insert(idx)
+                }
+            }
+        }
+        return slots.sorted()
+    }
+
+    private func playerColor(for index: Int) -> Color {
+        switch index {
+        case 0: return Color(red: 0.20, green: 0.60, blue: 1.00) // Blue (P1)
+        case 1: return Color(red: 1.00, green: 0.35, blue: 0.35) // Red (P2)
+        case 2: return Color(red: 0.20, green: 0.85, blue: 0.50) // Green (P3)
+        case 3: return Color(red: 1.00, green: 0.80, blue: 0.20) // Yellow (P4)
+        case 4: return Color(red: 0.70, green: 0.40, blue: 0.95) // Purple (P5)
+        case 5: return Color(red: 0.20, green: 0.85, blue: 0.90) // Cyan (P6)
+        case 6: return Color(red: 1.00, green: 0.55, blue: 0.20) // Orange (P7)
+        default: return Color(red: 0.95, green: 0.45, blue: 0.70) // Pink (P8)
+        }
+    }
+
+    private func addNextControllerSlot() {
+        let current = Set(configuredSlots)
+        guard let next = (0..<8).first(where: { !current.contains($0) }) else { return }
+        var map = viewModel.activeSettingsConfig.playerProfileIds ?? [:]
+        let defaultProf = profileManager.profile(forPlayer: next)
+        map[String(next)] = defaultProf.id.uuidString
+        viewModel.activeSettingsConfig.playerProfileIds = map
+    }
+
+    private func removeControllerSlot(_ pIdx: Int) {
+        SoundEffectService.shared.play(.click)
+        var map = viewModel.activeSettingsConfig.playerProfileIds ?? [:]
+        map.removeValue(forKey: String(pIdx))
+        viewModel.activeSettingsConfig.playerProfileIds = map.isEmpty ? nil : map
+        if pIdx == 0 {
+            viewModel.activeSettingsConfig.controllerProfileId = nil
+        }
+    }
 
     var body: some View {
         let isRowFocused = viewModel.settingsModalFocusIndex == rowIndex
-        let pKey = String(selectedPlayerIndex)
-        let playerProfileId = viewModel.activeSettingsConfig.playerProfileIds?[pKey] ?? (selectedPlayerIndex == 0 ? viewModel.activeSettingsConfig.controllerProfileId : nil)
-        let selectedProfile = playerProfileId.flatMap { idStr in
-            UUID(uuidString: idStr).flatMap { uuid in
-                profileManager.profiles.first(where: { $0.id == uuid })
-            }
-        }
-        let globalLabel = String(format: viewModel.tr("settings_modal.controller_profile_global"), profileManager.profile(forPlayer: selectedPlayerIndex).name)
-        let currentLabel = selectedProfile?.name ?? globalLabel
         let isEnabled = viewModel.activeSettingsConfig.enableGamepadProfile
 
         VStack(alignment: .leading, spacing: 12) {
@@ -39,108 +73,180 @@ struct GameSettingsControllerSection: View {
             if isEnabled {
                 Divider().background(Color.white.opacity(0.12))
 
-                HStack(spacing: 8) {
-                    Text(viewModel.tr("settings_modal.controller_profile_desc"))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(isRowFocused ? .white : .white.opacity(0.88))
-                    
-                    Spacer(minLength: 8)
-                    
-                    // Player Selector Dropdown (P1..P8)
-                    Menu {
-                        ForEach(0..<8, id: \.self) { pIdx in
-                            Button(action: {
-                                SoundEffectService.shared.play(.click)
-                                selectedPlayerIndex = pIdx
-                            }) {
-                                if selectedPlayerIndex == pIdx {
-                                    Label("Player \(pIdx + 1)", systemImage: "checkmark")
-                                } else {
-                                    Text("Player \(pIdx + 1)")
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "person.fill")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(NXTheme.primary)
-                            Text("P\(selectedPlayerIndex + 1)")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                // Header: Configured Controllers Counter + Add Button (+)
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(String(format: viewModel.tr("settings_modal.controller_configured_count"), configuredSlots.count))
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
                                 .foregroundColor(.white)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundColor(.white.opacity(0.7))
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .contentShape(Capsule())
-                        .nxGlassInteractive(in: Capsule(), fallbackFill: NXTheme.glassSurfaceElevated)
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(NXPressableButtonStyle())
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .nxNoFocusRing()
 
-                    // Profile Selector for this player
-                    Menu {
+                            Text("Max 8")
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(NXTheme.primary.opacity(0.20))
+                                .foregroundColor(NXTheme.primary)
+                                .clipShape(Capsule())
+                        }
+                        Text(viewModel.tr("settings_modal.controller_profile_desc"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    if configuredSlots.count < 8 {
                         Button(action: {
                             SoundEffectService.shared.play(.click)
-                            var map = viewModel.activeSettingsConfig.playerProfileIds ?? [:]
-                            map.removeValue(forKey: pKey)
-                            viewModel.activeSettingsConfig.playerProfileIds = map.isEmpty ? nil : map
-                            if selectedPlayerIndex == 0 {
-                                viewModel.activeSettingsConfig.controllerProfileId = nil
-                            }
+                            addNextControllerSlot()
                         }) {
-                            if selectedProfile == nil {
-                                Label(globalLabel, systemImage: "checkmark")
-                            } else {
-                                Text(globalLabel)
+                            HStack(spacing: 5) {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.system(size: 12, weight: .bold))
+                                Text(viewModel.tr("settings_modal.controller_add_btn"))
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .foregroundColor(NXTheme.primary)
+                            .contentShape(Capsule())
+                            .nxGlassInteractive(in: Capsule(), fallbackFill: NXTheme.glassSurfaceElevated)
+                        }
+                        .buttonStyle(NXPressableButtonStyle())
+                        .nxNoFocusRing()
+                    } else {
+                        Text(viewModel.tr("settings_modal.controller_max_reached"))
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .foregroundColor(NXTheme.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(NXTheme.secondary.opacity(0.18))
+                            .clipShape(Capsule())
+                    }
+                }
+
+                // Configured Controller Slots (1 up to 8)
+                VStack(spacing: 8) {
+                    ForEach(configuredSlots, id: \.self) { pIdx in
+                        let pKey = String(pIdx)
+                        let playerProfileId = viewModel.activeSettingsConfig.playerProfileIds?[pKey] ?? (pIdx == 0 ? viewModel.activeSettingsConfig.controllerProfileId : nil)
+                        let selectedProfile = playerProfileId.flatMap { idStr in
+                            UUID(uuidString: idStr).flatMap { uuid in
+                                profileManager.profiles.first(where: { $0.id == uuid })
                             }
                         }
-                        Divider()
-                        ForEach(profileManager.profiles) { prof in
-                            Button(action: {
-                                SoundEffectService.shared.play(.click)
-                                var map = viewModel.activeSettingsConfig.playerProfileIds ?? [:]
-                                map[pKey] = prof.id.uuidString
-                                viewModel.activeSettingsConfig.playerProfileIds = map
-                                if selectedPlayerIndex == 0 {
-                                    viewModel.activeSettingsConfig.controllerProfileId = prof.id.uuidString
-                                }
-                            }) {
-                                if selectedProfile?.id == prof.id {
-                                    Label(prof.name, systemImage: "checkmark")
-                                } else {
-                                    Text(prof.name)
-                                }
+                        let globalLabel = String(format: viewModel.tr("settings_modal.controller_profile_global"), profileManager.profile(forPlayer: pIdx).name)
+                        let currentLabel = selectedProfile?.name ?? globalLabel
+
+                        HStack(spacing: 10) {
+                            // Player Badge (LED color + icon + text)
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(playerColor(for: pIdx))
+                                    .frame(width: 8, height: 8)
+                                    .shadow(color: playerColor(for: pIdx).opacity(0.6), radius: 3)
+
+                                Image(systemName: "gamecontroller.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(playerColor(for: pIdx))
+
+                                Text("P\(pIdx + 1)")
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white)
                             }
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "gamecontroller.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(.white)
-                            Text(currentLabel)
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(playerColor(for: pIdx).opacity(0.15))
+                            .clipShape(Capsule())
+                            .overlay(
+                                Capsule()
+                                    .stroke(playerColor(for: pIdx).opacity(0.35), lineWidth: 1)
+                            )
+
+                            Text(String(format: viewModel.tr("settings_modal.controller_player_label"), pIdx + 1, pIdx + 1))
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .foregroundColor(.white.opacity(0.9))
                                 .lineLimit(1)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundColor(.white.opacity(0.7))
+
+                            Spacer(minLength: 6)
+
+                            // Profile Selector Menu
+                            Menu {
+                                Button(action: {
+                                    SoundEffectService.shared.play(.click)
+                                    var map = viewModel.activeSettingsConfig.playerProfileIds ?? [:]
+                                    map.removeValue(forKey: pKey)
+                                    viewModel.activeSettingsConfig.playerProfileIds = map.isEmpty ? nil : map
+                                    if pIdx == 0 {
+                                        viewModel.activeSettingsConfig.controllerProfileId = nil
+                                    }
+                                }) {
+                                    if selectedProfile == nil {
+                                        Label(globalLabel, systemImage: "checkmark")
+                                    } else {
+                                        Text(globalLabel)
+                                    }
+                                }
+                                Divider()
+                                ForEach(profileManager.profiles) { prof in
+                                    Button(action: {
+                                        SoundEffectService.shared.play(.click)
+                                        var map = viewModel.activeSettingsConfig.playerProfileIds ?? [:]
+                                        map[pKey] = prof.id.uuidString
+                                        viewModel.activeSettingsConfig.playerProfileIds = map
+                                        if pIdx == 0 {
+                                            viewModel.activeSettingsConfig.controllerProfileId = prof.id.uuidString
+                                        }
+                                    }) {
+                                        if selectedProfile?.id == prof.id {
+                                            Label(prof.name, systemImage: "checkmark")
+                                        } else {
+                                            Text(prof.name)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "slider.horizontal.3")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundColor(.white.opacity(0.8))
+                                    Text(currentLabel)
+                                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                                        .foregroundColor(.white)
+                                        .lineLimit(1)
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundColor(.white.opacity(0.7))
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .contentShape(Capsule())
+                                .nxGlassInteractive(in: Capsule(), fallbackFill: NXTheme.glassSurfaceElevated)
+                            }
+                            .menuStyle(.button)
+                            .buttonStyle(NXPressableButtonStyle())
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .nxNoFocusRing()
+
+                            // Remove controller button (for slots > 0)
+                            if pIdx > 0 {
+                                Button(action: {
+                                    removeControllerSlot(pIdx)
+                                }) {
+                                    Image(systemName: "minus.circle.fill")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundColor(Color(red: 1.0, green: 0.35, blue: 0.35))
+                                }
+                                .buttonStyle(.plain)
+                                .help(viewModel.tr("settings_modal.controller_remove_btn"))
+                            }
                         }
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .contentShape(Capsule())
-                        .nxGlassInteractive(in: Capsule(), fallbackFill: NXTheme.glassSurfaceElevated)
+                        .padding(.vertical, 6)
+                        .nxGlassBar(in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
-                    .menuStyle(.button)
-                    .buttonStyle(NXPressableButtonStyle())
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .nxNoFocusRing()
                 }
             } else {
                 HStack(spacing: 8) {

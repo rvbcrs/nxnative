@@ -243,11 +243,25 @@ public final class ArtworkStore: ObservableObject {
     }
 
     public func loadWidescreenHero(for game: PortedGame) -> NSImage? {
-        if game.platform == .nonSwitch {
-            let cacheKey = "hero_\(game.uniqueKey.uppercased())" as NSString
-            if let cached = heroCache.object(forKey: cacheKey) {
-                return cached
+        let tid = (game.platform == .nonSwitch)
+            ? nil
+            : (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
+        let cacheKey = "hero_\(tid ?? game.uniqueKey.uppercased())" as NSString
+        if let cached = heroCache.object(forKey: cacheKey) {
+            return cached
+        }
+
+        // 0. User custom background artwork has absolute top priority
+        if GameCoverService.shared.hasCustomBackground(for: game) {
+            let customBg = GameCoverService.shared.customBackgroundURL(for: game)
+            if let img = ImageDownsampler.downsample(url: customBg, maxPixelSize: 1920) ?? NSImage(contentsOf: customBg),
+               img.isValid {
+                cacheHero(img, forKey: cacheKey)
+                return img
             }
+        }
+
+        if game.platform == .nonSwitch {
             let bundleCover = game.url.appendingPathComponent("Contents/Resources/cover.jpg")
             if fileManager.fileExists(atPath: bundleCover.path),
                let img = ImageDownsampler.downsample(url: bundleCover, maxPixelSize: 1024) ?? NSImage(contentsOf: bundleCover),
@@ -258,12 +272,6 @@ public final class ArtworkStore: ObservableObject {
             let icon = loadSquareIcon(for: game)
             cacheHero(icon, forKey: cacheKey)
             return icon
-        }
-
-        let tid = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
-        let cacheKey = "hero_\(tid ?? game.uniqueKey.uppercased())" as NSString
-        if let cached = heroCache.object(forKey: cacheKey) {
-            return cached
         }
 
         // For Switch 2 games, the 16:9 promotional key visual is the primary hero artwork
@@ -294,6 +302,15 @@ public final class ArtworkStore: ObservableObject {
         let cacheKey = "hero_\(tid ?? gameName)" as NSString
         if let cached = heroCache.object(forKey: cacheKey) {
             return cached
+        }
+
+        // 0. User custom background artwork by title ID or game name
+        if let customUrl = GameCoverService.shared.customBackgroundURL(titleId: tid, gameName: gameName),
+           fileManager.fileExists(atPath: customUrl.path),
+           let img = ImageDownsampler.downsample(url: customUrl, maxPixelSize: 1920) ?? NSImage(contentsOf: customUrl),
+           img.isValid {
+            cacheHero(img, forKey: cacheKey)
+            return img
         }
 
         let isSwitch2 = (tid?.hasPrefix("0400") == true)

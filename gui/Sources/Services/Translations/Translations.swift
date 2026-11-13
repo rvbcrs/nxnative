@@ -217,7 +217,21 @@ public enum Translations {
         "settings_modal.gamepad_profile_disabled": "Native Controller Input (Remapping Disabled)",
         "settings_modal.gamepad_profile_desc_on": "Applies custom button mappings, curves, and selected profiles to this game.",
         "settings_modal.gamepad_profile_desc_off": "Passes raw 1:1 controller signals to prevent conflicts with in-game button mapping.",
-        "settings_modal.gamepad_profile_native_notice": "Native Controller Input: Auto-remapping is bypassed to prevent conflicts with in-game button mapping."
+        "settings_modal.gamepad_profile_native_notice": "Native Controller Input: Auto-remapping is bypassed to prevent conflicts with in-game button mapping.",
+        "settings_modal.background_section_title": "Background Wallpaper (16:9)",
+        "settings_modal.background_custom_active": "Custom Background Active",
+        "settings_modal.background_auto_active": "Default / Automatic Background",
+        "settings_modal.background_custom_desc": "Custom widescreen wallpaper active for this game.",
+        "settings_modal.background_auto_desc": "Set a custom widescreen 16:9 wallpaper for this game. Fixes black backgrounds. Supports PNG, JPG, JPEG, WebP, SVG.",
+        "settings_modal.background_choose_btn": "Choose Background...",
+        "settings_modal.background_panel_title": "Select Game Background Image (PNG, JPG, WebP, SVG)",
+        "settings_modal.background_reset_btn": "Reset Background",
+        "settings_modal.background_no_image": "No Wallpaper",
+        "settings_modal.controller_add_btn": "Add Controller",
+        "settings_modal.controller_remove_btn": "Remove Controller",
+        "settings_modal.controller_configured_count": "Configured Controllers (%d/8)",
+        "settings_modal.controller_max_reached": "Maximum 8 controllers configured",
+        "settings_modal.controller_player_label": "Player %d (P%d)"
     ]
 
     private static let controllerProfilePtBR: [String: String] = [
@@ -228,7 +242,21 @@ public enum Translations {
         "settings_modal.gamepad_profile_disabled": "Entrada Nativa de Controle (Remapeamento Desativado)",
         "settings_modal.gamepad_profile_desc_on": "Aplica remapeamento de botões, curvas e perfis selecionados a este jogo.",
         "settings_modal.gamepad_profile_desc_off": "Envia comandos 1:1 diretos para evitar conflitos com o remapeamento próprio do jogo.",
-        "settings_modal.gamepad_profile_native_notice": "Entrada Nativa de Controle: Auto-remapeamento desativado para evitar conflito com os controles do jogo."
+        "settings_modal.gamepad_profile_native_notice": "Entrada Nativa de Controle: Auto-remapeamento desativado para evitar conflito com os controles do jogo.",
+        "settings_modal.background_section_title": "Plano de Fundo (16:9)",
+        "settings_modal.background_custom_active": "Plano de Fundo Personalizado Ativo",
+        "settings_modal.background_auto_active": "Plano de Fundo Padrão / Automático",
+        "settings_modal.background_custom_desc": "Papel de parede widescreen personalizado ativo para este jogo.",
+        "settings_modal.background_auto_desc": "Defina um papel de parede widescreen 16:9 para este jogo. Corrige fundos pretos. Suporta PNG, JPG, JPEG, WebP, SVG.",
+        "settings_modal.background_choose_btn": "Escolher Plano de Fundo...",
+        "settings_modal.background_panel_title": "Selecionar Imagem de Fundo do Jogo (PNG, JPG, WebP, SVG)",
+        "settings_modal.background_reset_btn": "Redefinir Plano de Fundo",
+        "settings_modal.background_no_image": "Sem Imagem",
+        "settings_modal.controller_add_btn": "Adicionar Controle",
+        "settings_modal.controller_remove_btn": "Remover Controle",
+        "settings_modal.controller_configured_count": "Controles Configurados (%d/8)",
+        "settings_modal.controller_max_reached": "Máximo de 8 controles configurados",
+        "settings_modal.controller_player_label": "Jogador %d (P%d)"
     ]
 
     private static let controllerProfilePtPT: [String: String] = [
@@ -239,6 +267,20 @@ public enum Translations {
         "settings_modal.gamepad_profile_disabled": "Entrada Nativa de Comando (Remapeamento Desativado)",
         "settings_modal.gamepad_profile_desc_on": "Aplica remapeamento de botões, curvas e perfis selecionados a este jogo.",
         "settings_modal.gamepad_profile_desc_off": "Envia comandos 1:1 diretos para evitar conflitos com o remapeamento próprio do jogo.",
-        "settings_modal.gamepad_profile_native_notice": "Entrada Nativa de Comando: Auto-remapeamento desativado para evitar conflito com os controlos do jogo."
+        "settings_modal.gamepad_profile_native_notice": "Entrada Nativa de Comando: Auto-remapeamento desativado para evitar conflito com os controlos do jogo.",
+        "settings_modal.background_section_title": "Plano de Fundo (16:9)",
+        "settings_modal.background_custom_active": "Plano de Fundo Personalizado Ativo",
+        "settings_modal.background_auto_active": "Plano de Fundo Padrão / Automático",
+        "settings_modal.background_custom_desc": "Papel de parede widescreen personalizado ativo para este jogo.",
+        "settings_modal.background_auto_desc": "Define um papel de parede widescreen 16:9 para este jogo. Corrige fundos pretos. Suporta PNG, JPG, JPEG, WebP, SVG.",
+        "settings_modal.background_choose_btn": "Escolher Plano de Fundo...",
+        "settings_modal.background_panel_title": "Selecionar Imagem de Fundo do Jogo (PNG, JPG, WebP, SVG)",
+        "settings_modal.background_reset_btn": "Redefinir Plano de Fundo",
+        "settings_modal.background_no_image": "Sem Imagem",
+        "settings_modal.controller_add_btn": "Adicionar Comando",
+        "settings_modal.controller_remove_btn": "Remover Comando",
+        "settings_modal.controller_configured_count": "Comandos Configurados (%d/8)",
+        "settings_modal.controller_max_reached": "Máximo de 8 comandos configurados",
+        "settings_modal.controller_player_label": "Jogador %d (P%d)"
     ]
 }

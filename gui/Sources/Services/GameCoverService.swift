@@ -78,16 +78,20 @@ public final class GameCoverService: ObservableObject {
     }
 
     public func setCustomCover(imageURL: URL, for game: PortedGame) -> Bool {
-        guard let image = ImageDownsampler.downsample(url: imageURL, maxPixelSize: 512) ?? NSImage(contentsOf: imageURL) else { return false }
+        let image: NSImage? = {
+            if imageURL.pathExtension.lowercased() == "svg" {
+                return NSImage(contentsOf: imageURL)
+            }
+            return ImageDownsampler.downsample(url: imageURL, maxPixelSize: 512) ?? NSImage(contentsOf: imageURL)
+        }()
+        guard let image = image else { return false }
         let titleId: String? = (game.platform == .nonSwitch)
             ? nil
             : (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
         let key = (titleId ?? game.uniqueKey).uppercased()
         let dest = customCoverURL(for: game)
 
-        guard let tiffData = image.tiffRepresentation,
-              let bitmap = NSBitmapImageRep(data: tiffData),
-              let jpgData = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.90]) else {
+        guard let jpgData = renderImageToJpegData(image: image, maxDimension: 512) else {
             return false
         }
 
@@ -108,6 +112,125 @@ public final class GameCoverService: ObservableObject {
         } catch {
             return false
         }
+    }
+
+    // MARK: - Custom Background Artwork
+
+    public func customBackgroundURL(for game: PortedGame) -> URL {
+        let titleId: String? = (game.platform == .nonSwitch)
+            ? nil
+            : (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
+        let key = (titleId ?? game.uniqueKey).uppercased()
+        return cacheDirectory.appendingPathComponent("\(key).custom_bg.jpg")
+    }
+
+    public func customBackgroundURL(titleId: String?, gameName: String) -> URL? {
+        let tid = (titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: gameName))?.uppercased()
+        let key = (tid ?? (gameName.isEmpty ? nil : gameName.uppercased()))
+        guard let validKey = key else { return nil }
+        return cacheDirectory.appendingPathComponent("\(validKey).custom_bg.jpg")
+    }
+
+    public func hasCustomBackground(for game: PortedGame) -> Bool {
+        fileManager.fileExists(atPath: customBackgroundURL(for: game).path)
+    }
+
+    public func hasCustomBackground(titleId: String?, gameName: String) -> Bool {
+        guard let url = customBackgroundURL(titleId: titleId, gameName: gameName) else { return false }
+        return fileManager.fileExists(atPath: url.path)
+    }
+
+    public func setCustomBackground(imageURL: URL, for game: PortedGame) -> Bool {
+        let image: NSImage? = {
+            if imageURL.pathExtension.lowercased() == "svg" {
+                return NSImage(contentsOf: imageURL)
+            }
+            return ImageDownsampler.downsample(url: imageURL, maxPixelSize: 1920) ?? NSImage(contentsOf: imageURL)
+        }()
+        guard let image = image else { return false }
+
+        let titleId: String? = (game.platform == .nonSwitch)
+            ? nil
+            : (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
+        let key = (titleId ?? game.uniqueKey).uppercased()
+        let dest = customBackgroundURL(for: game)
+
+        guard let jpgData = renderImageToJpegData(image: image, maxDimension: 1920) else {
+            return false
+        }
+
+        do {
+            try jpgData.write(to: dest, options: .atomic)
+
+            DispatchQueue.main.async {
+                self.refreshRevision += 1
+                self.objectWillChange.send()
+                ArtworkStore.shared.notifyArtworkUpdated(for: key, titleId: titleId)
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    public func resetCustomBackground(for game: PortedGame) {
+        let titleId: String? = (game.platform == .nonSwitch)
+            ? nil
+            : (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name))?.uppercased()
+        let key = (titleId ?? game.uniqueKey).uppercased()
+        let dest = customBackgroundURL(for: game)
+        try? fileManager.removeItem(at: dest)
+
+        DispatchQueue.main.async {
+            self.refreshRevision += 1
+            self.objectWillChange.send()
+            ArtworkStore.shared.notifyArtworkUpdated(for: key, titleId: titleId)
+        }
+    }
+
+    public func backgroundImage(for game: PortedGame) -> NSImage? {
+        if hasCustomBackground(for: game) {
+            let customFile = customBackgroundURL(for: game)
+            if let img = ImageDownsampler.downsample(url: customFile, maxPixelSize: 1920) ?? NSImage(contentsOf: customFile),
+               img.isValid {
+                return img
+            }
+        }
+        return ArtworkStore.shared.loadWidescreenHero(for: game)
+    }
+
+    public func renderImageToJpegData(image: NSImage, maxDimension: CGFloat) -> Data? {
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let scale = min(1.0, maxDimension / max(size.width, size.height))
+        let targetSize = NSSize(width: max(1, round(size.width * scale)), height: max(1, round(size.height * scale)))
+
+        if let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: Int(targetSize.width),
+            pixelsHigh: Int(targetSize.height),
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) {
+            rep.size = targetSize
+            NSGraphicsContext.saveGraphicsState()
+            let ctx = NSGraphicsContext(bitmapImageRep: rep)
+            NSGraphicsContext.current = ctx
+            image.draw(in: NSRect(origin: .zero, size: targetSize), from: .zero, operation: .copy, fraction: 1.0)
+            NSGraphicsContext.restoreGraphicsState()
+            return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.90])
+        }
+
+        guard let tiffData = image.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiffData) else {
+            return nil
+        }
+        return bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.90])
     }
 
     public func resetCustomCover(for game: PortedGame) {
