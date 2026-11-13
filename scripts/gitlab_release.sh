@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.4")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.1.5")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -139,6 +139,19 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
 ---
 
 ### 🌟 Highlights & Fixes in {tag_name}
+
+- **🖼️ Custom 16:9 Background Wallpaper (Hero Artwork)**:
+  - **Direct Solution for Missing Banners & Black Backgrounds**: Users can now select and apply custom 16:9 background wallpapers directly in the Game Settings modal, right alongside the game cover artwork.
+  - **Universal Format Support (PNG, JPG, JPEG, WebP, SVG)**: Automatic hardware-accelerated downsampling and high-resolution rasterization to 1080p widescreen with real-time UI cross-fade.
+  - **One-Click Reversion**: Easy reset button to revert back to default official artwork at any time.
+
+- **🎮 Multi-Controller Gamepad Profiling (Up to 8 Players)**:
+  - **Interactive Controller Slot Manager**: Added a sleek Apple Liquid Glass `+ Add Controller` button to configure up to 8 gamepads (P1 through P8) individually for any game.
+  - **Console-Grade Player LED Indicators**: Visual player capsules with distinct console-inspired indicator LEDs (Blue, Red, Green, Yellow, Purple, Cyan, Orange, Pink) and seamless individual profile assignment.
+  - **Dynamic Slot Removal**: Secondary controllers can be effortlessly added or removed, instantly synchronizing with game runtime and launch mapping configurations.
+
+- **🌐 Comprehensive 14-Language Native Localization**:
+  - Full translations for all new artwork and multi-controller controls across English, Portuguese (BR/PT), Spanish, French, German, Italian, Japanese, Korean, Polish, Russian, Swedish, and Chinese (Simplified/Traditional).
 
 - **⚡ Dynamic macOS Game Mode Synchronization (`LSSupportsGameMode`)**:
   - **Automatic Fullscreen Game Mode**: Seamlessly synchronizes `LSSupportsGameMode` and `LSApplicationCategoryType = public.app-category.games` in `Contents/Info.plist` for ported `.app` game bundles based on runtime configuration and fullscreen launch preferences.

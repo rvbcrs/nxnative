@@ -24,7 +24,7 @@ public struct LauncherUpdateSheet: View {
     }
     
     private var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.4"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1.5"
     }
     
     private var targetVersion: String {
@@ -37,6 +37,17 @@ public struct LauncherUpdateSheet: View {
     
     private var v2Categories: [HighlightCategory] {
         [
+            HighlightCategory(
+                title: "v2.1.5 Highlights: Custom Background Artwork & 8-Player Gamepad Profiling",
+                icon: "photo.artframe",
+                color: Color(red: 0.95, green: 0.45, blue: 0.75),
+                points: [
+                    "Custom 16:9 Background Wallpaper: Select custom widescreen backgrounds (PNG, JPG, JPEG, WebP, SVG) in the game settings modal right next to the cover art, resolving black background issues on games lacking official hero banners.",
+                    "Multi-Controller Profiling (Up to 8 Players): Gamepad Profile & Remapping card now features an interactive '+ Add Controller' button with dedicated console-grade LED player capsules (P1–P8) and individual profile customization.",
+                    "Universal Image Rasterization: Automatic high-res 1080p rasterization and downsampling ensures crisp performance and instant cross-fade in the console hero background.",
+                    "Full 14-Language Localization: Complete native translations across English, Portuguese, Spanish, French, German, Italian, Japanese, Korean, Polish, Russian, Swedish, and Chinese."
+                ]
+            ),
             HighlightCategory(
                 title: "v2.1.4 Highlights: Game Mode Sync, Cross-Platform Save Sync & Folder Badging",
                 icon: "gamecontroller.fill",
