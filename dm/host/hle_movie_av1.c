@@ -3,7 +3,8 @@
 // aborts on a decoder that does not initialize (movie::detail::InitializeDecoderByTransferMemory, subsdk2+0xf9b4), so without one a game with AV1 movies could not run there.
 // VideoToolbox wants a format description holding the stream's av1C record (ISO-BMFF AV1 binding, 2.3.3): four bytes read from the sequence header, then that header's OBU. The decoder API takes no
 // configuration for AV1, so the sequence header comes from the stream, where every key frame carries one (AV1 5.5); a changed one makes a new session. A temporal unit goes in whole, its OBUs in
-// the low-overhead format WebM and the SDK's demuxer keep them in (each with its size). Decoding is synchronous and a temporal unit shows at most one frame, in presentation order, so no queue
+// the low-overhead format WebM and the SDK's demuxer keep them in (each with its size). Decoding is synchronous and a temporal unit shows at most one frame, in presentation order, so no queue.
+// dav1d decodes several frames at once (frame threads), so its pictures come out later than their units go in, each with its unit's time (mav1_next)
 #include "hle.h"
 #include <VideoToolbox/VideoToolbox.h>
 #include "dav1d/dav1d.h"
@@ -15,7 +16,8 @@ struct mav1 {
     CVPixelBufferRef got, locked;
     int soft;                     // dav1d decodes: no hardware decoder, DM_AV1_DAV1D=1, or a stream VideoToolbox refused (until mav1_reset)
     Dav1dContext *dav1d; Dav1dPicture pic; int has_pic;
-    Dav1dPicture q[16]; int qh, qn;   // dav1d's pictures not yet given, oldest first (frame threads give them in bursts)
+    Dav1dData in;                 // the temporal unit dav1d has not taken whole yet
+    int draining;                 // a drain gave a picture and has not reached its end (dav1d_step)
     uint8_t *y8, *uv; size_t ny8, nuv;   // dav1d's picture as NV12: the chroma interleaved, and the luma of a 10- or 12-bit stream shifted to 8 bits
     int red;
 };
@@ -31,8 +33,7 @@ static void av1_close(mav1 *a) {
     if (a->fd) { CFRelease(a->fd); a->fd = NULL; }
     if (a->got) { CVPixelBufferRelease(a->got); a->got = NULL; }
 }
-static void q_clear(mav1 *a) { while (a->qn) { dav1d_picture_unref(&a->q[a->qh]); a->qh = (a->qh + 1) % 16; a->qn--; } a->qh = 0; }
-void mav1_reset(mav1 *a) { unlock_picture(a); q_clear(a); av1_close(a); a->nseq = 0; if (a->dav1d) dav1d_flush(a->dav1d); a->soft = !hw_av1(); }
+void mav1_reset(mav1 *a) { unlock_picture(a); av1_close(a); a->nseq = 0; if (a->in.sz) dav1d_data_unref(&a->in); if (a->dav1d) dav1d_flush(a->dav1d); a->draining = 0; a->soft = !hw_av1(); }
 void mav1_free(mav1 *a) { if (a) { mav1_reset(a); if (a->dav1d) dav1d_close(&a->dav1d); free(a->y8); free(a->uv); free(a); } }
 
 // ---- The sequence header (AV1 5.5), read as far as the colour config ----
@@ -175,58 +176,72 @@ static int dav1d_nv12(mav1 *a, const Dav1dPicture *p, mav1_picture *out) {
     }
     unsigned mc = p->seq_hdr->mtrx;   // matrix coefficients (AV1 6.4.2); unspecified, BT.601 below 720 lines and BT.709 from there, as VideoToolbox attaches to such a stream's pictures
     if (mc == DAV1D_MC_UNKNOWN) mc = h < 720 ? DAV1D_MC_BT601 : DAV1D_MC_BT709;
-    *out = (mav1_picture){y, a->uv, ys, (size_t)cw * 2, w, h, mc == DAV1D_MC_BT709 ? 2 : mc == DAV1D_MC_BT2020_NCL || mc == DAV1D_MC_BT2020_CL ? 5 : 1, p->seq_hdr->color_range};
+    *out = (mav1_picture){y, a->uv, ys, (size_t)cw * 2, w, h, mc == DAV1D_MC_BT709 ? 2 : mc == DAV1D_MC_BT2020_NCL || mc == DAV1D_MC_BT2020_CL ? 5 : 1, p->seq_hdr->color_range, p->m.timestamp};
     return 1;
 }
-static void q_collect(mav1 *a) {   // the picture dav1d has ready, into the queue. Once per input: a second ask with no data in between drains (waits for the frames in flight)
-    Dav1dPicture p = {0};
-    if (a->qn < 16 && !dav1d_get_picture(a->dav1d, &p)) { a->q[(a->qh + a->qn) % 16] = p; a->qn++; }
+// dav1d's threads. A temporal unit of a hierarchical stream holds several frames (the hidden ones the next units only show), and decoded one after the other they made that
+// unit many times longer than the others: Ocarina of Time's 1080p 60 fps title movie took 80 to 122 ms for one unit in 32 on an M2 Pro (two task threads, one frame at a time)
+// and 15.4 ms a unit over its heaviest five seconds, at a budget of 16.7. Frame threads decode those frames, and the units waiting behind them, side by side
+#define DAV1D_THREADS 4
+#define DAV1D_FRAMES 3
+static int dav1d_open_once(mav1 *a) {
+    if (a->dav1d) return 1;
+    Dav1dSettings st; dav1d_default_settings(&st);
+    st.n_threads = DAV1D_THREADS; st.max_frame_delay = DAV1D_FRAMES;
+    st.logger.cookie = a; st.logger.callback = d_log;
+    if (dav1d_open(&a->dav1d, &st)) { a->dav1d = NULL; if (!a->red++) LOG("[RED] movie: dav1d could not be opened"); return 0; }
+    static int once; if (!once++) LOG("[movie] AV1: dav1d %s decoding, %d threads on %d frames at once (%s)", dav1d_version(), st.n_threads, st.max_frame_delay,
+                                      hw_av1() ? "a stream VideoToolbox refused" : getenv("DM_AV1_DAV1D") ? "DM_AV1_DAV1D" : "no hardware AV1 decoder");
+    return 1;
 }
-static int q_give(mav1 *a, mav1_picture *out);
+// Gives dav1d what it has not taken of the unit, then asks it for one picture: 1 with it, 0 none now, -1 the unit was refused. One dav1d_get_picture for each dav1d_send_data:
+// a second one in a row is dav1d's drain, which waits for the frames in flight and so decodes them one after the other. With drain, and the unit taken, that is what is asked.
+// A drain that has given a picture must go on to its end (EAGAIN) before the next unit: dav1d (1.5.4, lib.c drain_picture) steps over its empty frame contexts on the way to
+// the oldest frame, which leaves frame_thread.next on a frame still in flight if data comes then. The next frame waits for that one and retires it with task_thread.first one
+// context past the oldest frame for good, and retiring a frame cancels the task rescan asked for task_thread.first: a live frame's from then on. Its task is never run, the
+// workers sleep and dav1d_submit_frame waits for ever (found when the drain stopped as soon as a packet arrived: Ocarina of Time's title movie froze in 3 runs of 6)
+static int dav1d_step(mav1 *a, int drain, mav1_picture *out) {
+    for (int tries = 0; tries < 64; tries++) {
+        int draining = !a->in.sz;   // nothing to give: this get is the second in a row
+        if (a->in.sz) {
+            int r = dav1d_send_data(a->dav1d, &a->in);   // EAGAIN: a picture has to be taken first
+            if (r && r != DAV1D_ERR(EAGAIN)) { dav1d_data_unref(&a->in); if (!a->red++) LOG("[RED] movie: dav1d refused a temporal unit (%d, first case)", r); return -1; }
+        } else if (!drain) return 0;
+        Dav1dPicture p = {0};
+        int g = dav1d_get_picture(a->dav1d, &p);
+        if (!g) {
+            if (draining) a->draining = 1;
+            if (a->has_pic) dav1d_picture_unref(&a->pic);
+            a->pic = p; a->has_pic = 1;
+            if (!dav1d_nv12(a, &a->pic, out)) { if (!a->red++) LOG("[RED] movie: no memory for a %dx%d AV1 picture", a->pic.p.w, a->pic.p.h); return -1; }
+            return 1;
+        }
+        if (g == DAV1D_ERR(EAGAIN)) { if (draining) a->draining = 0; }
+        else if (!a->red++) LOG("[RED] movie: dav1d could not decode a frame (%d, first case)", g);
+        if (!a->in.sz && (g == DAV1D_ERR(EAGAIN) || !drain)) return 0;   // the unit is in and no picture is ready; a frame in error is passed over while draining
+    }
+    if (a->in.sz) { dav1d_data_unref(&a->in); if (!a->red++) LOG("[RED] movie: dav1d took no more data, a temporal unit dropped (first case)"); return -1; }
+    return 0;
+}
 static int decode_dav1d(mav1 *a, const uint8_t *data, size_t n, int64_t ts, mav1_picture *out) {
-    if (!a->dav1d) {
-        Dav1dSettings st; dav1d_default_settings(&st);
-        // Frames in parallel: one at a time (max_frame_delay 1, 2 threads) took 9-20 ms a packet of Ocarina of Time's 1080p60 title movie on an M1 Max, past a 60 fps frame,
-        // and more threads on one frame did not help; dav1d scales by frames. A picture then comes some packets after its own, with its timestamp (Dav1dData.m), and the
-        // frames still in flight come out at the end of the stream (mav1_drain). 8 and 8: at most 26 ms a packet there
-        st.n_threads = 8; st.max_frame_delay = 8;
-        st.logger.cookie = a; st.logger.callback = d_log;
-        if (dav1d_open(&a->dav1d, &st)) { a->dav1d = NULL; if (!a->red++) LOG("[RED] movie: dav1d could not be opened"); return -1; }
-        static int once; if (!once++) LOG("[movie] AV1: dav1d %s decoding (%s)", dav1d_version(), hw_av1() ? "a stream VideoToolbox refused" : getenv("DM_AV1_DAV1D") ? "DM_AV1_DAV1D" : "no hardware AV1 decoder");
+    if (!dav1d_open_once(a)) return -1;
+    if (a->in.sz) dav1d_data_unref(&a->in);   // a unit left unfinished (its caller stopped): dropped
+    if (a->draining) {   // a drain its caller left: ended here, its pictures lost
+        int lost = 0;
+        for (int tries = 0; tries < 64; tries++) { Dav1dPicture p = {0}; int g = dav1d_get_picture(a->dav1d, &p); if (!g) { dav1d_picture_unref(&p); lost++; } else if (g == DAV1D_ERR(EAGAIN)) break; }
+        a->draining = 0;
+        LOG("[RED] movie: an AV1 drain was left before its end: %d picture(s) dropped", lost);
     }
-    Dav1dData d = {0}; uint8_t *buf = dav1d_data_create(&d, n);
+    uint8_t *buf = dav1d_data_create(&a->in, n);
     if (!buf) return -1;
-    memcpy(buf, data, n);
-    d.m.timestamp = ts;   // dav1d carries it to the picture of this temporal unit
-    for (int tries = 0; d.sz && tries < 64; tries++) {
-        int r = dav1d_send_data(a->dav1d, &d);
-        if (r && r != DAV1D_ERR(EAGAIN)) { dav1d_data_unref(&d); if (!a->red++) LOG("[RED] movie: dav1d refused a temporal unit (%d, first case)", r); return -1; }
-        if (d.sz) q_collect(a);   // EAGAIN: the previous input is still waiting; asking for a picture moves it on
-    }
-    if (d.sz) { dav1d_data_unref(&d); if (!a->red++) LOG("[RED] movie: dav1d took no more data, a temporal unit dropped (first case)"); return -1; }
-    q_collect(a);
-    return q_give(a, out);
+    memcpy(buf, data, n); a->in.m.timestamp = ts;
+    return dav1d_step(a, 0, out);
 }
-static int q_give(mav1 *a, mav1_picture *out) {   // the oldest queued picture as NV12 (valid until the next call), 0 when none
-    if (!a->qn) return 0;
-    if (a->has_pic) dav1d_picture_unref(&a->pic);
-    a->pic = a->q[a->qh]; a->has_pic = 1; a->qh = (a->qh + 1) % 16; a->qn--;
-    if (!dav1d_nv12(a, &a->pic, out)) { if (!a->red++) LOG("[RED] movie: no memory for a %dx%d AV1 picture", a->pic.p.w, a->pic.p.h); return -1; }
-    out->ts = a->pic.m.timestamp;
-    return 1;
-}
+int mav1_next(mav1 *a, int drain, mav1_picture *out) { return a->soft && a->dav1d ? dav1d_step(a, drain, out) : 0; }
 
-int mav1_decode(mav1 *a, const uint8_t *data, size_t n, mav1_picture *out) { return mav1_decode_ts(a, data, n, 0, out); }
-int mav1_next(mav1 *a, mav1_picture *out) { if (!a->soft || !a->dav1d || !a->qn) return 0; unlock_picture(a); return q_give(a, out) == 1; }   // only what is queued: asking dav1d again would wait
-int mav1_drain(mav1 *a, mav1_picture *out) {   // dav1d gives the frames still decoding when asked with no data left
-    if (!a->soft || !a->dav1d) return 0;
-    unlock_picture(a);
-    if (!a->qn) { Dav1dPicture p = {0}; if (!dav1d_get_picture(a->dav1d, &p)) { a->q[a->qh] = p; a->qn = 1; } }
-    return q_give(a, out) == 1;
-}
-int mav1_decode_ts(mav1 *a, const uint8_t *data, size_t n, int64_t ts, mav1_picture *out) {
-    unlock_picture(a);
+int mav1_decode(mav1 *a, const uint8_t *data, size_t n, int64_t ts, mav1_picture *out) {
     if (a->soft) return decode_dav1d(a, data, n, ts, out);
+    unlock_picture(a);
     size_t seqn = 0; const uint8_t *seq = find_seq(data, n, &seqn);
     if (seq && (seqn != a->nseq || memcmp(seq, a->seq, seqn) || !a->vs) && !av1_open(a, seq, seqn)) {   // a stream VideoToolbox does not take: dav1d from this temporal unit on (it holds the sequence header)
         LOG("[movie] AV1: dav1d decodes the stream instead"); av1_close(a); a->soft = 1;

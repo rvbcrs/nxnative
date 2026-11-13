@@ -182,20 +182,10 @@ int main(int argc, char **argv) {
         return 1;
     }
     const char *home = getenv("HOME"); if (!home || !*home) return 1;
-    const char *data_dir = getenv("NXNATIVE_DATA_DIR");
-    const char *logs_dir = getenv("NXNATIVE_LOGS_DIR");
     char sup[PATH_MAX], save[PATH_MAX], temp[PATH_MAX], logs[PATH_MAX], log[PATH_MAX], prev[PATH_MAX];
-    if (data_dir && *data_dir) {
-        snprintf(sup, sizeof sup, "%s/%s", data_dir, id);
-    } else {
-        snprintf(sup, sizeof sup, "%s/Library/Application Support/nxnative/%s", home, id);
-    }
+    snprintf(sup, sizeof sup, "%s/Library/Application Support/nxnative/%s", home, id);
     snprintf(save, sizeof save, "%s/save", sup); snprintf(temp, sizeof temp, "%s/temp", sup);
-    if (logs_dir && *logs_dir) {
-        snprintf(logs, sizeof logs, "%s", logs_dir);
-    } else {
-        snprintf(logs, sizeof logs, "%s/Library/Logs/nxnative", home);
-    }
+    snprintf(logs, sizeof logs, "%s/Library/Logs/nxnative", home);
     snprintf(log, sizeof log, "%s/%s.log", logs, id); snprintf(prev, sizeof prev, "%s/%s.prev.log", logs, id);
     mkdirs(save); mkdirs(temp); mkdirs(logs);
     rename(log, prev);
@@ -208,6 +198,7 @@ int main(int argc, char **argv) {
     snprintf(p, sizeof p, "%s/env.txt", dm); env_file(p);
     setenv("DM_ENV_FILE_KEYS", g_file_keys ? g_file_keys : "", 1); setenv("DM_ENV_LAUNCH_KEYS", g_launch_keys ? g_launch_keys : "", 1);
     free(g_file_keys); free(g_launch_keys);
+    setenv("DM_SAVE", save, 0);   // before the window: its cloud-save check compares this save with the cloud's (Launcher.swift SaveCheck)
     int window = !(getenv("DM_LAUNCHER") && !strcmp(getenv("DM_LAUNCHER"), "0"));
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--no-launcher")) window = 0;
     if (!window) fprintf(stderr, "launcher: no settings window (DM_LAUNCHER=0 or --no-launcher)\n");
@@ -215,24 +206,13 @@ int main(int argc, char **argv) {
     if (!shown) return 0;   // Quit: no game
     if (shown == 2) saved_choices();
     cloud_saves_folder();
-    setenv("DM_ROOT", sup, 0); setenv("DM_ROMFS", romfs, 0);
-    const char *env_save = getenv("DM_SAVE");
-    if (env_save && *env_save) {
-        if (access(env_save, R_OK | W_OK) != 0 && (errno == EPERM || errno == EACCES)) {
-            fprintf(stderr, "launcher: DM_SAVE=%s is inaccessible (errno=%d), falling back to local %s\n", env_save, errno, save);
-            setenv("DM_SAVE", save, 1);
-        }
-    } else {
-        setenv("DM_SAVE", save, 0);
-    }
-    setenv("DM_SAVE_FALLBACK", save, 0);
-    setenv("DM_TEMP", temp, 0);
+    setenv("DM_ROOT", sup, 0); setenv("DM_ROMFS", romfs, 0); setenv("DM_TEMP", temp, 0);
+    snprintf(p, sizeof p, "%s/Library/Application Support/nxnative/system", home); setenv("DM_SYSTEM_DIR", p, 0);   // the player's own console files, for every game
     snprintf(p, sizeof p, "%s/msl", res); setenv("DM_MSL_DIR", p, 0);
     snprintf(p, sizeof p, "%s/font", dm); setenv("DM_FONT_DIR", p, 0);
     snprintf(p, sizeof p, "%s/shader_map.tsv", dm); if (!stat(p, &st)) setenv("DM_NVN_SHMAP", p, 0);
     snprintf(p, sizeof p, "%s/aoc", res); if (!stat(p, &st)) setenv("DM_AOC_DIR", p, 0);
     snprintf(p, sizeof p, "%s/pso", res); if (!stat(p, &st)) setenv("DM_PSO_BUNDLE", p, 0);   // the bases of every shader pair: the first start builds none
-    snprintf(p, sizeof p, "%s/romfs_overlay", res); if (!stat(p, &st) && S_ISDIR(st.st_mode)) setenv("DM_ROMFS_OVERLAY", p, 0);   // game file replacements served over the RomFS (pack_app.py --romfs-overlay; hle_fs.c)
     if (*lang) setenv("DM_LANG", lang, 0);
     setenv("DM_WINDOW", "1", 0); setenv("DM_AUDIO", "1", 0);
     programs_table(contents, res, sup);

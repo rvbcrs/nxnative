@@ -1,8 +1,7 @@
-"""Warp-synchronous shared memory (dmsh_build.py tg_fence): Ampere compilers drop the barrier in small scans whose lanes run in lockstep (Unreal's GPU radix sort downsweep,
+"""Warp-synchronous shared memory (dmsh_rewrite.py tg_fence): Ampere compilers drop the barrier in small scans whose lanes run in lockstep (Unreal's GPU radix sort downsweep,
 Orbitals' d032ce5090303e01: STS, then LDS of the neighbouring lane's word, then STS). For one thread such a load and its own earlier store do not alias, so Metal may move the
 load above the store. tg_fence puts a simdgroup-scope memory fence (not an execution barrier) after each threadgroup store. When the Metal compiler is installed, the result
-is compiled as the build compiles it (dmsh_build.py MAC_METAL), and a kernel whose array spills to device memory (tg_spill, after tg_fence) gets fences that order device memory as well."""
-import ast
+is compiled as the build compiles it (dmsh_chain.py MAC_METAL), and a kernel whose array spills to device memory (tg_spill, after tg_fence) gets fences that order device memory as well."""
 from pathlib import Path
 import re
 import shutil
@@ -13,14 +12,9 @@ import unittest
 
 TOOLS = Path(__file__).resolve().parents[1] / 'tools'
 sys.path.insert(0, str(TOOLS))
-import dmsh_abi as abi
-tree = ast.parse((TOOLS / 'dmsh_build.py').read_text())
-selected = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in ('tg_fence', 'tg_spill', 'loop_guard'))
-            or (isinstance(n, ast.Assign) and any(getattr(t, 'id', None) in ('TG_FENCE_DECL', 'TG_FENCE', 'TG_DECL', 'TG_BYTES', 'LOOP_CAP') for t in n.targets))]
-scope = {'re': re, 'abi': abi}
-exec(compile(ast.Module(body=selected, type_ignores=[]), str(TOOLS / 'dmsh_build.py'), 'exec'), scope)
-tg_fence, tg_spill, FENCE = scope['tg_fence'], scope['tg_spill'], scope['TG_FENCE']
-loop_guard, LOOP_CAP = scope['loop_guard'], scope['LOOP_CAP']
+import dmsh_abi as abi, dmsh_rewrite
+from dmsh_chain import MAC_METAL   # noqa: E402  (the build's Mac compile)
+tg_fence, tg_spill, FENCE = dmsh_rewrite.tg_fence, dmsh_rewrite.tg_spill, dmsh_rewrite.TG_FENCE
 
 ARRAY = """template<typename T, size_t Num>
 struct spvUnsafeArray
@@ -71,6 +65,16 @@ class TgFence(unittest.TestCase):
             self.assertEqual(nxt, FENCE)
         self.assertEqual(out.count(FENCE), 2)   # not after the loads, nor after the device store
 
+    def test_compound_and_member_stores_get_a_fence_too(self):   # SPIRV-Cross writes a read-modify-write of one element as a compound assignment
+        src = SCAN.replace('    _39[_10] = _11;\n', '    _39[_10] += _11;\n    _39[_10 ^ 1u] <<= 1u;\n    _39[_10 + 2u].x = _11;\n    bool _12 = _39[_10] >= _11;\n    bool _13 = _39[_10] <= _11;\n') % 64
+        out = tg_fence(src).split('\n')
+        for store in ('_39[_10] += _11;', '_39[_10 ^ 1u] <<= 1u;', '_39[_10 + 2u].x = _11;'):
+            k = next(i for i, ln in enumerate(out) if ln.strip() == store)
+            self.assertEqual(out[k + 1].strip(), FENCE, store)
+        for compare in ('bool _12', 'bool _13'):   # comparisons are no stores
+            k = next(i for i, ln in enumerate(out) if ln.strip().startswith(compare))
+            self.assertNotEqual(out[k + 1].strip(), FENCE, compare)
+
     def test_it_is_a_simdgroup_memory_fence_not_a_barrier(self):
         self.assertIn('thread_scope_simdgroup', FENCE)
         self.assertNotIn('barrier', FENCE)
@@ -91,37 +95,8 @@ class TgFence(unittest.TestCase):
             with tempfile.TemporaryDirectory() as d:
                 p = Path(d) / 'k.metal'
                 p.write_text(src)
-                r = subprocess.run(['xcrun', '-sdk', 'macosx', 'metal', '-c', '-O1', '-fpreserve-invariance', str(p), '-o', str(Path(d) / 'k.air')], capture_output=True, text=True)
+                r = subprocess.run(MAC_METAL + [str(p), '-o', str(Path(d) / 'k.air')], capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stderr[-2000:])
-
-
-class LoopGuard(unittest.TestCase):
-    def test_guards_do_while_and_while_and_for_loops(self):
-        msl = '\n'.join([
-            'kernel void main0(device uint* out [[buffer(0)]])',
-            '{',
-            '    int _463 = 0;',
-            '    bool _467;',
-            '    do',
-            '    {',
-            '        _463 = _463 + 1;',
-            '        _467 = _463 != (-1);',
-            '    } while (_467);',
-            '    while (_467)',
-            '    {',
-            '        break;',
-            '    }',
-            '    for (;;)',
-            '    {',
-            '        break;',
-            '    }',
-            '}',
-        ])
-        out = loop_guard(msl)
-        self.assertIn('uint dm_lg = 0u; (void)dm_lg;', out)
-        self.assertIn(f'}} while ((_467) && ++dm_lg < {LOOP_CAP}u);', out)
-        self.assertIn(f'while ((_467) && ++dm_lg < {LOOP_CAP}u)', out)
-        self.assertIn(f'for (; ++dm_lg < {LOOP_CAP}u;)', out)
 
 
 if __name__ == '__main__':

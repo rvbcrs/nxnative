@@ -206,7 +206,7 @@ def patch_patches_py(apply: bool) -> list[str]:
     return [f"dm/games/0400486024DEC000/patches.py missing protected symbol: {tok}" for tok in missing]
 
 
-NVN_MTL_HOOK_RULES: list[tuple[str, str, str, str]] = [
+NVN_MTL_HOOK_RULES: list[tuple] = [
     (
         "top_include",
         '#include "oot_enhancements.inc"',
@@ -235,20 +235,48 @@ NVN_MTL_HOOK_RULES: list[tuple[str, str, str, str]] = [
     (
         "up_flush_copy",
         "g_up_tc_src",
-        "    id<MTL4ComputeCommandEncoder> b = g_nup_blits ? g_up_ce = [g_up_cb computeCommandEncoder] : nil;\n"
-        "    if (b) [b barrierAfterQueueStages:MTLStageAll beforeStages:MTLStageAll visibilityOptions:resource_vis()];\n"
-        "    for (int i = 0; b && i < g_nup_blits; i++) {\n"
-        "        up_blit *x = &g_up_blits[i];\n"
-        "        enc_b_copy_buffer_texture(b, x->src, x->off, x->row, x->image, x->size, x->dst, x->slice, x->level, x->at);\n"
-        "    }",
-        "    id<MTL4ComputeCommandEncoder> b = (g_nup_blits || (is_oot_game() && g_up_tc_dst.count)) ? g_up_ce = [g_up_cb computeCommandEncoder] : nil;\n"
-        "    if (b) [b barrierAfterQueueStages:MTLStageAll beforeStages:MTLStageAll visibilityOptions:resource_vis()];\n"
-        "    for (int i = 0; b && i < g_nup_blits; i++) {\n"
-        "        up_blit *x = &g_up_blits[i];\n"
-        "        enc_b_copy_buffer_texture(b, x->src, x->off, x->row, x->image, x->size, x->dst, x->slice, x->level, x->at);\n"
-        "    }\n"
-        "    if (is_oot_game()) for (NSUInteger i = 0; b && i < g_up_tc_dst.count; i++) [b copyFromTexture:g_up_tc_src[i] toTexture:g_up_tc_dst[i]];\n"
-        "    NSArray *tc_keep = g_up_tc_src; g_up_tc_src = g_up_tc_dst = nil;",
+        [
+            (
+                "    id<MTL4ComputeCommandEncoder> b = g_nup_blits ? g_up_ce = [g_up_cb computeCommandEncoder] : nil;\n"
+                "    if (b) [b barrierAfterQueueStages:MTLStageAll beforeStages:MTLStageAll visibilityOptions:resource_vis()];\n"
+                "    id<MTLTexture> from = nil;\n"
+                "    for (int i = 0; b && i < g_nup_blits; i++) {\n"
+                "        up_blit *x = &g_up_blits[i];\n"
+                "        if (!x->tsrc) { enc_b_copy_buffer_texture(b, x->src, x->off, x->row, x->image, x->size, x->dst, x->slice, x->level, x->at); continue; }\n"
+                "        // The source may be the target of this encoder's earlier copies (a texture uploaded and replaced within one batch)\n"
+                "        if (x->tsrc != from) { from = x->tsrc; [b barrierAfterEncoderStages:MTLStageBlit beforeEncoderStages:MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice]; }\n"
+                "        enc_b_copy_texture(b, x->tsrc, x->slice, x->level, MTLOriginMake(0, 0, 0), x->size, x->dst, x->slice, x->level, MTLOriginMake(0, 0, 0));\n"
+                "    }",
+                "    id<MTL4ComputeCommandEncoder> b = (g_nup_blits || (is_oot_game() && g_up_tc_dst.count)) ? g_up_ce = [g_up_cb computeCommandEncoder] : nil;\n"
+                "    if (b) [b barrierAfterQueueStages:MTLStageAll beforeStages:MTLStageAll visibilityOptions:resource_vis()];\n"
+                "    id<MTLTexture> from = nil;\n"
+                "    for (int i = 0; b && i < g_nup_blits; i++) {\n"
+                "        up_blit *x = &g_up_blits[i];\n"
+                "        if (!x->tsrc) { enc_b_copy_buffer_texture(b, x->src, x->off, x->row, x->image, x->size, x->dst, x->slice, x->level, x->at); continue; }\n"
+                "        // The source may be the target of this encoder's earlier copies (a texture uploaded and replaced within one batch)\n"
+                "        if (x->tsrc != from) { from = x->tsrc; [b barrierAfterEncoderStages:MTLStageBlit beforeEncoderStages:MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice]; }\n"
+                "        enc_b_copy_texture(b, x->tsrc, x->slice, x->level, MTLOriginMake(0, 0, 0), x->size, x->dst, x->slice, x->level, MTLOriginMake(0, 0, 0));\n"
+                "    }\n"
+                "    if (is_oot_game()) for (NSUInteger i = 0; b && i < g_up_tc_dst.count; i++) [b copyFromTexture:g_up_tc_src[i] toTexture:g_up_tc_dst[i]];\n"
+                "    NSArray *tc_keep = g_up_tc_src; g_up_tc_src = g_up_tc_dst = nil;",
+            ),
+            (
+                "    id<MTL4ComputeCommandEncoder> b = g_nup_blits ? g_up_ce = [g_up_cb computeCommandEncoder] : nil;\n"
+                "    if (b) [b barrierAfterQueueStages:MTLStageAll beforeStages:MTLStageAll visibilityOptions:resource_vis()];\n"
+                "    for (int i = 0; b && i < g_nup_blits; i++) {\n"
+                "        up_blit *x = &g_up_blits[i];\n"
+                "        enc_b_copy_buffer_texture(b, x->src, x->off, x->row, x->image, x->size, x->dst, x->slice, x->level, x->at);\n"
+                "    }",
+                "    id<MTL4ComputeCommandEncoder> b = (g_nup_blits || (is_oot_game() && g_up_tc_dst.count)) ? g_up_ce = [g_up_cb computeCommandEncoder] : nil;\n"
+                "    if (b) [b barrierAfterQueueStages:MTLStageAll beforeStages:MTLStageAll visibilityOptions:resource_vis()];\n"
+                "    for (int i = 0; b && i < g_nup_blits; i++) {\n"
+                "        up_blit *x = &g_up_blits[i];\n"
+                "        enc_b_copy_buffer_texture(b, x->src, x->off, x->row, x->image, x->size, x->dst, x->slice, x->level, x->at);\n"
+                "    }\n"
+                "    if (is_oot_game()) for (NSUInteger i = 0; b && i < g_up_tc_dst.count; i++) [b copyFromTexture:g_up_tc_src[i] toTexture:g_up_tc_dst[i]];\n"
+                "    NSArray *tc_keep = g_up_tc_src; g_up_tc_src = g_up_tc_dst = nil;",
+            ),
+        ],
     ),
     (
         "up_flush_rel",
@@ -294,14 +322,30 @@ NVN_MTL_HOOK_RULES: list[tuple[str, str, str, str]] = [
     (
         "pkg_upload_enc_ok",
         "        if (enc_ok) {\n            [g_up_texs addObject:mt];\n            if (is_oot_game()) rel_push(t, stamp != NULL);",
-        "        if (enc_ok) {\n            [g_up_texs addObject:mt];\n            if (!g_cb) up_flush();\n            return mt;\n        }",
-        "        if (enc_ok) {\n            [g_up_texs addObject:mt];\n            if (is_oot_game()) rel_push(t, stamp != NULL);\n            if (!g_cb) up_flush();\n            return mt;\n        }",
+        [
+            (
+                "        if (enc_ok) {\n            [g_up_texs addObject:mt];\n            if (!g_cb) up_flush();\n            free(need);\n            return mt;\n        }",
+                "        if (enc_ok) {\n            [g_up_texs addObject:mt];\n            if (is_oot_game()) rel_push(t, stamp != NULL);\n            if (!g_cb) up_flush();\n            free(need);\n            return mt;\n        }",
+            ),
+            (
+                "        if (enc_ok) {\n            [g_up_texs addObject:mt];\n            if (!g_cb) up_flush();\n            return mt;\n        }",
+                "        if (enc_ok) {\n            [g_up_texs addObject:mt];\n            if (is_oot_game()) rel_push(t, stamp != NULL);\n            if (!g_cb) up_flush();\n            return mt;\n        }",
+            ),
+        ],
     ),
     (
         "pkg_upload_cpu",
-        "    free(part);\n    if (is_oot_game()) rel_push(t, stamp != NULL);\n    up_flush();",
-        "    free(part);\n    up_flush();",
-        "    free(part);\n    if (is_oot_game()) rel_push(t, stamp != NULL);\n    up_flush();",
+        "    if (is_oot_game()) rel_push(t, stamp != NULL);\n    up_flush();",
+        [
+            (
+                "    free(part); free(need);\n    up_flush();",
+                "    free(part); free(need);\n    if (is_oot_game()) rel_push(t, stamp != NULL);\n    up_flush();",
+            ),
+            (
+                "    free(part);\n    up_flush();",
+                "    free(part);\n    if (is_oot_game()) rel_push(t, stamp != NULL);\n    up_flush();",
+            ),
+        ],
     ),
     (
         "tex_mtl_lossy",
@@ -316,7 +360,7 @@ NVN_MTL_HOOK_RULES: list[tuple[str, str, str, str]] = [
         "                if (is_oot_game()) rt_lossy(d);\n"
         "                mt = [g_dev newTextureWithDescriptor:d];\n"
         "                if (!mt && is_oot_game() && d.compressionType == MTLTextureCompressionTypeLossy) {\n"
-        "                    d.compressionType = MTLTextureCompressionTypeAutomatic;\n"
+        "                    d.compressionType = MTLTextureCompressionTypeLossless;\n"
         "                    mt = [g_dev newTextureWithDescriptor:d];\n"
         "                }\n"
         "            }\n"
@@ -336,11 +380,30 @@ NVN_MTL_HOOK_RULES: list[tuple[str, str, str, str]] = [
     (
         "tex_mtl_rel_push",
         "if (is_oot_game() && !filled && t->pool",
-        "    tex_put(t->serial, mt);\n    return mt;\n}\n// Memory readout line",
-        "    if (is_oot_game() && !filled && t->pool && (t->pool->flags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS) && t->d.target != NVN_TEXTURE_TARGET_BUFFER) {\n"
-        "        rel_push(t, 0);\n"
-        "    }\n"
-        "    tex_put(t->serial, mt);\n    return mt;\n}\n// Memory readout line",
+        [
+            (
+                "    id<MTLTexture> got = own_alias_publish(t->serial, &ak, mt);\n"
+                "    if (got != mt) { static int nrace; if (nrace++ < 4) MLOG(\"texture ser=%llu made twice over one storage: the first one registered is shared (%d so far)\", (unsigned long long)t->serial, nrace); defer_obj_release(mt); }\n"
+                "    return got;\n"
+                "}\n"
+                "// Memory readout line",
+                "    if (is_oot_game() && !filled && t->pool && (t->pool->flags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS) && t->d.target != NVN_TEXTURE_TARGET_BUFFER) {\n"
+                "        rel_push(t, 0);\n"
+                "    }\n"
+                "    id<MTLTexture> got = own_alias_publish(t->serial, &ak, mt);\n"
+                "    if (got != mt) { static int nrace; if (nrace++ < 4) MLOG(\"texture ser=%llu made twice over one storage: the first one registered is shared (%d so far)\", (unsigned long long)t->serial, nrace); defer_obj_release(mt); }\n"
+                "    return got;\n"
+                "}\n"
+                "// Memory readout line",
+            ),
+            (
+                "    tex_put(t->serial, mt);\n    return mt;\n}\n// Memory readout line",
+                "    if (is_oot_game() && !filled && t->pool && (t->pool->flags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS) && t->d.target != NVN_TEXTURE_TARGET_BUFFER) {\n"
+                "        rel_push(t, 0);\n"
+                "    }\n"
+                "    tex_put(t->serial, mt);\n    return mt;\n}\n// Memory readout line",
+            ),
+        ],
     ),
     (
         "pool_seen_scan_skip",
@@ -647,7 +710,7 @@ def patch_nvn_mtl(apply: bool) -> list[str]:
     if not NVN_MTL_PATH.is_file():
         return ["missing dm/gfx/nvn/nvn_mtl.m"]
     text = NVN_MTL_PATH.read_text(encoding="utf-8", errors="replace")
-    missing = [name for name, token, _, _ in NVN_MTL_HOOK_RULES if token not in text]
+    missing = [rule[0] for rule in NVN_MTL_HOOK_RULES if rule[1] not in text]
     if not missing:
         return []
     if not apply:
@@ -656,14 +719,20 @@ def patch_nvn_mtl(apply: bool) -> list[str]:
     errs: list[str] = []
     updated = text
     changed = False
-    for name, token, target, replacement in NVN_MTL_HOOK_RULES:
+    for rule in NVN_MTL_HOOK_RULES:
+        name, token = rule[0], rule[1]
         if token in updated:
             continue
-        if target not in updated:
+        pairs = rule[2] if len(rule) == 3 else [(rule[2], rule[3])]
+        matched = False
+        for target, replacement in pairs:
+            if target in updated:
+                updated = updated.replace(target, replacement, 1)
+                changed = True
+                matched = True
+                break
+        if not matched:
             errs.append(f"dm/gfx/nvn/nvn_mtl.m anchor missing for hook {name}")
-            continue
-        updated = updated.replace(target, replacement, 1)
-        changed = True
     if errs:
         return errs
     if changed:

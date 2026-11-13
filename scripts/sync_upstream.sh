@@ -94,6 +94,7 @@ else
                [[ "$file" == scripts/apply_oot_patches.py ]] || \
                [[ "$file" == dm/gfx/nvn/oot_enhancements.inc ]] || \
                [[ "$file" == dm/games/0400486024DEC000/* ]] || \
+               [[ "$file" == dm/games/game.py ]] || \
                [[ "$file" == dm/tools/tests/test_oot_render_scale.py ]] || \
                [[ "$file" == gui/Resources/engine/* ]] || \
                [[ "$file" == dm/ios/Shell/* ]] || \
