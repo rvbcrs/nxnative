@@ -188,32 +188,45 @@ This project is strictly for software preservation, interoperability (DMCA 1201(
 
 rel_url = f"https://gitlab.com/api/v4/projects/{project_id}/releases"
 encoded_tag = urllib.parse.quote(tag_name, safe="")
-payload = {
-    "name": f"NxNative Launcher {tag_name}",
-    "tag_name": tag_name,
-    "ref": "main",
-    "description": desc
-}
-req = urllib.request.Request(rel_url, data=json.dumps(payload).encode('utf-8'), method='POST')
-req.add_header("PRIVATE-TOKEN", token)
-req.add_header("Content-Type", "application/json")
 
+# Check if release exists
+check_req = urllib.request.Request(f"{rel_url}/{encoded_tag}")
+check_req.add_header("PRIVATE-TOKEN", token)
+release_exists = False
 try:
-    with urllib.request.urlopen(req) as resp:
-        print(f"✅ Created Release {tag_name} on GitLab (HTTP {resp.status})")
-except urllib.error.HTTPError as e:
-    if e.code == 409:
-        put_req = urllib.request.Request(
-            f"{rel_url}/{encoded_tag}",
-            data=json.dumps({"name": f"NxNative Launcher {tag_name}", "description": desc}).encode('utf-8'),
-            method='PUT'
-        )
-        put_req.add_header("PRIVATE-TOKEN", token)
-        put_req.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(check_req) as resp:
+        if resp.status == 200:
+            release_exists = True
+except Exception:
+    release_exists = False
+
+if release_exists:
+    put_req = urllib.request.Request(
+        f"{rel_url}/{encoded_tag}",
+        data=json.dumps({"name": f"NxNative Launcher {tag_name}", "description": desc}).encode('utf-8'),
+        method='PUT'
+    )
+    put_req.add_header("PRIVATE-TOKEN", token)
+    put_req.add_header("Content-Type", "application/json")
+    try:
         with urllib.request.urlopen(put_req) as resp:
             print(f"✅ Updated existing Release {tag_name} on GitLab (HTTP {resp.status})")
-    else:
-        print(f"❌ Error creating release: HTTP {e.code}")
+    except urllib.error.HTTPError as put_e:
+        print(f"❌ Error updating release: HTTP {put_e.code} - {put_e.read().decode('utf-8', errors='replace')}")
+else:
+    payload = {
+        "name": f"NxNative Launcher {tag_name}",
+        "tag_name": tag_name,
+        "description": desc
+    }
+    post_req = urllib.request.Request(rel_url, data=json.dumps(payload).encode('utf-8'), method='POST')
+    post_req.add_header("PRIVATE-TOKEN", token)
+    post_req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(post_req) as resp:
+            print(f"✅ Created Release {tag_name} on GitLab (HTTP {resp.status})")
+    except urllib.error.HTTPError as e:
+        print(f"❌ Error creating release: HTTP {e.code} - {e.read().decode('utf-8', errors='replace')}")
 
 # Attach Asset Link
 link_url = f"{rel_url}/{encoded_tag}/assets/links"
@@ -230,10 +243,11 @@ try:
     with urllib.request.urlopen(lreq) as resp:
         print(f"✅ Registered DMG link in Release assets (HTTP {resp.status})")
 except urllib.error.HTTPError as e:
-    if e.code == 409:
+    err_body = e.read().decode('utf-8', errors='replace')
+    if e.code in (400, 409) or "already exists" in err_body:
         print(f"ℹ️ Asset link already registered in release {tag_name}")
     else:
-        print(f"⚠️ Notice attaching link: HTTP {e.code}")
+        print(f"⚠️ Notice attaching link: HTTP {e.code} - {err_body}")
 PYEOF
     else
         echo "⚠️ Package upload returned HTTP $HTTP_CODE (Token may need 'api' or 'write_package_registry' scope)."
