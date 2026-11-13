@@ -29,6 +29,9 @@ public struct GameSettingsSheetView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if game.platform == .macApp {
+                        // Presets Card (.nxn Encrypted Presets)
+                        GameSettingsPresetsView(viewModel: viewModel, game: game, isOot: isOot)
+
                         // Section 0: Framerate (60 FPS) + Framegen
                         settingCard(
                             rowIndex: 0,

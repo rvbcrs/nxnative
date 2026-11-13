@@ -112,6 +112,42 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.ootFrameGenMaxK = try container.decodeIfPresent(Int.self, forKey: .ootFrameGenMaxK) ?? 4
     }
 
+    public func matchesPerformanceSettings(of other: GameRuntimeConfig, isOot: Bool) -> Bool {
+        if enable60FPS != other.enable60FPS { return false }
+        if isDockedMode != other.isDockedMode { return false }
+        if abs(renderScale - other.renderScale) > 0.01 { return false }
+        if enableMetalFXUpscale != other.enableMetalFXUpscale { return false }
+        if enableGameMode != other.enableGameMode { return false }
+        if ootExperimentalFrameGen != other.ootExperimentalFrameGen { return false }
+        if isOot {
+            if ootUpscalerMode != other.ootUpscalerMode { return false }
+            if abs(ootSharpen - other.ootSharpen) > 0.01 { return false }
+            if ootFixedResolution != other.ootFixedResolution { return false }
+            if oot16GBRamMode != other.oot16GBRamMode { return false }
+            if ootResolutionPreset != other.ootResolutionPreset { return false }
+        }
+        return true
+    }
+
+    public mutating func applyPerformanceSettings(from other: GameRuntimeConfig, isOot: Bool) {
+        self.enable60FPS = other.enable60FPS
+        self.isDockedMode = other.isDockedMode
+        self.renderScale = other.renderScale
+        self.enableMetalFXUpscale = other.enableMetalFXUpscale
+        self.enableGameMode = other.enableGameMode
+        self.ootExperimentalFrameGen = other.ootExperimentalFrameGen
+        self.ootFrameGenMaxK = other.ootFrameGenMaxK
+        if isOot {
+            self.ootUpscalerMode = other.ootUpscalerMode
+            self.ootSharpen = other.ootSharpen
+            self.ootFixedResolution = other.ootFixedResolution
+            self.ootFixedScale = other.ootFixedScale
+            self.ootMicrophone = other.ootMicrophone
+            self.oot16GBRamMode = other.oot16GBRamMode
+            self.ootResolutionPreset = other.ootResolutionPreset
+        }
+    }
+
     private static let ootManagedKeys: [String] = [
         "DM_UPSCALER",
         "DM_SHARPEN",
