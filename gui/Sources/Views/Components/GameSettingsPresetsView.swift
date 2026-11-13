@@ -321,14 +321,27 @@ public struct GameSettingsPresetsView: View {
             )
         }()
 
+        var safeName = presetToExport.name.replacingOccurrences(of: "/", with: "_")
+        while safeName.lowercased().hasSuffix(".nxn") {
+            safeName = String(safeName.dropLast(4)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
         let panel = NSSavePanel()
         panel.title = viewModel.tr("presets.export_button")
-        let safeName = presetToExport.name.replacingOccurrences(of: "/", with: "_")
-        panel.nameFieldStringValue = "\(game.name) - \(safeName).nxn"
+        panel.nameFieldStringValue = "\(game.name) - \(safeName)"
         panel.allowedContentTypes = [UTType(filenameExtension: "nxn") ?? .data]
         panel.canCreateDirectories = true
 
-        if panel.runModal() == .OK, let dest = panel.url {
+        if panel.runModal() == .OK, var dest = panel.url {
+            var path = dest.path
+            while path.lowercased().hasSuffix(".nxn.nxn") {
+                path = String(path.dropLast(4))
+            }
+            if !path.lowercased().hasSuffix(".nxn") {
+                path += ".nxn"
+            }
+            dest = URL(fileURLWithPath: path)
+
             do {
                 try GamePresetService.shared.exportPreset(presetToExport, for: game, to: dest)
                 SoundEffectService.shared.play(.click)

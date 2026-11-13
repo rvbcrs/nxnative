@@ -339,9 +339,17 @@ public final class GamePresetService: ObservableObject {
             throw PresetError.invalidMetadata
         }
 
+        var cleanName = trimmedName
+        while cleanName.lowercased().hasSuffix(".nxn") {
+            cleanName = String(cleanName.dropLast(4)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard !cleanName.isEmpty else {
+            throw PresetError.invalidMetadata
+        }
+
         let tid = resolvedTitleId(for: game)
         let preset = GamePreset(
-            name: trimmedName,
+            name: cleanName,
             titleId: tid,
             isBuiltIn: false,
             config: config,
@@ -349,7 +357,7 @@ public final class GamePresetService: ObservableObject {
         )
 
         let data = try packageAndEncrypt(preset: preset, for: game)
-        let safeFilename = sanitizeFilename(trimmedName) + ".nxn"
+        let safeFilename = sanitizeFilename(cleanName) + ".nxn"
         let dest = presetsDirectory(for: game).appendingPathComponent(safeFilename)
         try data.write(to: dest, options: .atomic)
         return preset
@@ -357,7 +365,11 @@ public final class GamePresetService: ObservableObject {
 
     public func deleteUserPreset(_ preset: GamePreset, for game: PortedGame) {
         guard !preset.isBuiltIn else { return }
-        let safeFilename = sanitizeFilename(preset.name) + ".nxn"
+        var cleanName = preset.name
+        while cleanName.lowercased().hasSuffix(".nxn") {
+            cleanName = String(cleanName.dropLast(4)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let safeFilename = sanitizeFilename(cleanName) + ".nxn"
         let dest = presetsDirectory(for: game).appendingPathComponent(safeFilename)
         try? fileManager.removeItem(at: dest)
     }
@@ -365,8 +377,16 @@ public final class GamePresetService: ObservableObject {
     // MARK: - Export and Import
 
     public func exportPreset(_ preset: GamePreset, for game: PortedGame, to destinationURL: URL) throws {
+        var path = destinationURL.path
+        while path.lowercased().hasSuffix(".nxn.nxn") {
+            path = String(path.dropLast(4))
+        }
+        if !path.lowercased().hasSuffix(".nxn") {
+            path += ".nxn"
+        }
+        let finalURL = URL(fileURLWithPath: path)
         let data = try packageAndEncrypt(preset: preset, for: game)
-        try data.write(to: destinationURL, options: .atomic)
+        try data.write(to: finalURL, options: .atomic)
     }
 
     public func importPreset(from fileURL: URL, for game: PortedGame) throws -> GamePreset {
