@@ -26,6 +26,8 @@ PRESENT_METAL_PATH = REPO_ROOT / "dm/gfx/msl/present.metal"
 COPY_METAL_PATH = REPO_ROOT / "dm/gfx/msl/copy.metal"
 GAME_TSV_PATH = REPO_ROOT / "dm/games/0400486024DEC000/game.tsv"
 PATCHES_PY_PATH = REPO_ROOT / "dm/games/0400486024DEC000/patches.py"
+PACK_APP_PY_PATH = REPO_ROOT / "dm/mac/pack_app.py"
+BUILD_IPA_PY_PATH = REPO_ROOT / "scripts/build_ipa_from_nsp.py"
 
 
 def check_oot_inc() -> list[str]:
@@ -389,18 +391,47 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
     ),
     (
         "tex_mtl_rel",
-        "rel_push(t, 0);",
-        "    id<MTLTexture> mt = tex_linear(t);\n"
-        "    if (!mt && t->pool && nvn_sparse_pool(t->pool)) mt = sparse_gpu_make(t);",
-        "    int filled = 0;\n"
-        "    id<MTLTexture> mt = tex_linear(t);\n"
-        "    if (mt) filled = 1;\n"
-        "    if (!mt && t->pool && nvn_sparse_pool(t->pool)) { mt = sparse_gpu_make(t); if (mt) filled = 1; }",
+        "if (mt) filled = 1;",
+        [
+            (
+                "    id<MTLTexture> mt = tex_linear(t); int tu = 0;\n"
+                "    if (!mt && t->pool && nvn_sparse_pool(t->pool)) mt = sparse_gpu_make(t);",
+                "    int filled = 0;\n"
+                "    id<MTLTexture> mt = tex_linear(t); int tu = 0;\n"
+                "    if (mt) filled = 1;\n"
+                "    if (!mt && t->pool && nvn_sparse_pool(t->pool)) { mt = sparse_gpu_make(t); if (mt) filled = 1; }",
+            ),
+            (
+                "    id<MTLTexture> mt = tex_linear(t);\n"
+                "    if (!mt && t->pool && nvn_sparse_pool(t->pool)) mt = sparse_gpu_make(t);",
+                "    int filled = 0;\n"
+                "    id<MTLTexture> mt = tex_linear(t);\n"
+                "    if (mt) filled = 1;\n"
+                "    if (!mt && t->pool && nvn_sparse_pool(t->pool)) { mt = sparse_gpu_make(t); if (mt) filled = 1; }",
+            ),
+        ],
     ),
     (
         "tex_mtl_rel_push",
         "if (is_oot_game() && !filled && t->pool",
         [
+            (
+                "    id<MTLTexture> got = own_alias_publish(t->serial, &ak, mt);\n"
+                "    if (got != mt) { static int nrace; if (nrace++ < 4) MLOG(\"texture ser=%llu made twice over one storage: the first one registered is shared (%d so far)\", (unsigned long long)t->serial, nrace); defer_obj_release(mt); }\n"
+                "    else if (tu) tu_register(mt, t->serial);\n"
+                "    return got;\n"
+                "}\n"
+                "// Memory readout line",
+                "    if (is_oot_game() && !filled && t->pool && (t->pool->flags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS) && t->d.target != NVN_TEXTURE_TARGET_BUFFER) {\n"
+                "        rel_push(t, 0);\n"
+                "    }\n"
+                "    id<MTLTexture> got = own_alias_publish(t->serial, &ak, mt);\n"
+                "    if (got != mt) { static int nrace; if (nrace++ < 4) MLOG(\"texture ser=%llu made twice over one storage: the first one registered is shared (%d so far)\", (unsigned long long)t->serial, nrace); defer_obj_release(mt); }\n"
+                "    else if (tu) tu_register(mt, t->serial);\n"
+                "    return got;\n"
+                "}\n"
+                "// Memory readout line",
+            ),
             (
                 "    id<MTLTexture> got = own_alias_publish(t->serial, &ak, mt);\n"
                 "    if (got != mt) { static int nrace; if (nrace++ < 4) MLOG(\"texture ser=%llu made twice over one storage: the first one registered is shared (%d so far)\", (unsigned long long)t->serial, nrace); defer_obj_release(mt); }\n"
@@ -594,60 +625,126 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
     (
         "up_mfx_encode_off_and_sharpen",
         "if (is_oot_game() && up_mfx_on() == 2) {",
-        "    int srgb = cs->up_color == UP_COLOR_SRGB;\n"
-        "    up_mfx_scaler *e = up_mfx_scaler_for((NSUInteger)ir.width, (NSUInteger)ir.height, (NSUInteger)orr.width, (NSUInteger)orr.height, srgb); if (!e) { g_up_mfx_kept++; return 0; }\n"
-        "    id<MTL4FXSpatialScaler> sc = e->sc;\n"
-        "    // Straight in and out when MetalFX can take the game's textures as they are; through the scaler's own textures otherwise\n"
-        "    int direct = !srgb && (NSUInteger)ir.width == in.width && (NSUInteger)ir.height == in.height && out.storageMode == MTLStorageModePrivate &&\n"
-        "                 in.pixelFormat == MTLPixelFormatRGBA16Float && out.pixelFormat == MTLPixelFormatRGBA16Float && !ir.xoffset && !ir.yoffset && !orr.xoffset && !orr.yoffset && (NSUInteger)orr.width == out.width &&\n"
-        "                 (NSUInteger)orr.height == out.height && (in.usage & sc.colorTextureUsage) == sc.colorTextureUsage && (out.usage & sc.outputTextureUsage) == sc.outputTextureUsage;",
-        "    int srgb = cs->up_color == UP_COLOR_SRGB && !(is_oot_game() && g_up_chain_in && up_chain_role(cs) == 3);\n"
-        "    float sharpen = is_oot_game() ? up_sharpen() : 0.0f;\n"
-        "    if (is_oot_game() && up_mfx_on() == 2) {\n"
-        "        if (!(out.usage & MTLTextureUsageRenderTarget)) { g_up_mfx_kept++; return 0; }\n"
-        "        zskip_del(dout.serial);\n"
-        "        rp_end(); if (g_blit) { enc_b_end(g_blit); g_blit = nil; }\n"
-        "        ubd_land_compute();\n"
-        "        int copied = 0;\n"
-        "        if (sharpen > 0) {\n"
-        "            id<MTLTexture> sc = up_scratch((NSUInteger)orr.width, (NSUInteger)orr.height);\n"
-        "            NVNcopyRegion at0o = {0, 0, 0, orr.width, orr.height, 1};\n"
-        "            copied = sc && copy_t2t_draw_sq(in, sc, 0, 0, 0, 0, &ir, &at0o, 1, 0, srgb)\n"
-        "                     && copy_t2t_draw_x(sc, out, 0, 0, 0, 0, &at0o, &orr, 0, 0, 0, sharpen);\n"
-        "        } else {\n"
-        "            copied = copy_t2t_draw_sq(in, out, 0, 0, 0, 0, &ir, &orr, 1, 0, srgb);\n"
-        "        }\n"
-        "        args_dirty_all();\n"
-        "        if (!copied) { g_up_mfx_kept++; return 0; }\n"
-        "        if (!g_up_mfx_n++) MLOG(\"upscaler: first dispatch of %s skipped (bilinear%s), %dx%d at %d,%d of %lux%lu (format %lu) → %dx%d at %d,%d of %lux%lu (format %lu)%s\",\n"
-        "                                cs->key, sharpen > 0 ? \" + sharpen\" : \"\", ir.width, ir.height, ir.xoffset, ir.yoffset,\n"
-        "                                (unsigned long)in.width, (unsigned long)in.height, (unsigned long)in.pixelFormat,\n"
-        "                                orr.width, orr.height, orr.xoffset, orr.yoffset, (unsigned long)out.width, (unsigned long)out.height,\n"
-        "                                (unsigned long)out.pixelFormat, srgb ? \", decoded from root\" : \"\");\n"
-        "        return 1;\n"
-        "    }\n"
-        "    up_mfx_scaler *e = up_mfx_scaler_for((NSUInteger)ir.width, (NSUInteger)ir.height, (NSUInteger)orr.width, (NSUInteger)orr.height, srgb); if (!e) { g_up_mfx_kept++; return 0; }\n"
-        "    id<MTL4FXSpatialScaler> sc = e->sc;\n"
-        "    // Straight in and out when MetalFX can take the game's textures as they are; through the scaler's own textures otherwise\n"
-        "    int direct = !srgb && (NSUInteger)ir.width == in.width && (NSUInteger)ir.height == in.height && out.storageMode == MTLStorageModePrivate &&\n"
-        "                 in.pixelFormat == MTLPixelFormatRGBA16Float && out.pixelFormat == MTLPixelFormatRGBA16Float && !ir.xoffset && !ir.yoffset && !orr.xoffset && !orr.yoffset && (NSUInteger)orr.width == out.width &&\n"
-        "                 (NSUInteger)orr.height == out.height && (in.usage & sc.colorTextureUsage) == sc.colorTextureUsage && (out.usage & sc.outputTextureUsage) == sc.outputTextureUsage && (!is_oot_game() || sharpen <= 0);",
+        [
+            (
+                "    int srgb = cs->up_color == UP_COLOR_SRGB;\n"
+                "    // Each side is the game's own texture when MetalFX can take it as it is: the rectangle is the whole texture (MetalFX reads and writes from the origin) and the format is not sRGB (as the\n"
+                "    // copies, which keep its decode). The input in any format MetalFX takes; the output, private, only in the scaler's own: MetalFX's own writes of R11G11B10F come out about two steps of its\n"
+                "    // mantissa low (2.0 as 1.94, 0.5 as 0.484), where its RGBA16F output drawn back gives 1.98 and 0.496 (t_upscaler_mfx), so a packed output stays drawn back. sRGB input's output is always\n"
+                "    // the scaler's own, for its decode. Else the scaler's own texture, through a copy\n"
+                "    MTLPixelFormat c16 = MTLPixelFormatRGBA16Float, of = srgb ? MTLPixelFormatRGBA8Unorm : MTLPixelFormatRGBA16Float;\n"
+                "    int whole_in = !ir.xoffset && !ir.yoffset && (NSUInteger)ir.width == in.width && (NSUInteger)ir.height == in.height && pf_srgb_linear(in.pixelFormat) == MTLPixelFormatInvalid && !mtl_fmt_block(in.pixelFormat);\n"
+                "    int whole_out = !srgb && !orr.xoffset && !orr.yoffset && (NSUInteger)orr.width == out.width && (NSUInteger)orr.height == out.height && out.storageMode == MTLStorageModePrivate && out.pixelFormat == of;",
+                "    int srgb = cs->up_color == UP_COLOR_SRGB && !(is_oot_game() && g_up_chain_in && up_chain_role(cs) == 3);\n"
+                "    float sharpen = is_oot_game() ? up_sharpen() : 0.0f;\n"
+                "    if (is_oot_game() && up_mfx_on() == 2) {\n"
+                "        if (!(out.usage & MTLTextureUsageRenderTarget)) { g_up_mfx_kept++; return 0; }\n"
+                "        zskip_del(dout.serial);\n"
+                "        rp_end(); if (g_blit) { enc_b_end(g_blit); g_blit = nil; }\n"
+                "        ubd_land_compute();\n"
+                "        int copied = 0;\n"
+                "        if (sharpen > 0) {\n"
+                "            id<MTLTexture> sc = up_scratch((NSUInteger)orr.width, (NSUInteger)orr.height);\n"
+                "            NVNcopyRegion at0o = {0, 0, 0, orr.width, orr.height, 1};\n"
+                "            copied = sc && copy_t2t_draw_sq(in, sc, 0, 0, 0, 0, &ir, &at0o, 1, 0, srgb)\n"
+                "                     && copy_t2t_draw_x(sc, out, 0, 0, 0, 0, &at0o, &orr, 0, 0, 0, sharpen);\n"
+                "        } else {\n"
+                "            copied = copy_t2t_draw_sq(in, out, 0, 0, 0, 0, &ir, &orr, 1, 0, srgb);\n"
+                "        }\n"
+                "        args_dirty_all();\n"
+                "        if (!copied) { g_up_mfx_kept++; return 0; }\n"
+                "        if (!g_up_mfx_n++) MLOG(\"upscaler: first dispatch of %s skipped (bilinear%s), %dx%d at %d,%d of %lux%lu (format %lu) → %dx%d at %d,%d of %lux%lu (format %lu)%s\",\n"
+                "                                cs->key, sharpen > 0 ? \" + sharpen\" : \"\", ir.width, ir.height, ir.xoffset, ir.yoffset,\n"
+                "                                (unsigned long)in.width, (unsigned long)in.height, (unsigned long)in.pixelFormat,\n"
+                "                                orr.width, orr.height, orr.xoffset, orr.yoffset, (unsigned long)out.width, (unsigned long)out.height,\n"
+                "                                (unsigned long)out.pixelFormat, srgb ? \", decoded from root\" : \"\");\n"
+                "        return 1;\n"
+                "    }\n"
+                "    // Each side is the game's own texture when MetalFX can take it as it is: the rectangle is the whole texture (MetalFX reads and writes from the origin) and the format is not sRGB (as the\n"
+                "    // copies, which keep its decode). The input in any format MetalFX takes; the output, private, only in the scaler's own: MetalFX's own writes of R11G11B10F come out about two steps of its\n"
+                "    // mantissa low (2.0 as 1.94, 0.5 as 0.484), where its RGBA16F output drawn back gives 1.98 and 0.496 (t_upscaler_mfx), so a packed output stays drawn back. sRGB input's output is always\n"
+                "    // the scaler's own, for its decode. Else the scaler's own texture, through a copy\n"
+                "    MTLPixelFormat c16 = MTLPixelFormatRGBA16Float, of = srgb ? MTLPixelFormatRGBA8Unorm : MTLPixelFormatRGBA16Float;\n"
+                "    int whole_in = !ir.xoffset && !ir.yoffset && (NSUInteger)ir.width == in.width && (NSUInteger)ir.height == in.height && pf_srgb_linear(in.pixelFormat) == MTLPixelFormatInvalid && !mtl_fmt_block(in.pixelFormat);\n"
+                "    int whole_out = !srgb && !orr.xoffset && !orr.yoffset && (NSUInteger)orr.width == out.width && (NSUInteger)orr.height == out.height && out.storageMode == MTLStorageModePrivate && out.pixelFormat == of && (!is_oot_game() || sharpen <= 0);",
+            ),
+            (
+                "    int srgb = cs->up_color == UP_COLOR_SRGB;\n"
+                "    up_mfx_scaler *e = up_mfx_scaler_for((NSUInteger)ir.width, (NSUInteger)ir.height, (NSUInteger)orr.width, (NSUInteger)orr.height, srgb); if (!e) { g_up_mfx_kept++; return 0; }\n"
+                "    id<MTL4FXSpatialScaler> sc = e->sc;\n"
+                "    // Straight in and out when MetalFX can take the game's textures as they are; through the scaler's own textures otherwise\n"
+                "    int direct = !srgb && (NSUInteger)ir.width == in.width && (NSUInteger)ir.height == in.height && out.storageMode == MTLStorageModePrivate &&\n"
+                "                 in.pixelFormat == MTLPixelFormatRGBA16Float && out.pixelFormat == MTLPixelFormatRGBA16Float && !ir.xoffset && !ir.yoffset && !orr.xoffset && !orr.yoffset && (NSUInteger)orr.width == out.width &&\n"
+                "                 (NSUInteger)orr.height == out.height && (in.usage & sc.colorTextureUsage) == sc.colorTextureUsage && (out.usage & sc.outputTextureUsage) == sc.outputTextureUsage;",
+                "    int srgb = cs->up_color == UP_COLOR_SRGB && !(is_oot_game() && g_up_chain_in && up_chain_role(cs) == 3);\n"
+                "    float sharpen = is_oot_game() ? up_sharpen() : 0.0f;\n"
+                "    if (is_oot_game() && up_mfx_on() == 2) {\n"
+                "        if (!(out.usage & MTLTextureUsageRenderTarget)) { g_up_mfx_kept++; return 0; }\n"
+                "        zskip_del(dout.serial);\n"
+                "        rp_end(); if (g_blit) { enc_b_end(g_blit); g_blit = nil; }\n"
+                "        ubd_land_compute();\n"
+                "        int copied = 0;\n"
+                "        if (sharpen > 0) {\n"
+                "            id<MTLTexture> sc = up_scratch((NSUInteger)orr.width, (NSUInteger)orr.height);\n"
+                "            NVNcopyRegion at0o = {0, 0, 0, orr.width, orr.height, 1};\n"
+                "            copied = sc && copy_t2t_draw_sq(in, sc, 0, 0, 0, 0, &ir, &at0o, 1, 0, srgb)\n"
+                "                     && copy_t2t_draw_x(sc, out, 0, 0, 0, 0, &at0o, &orr, 0, 0, 0, sharpen);\n"
+                "        } else {\n"
+                "            copied = copy_t2t_draw_sq(in, out, 0, 0, 0, 0, &ir, &orr, 1, 0, srgb);\n"
+                "        }\n"
+                "        args_dirty_all();\n"
+                "        if (!copied) { g_up_mfx_kept++; return 0; }\n"
+                "        if (!g_up_mfx_n++) MLOG(\"upscaler: first dispatch of %s skipped (bilinear%s), %dx%d at %d,%d of %lux%lu (format %lu) → %dx%d at %d,%d of %lux%lu (format %lu)%s\",\n"
+                "                                cs->key, sharpen > 0 ? \" + sharpen\" : \"\", ir.width, ir.height, ir.xoffset, ir.yoffset,\n"
+                "                                (unsigned long)in.width, (unsigned long)in.height, (unsigned long)in.pixelFormat,\n"
+                "                                orr.width, orr.height, orr.xoffset, orr.yoffset, (unsigned long)out.width, (unsigned long)out.height,\n"
+                "                                (unsigned long)out.pixelFormat, srgb ? \", decoded from root\" : \"\");\n"
+                "        return 1;\n"
+                "    }\n"
+                "    up_mfx_scaler *e = up_mfx_scaler_for((NSUInteger)ir.width, (NSUInteger)ir.height, (NSUInteger)orr.width, (NSUInteger)orr.height, srgb); if (!e) { g_up_mfx_kept++; return 0; }\n"
+                "    id<MTL4FXSpatialScaler> sc = e->sc;\n"
+                "    // Straight in and out when MetalFX can take the game's textures as they are; through the scaler's own textures otherwise\n"
+                "    int direct = !srgb && (NSUInteger)ir.width == in.width && (NSUInteger)ir.height == in.height && out.storageMode == MTLStorageModePrivate &&\n"
+                "                 in.pixelFormat == MTLPixelFormatRGBA16Float && out.pixelFormat == MTLPixelFormatRGBA16Float && !ir.xoffset && !ir.yoffset && !orr.xoffset && !orr.yoffset && (NSUInteger)orr.width == out.width &&\n"
+                "                 (NSUInteger)orr.height == out.height && (in.usage & sc.colorTextureUsage) == sc.colorTextureUsage && (out.usage & sc.outputTextureUsage) == sc.outputTextureUsage && (!is_oot_game() || sharpen <= 0);",
+            ),
+        ],
     ),
     (
         "up_mfx_encode_sharpen_read",
-        "copy_t2t_draw_x(e->read, out",
-        '    if (!direct && !copy_t2t_draw(e->read, out, 0, 0, 0, 0, &at0o, &orr, 0, 0)) {\n'
-        '        args_dirty_all(); g_up_mfx_kept++; return 0;   // only the scratch image was scaled; the game\'s shader can still produce the output\n    }\n'
-        '    args_dirty_all();\n'
-        '    if (!g_up_mfx_n++) MLOG("upscaler: first dispatch of %s drawn by MetalFX, %dx%d at %d,%d of %lux%lu (format %lu) → %dx%d at %d,%d of %lux%lu (format %lu)%s", cs->key, ir.width, ir.height, ir.xoffset, ir.yoffset,\n'
-        '                            (unsigned long)in.width, (unsigned long)in.height, (unsigned long)in.pixelFormat, orr.width, orr.height, orr.xoffset, orr.yoffset, (unsigned long)out.width, (unsigned long)out.height,\n'
-        '                            (unsigned long)out.pixelFormat, direct ? ", straight" : srgb ? ", through RGBA16F, decoded from sRGB" : ", through RGBA16F");',
-        '    if (!direct && !copy_t2t_draw_x(e->read, out, 0, 0, 0, 0, &at0o, &orr, 0, 0, 0, sharpen)) {\n'
-        '        args_dirty_all(); g_up_mfx_kept++; return 0;   // only the scratch image was scaled; the game\'s shader can still produce the output\n    }\n'
-        '    args_dirty_all();\n'
-        '    if (!g_up_mfx_n++) MLOG("upscaler: first dispatch of %s drawn by MetalFX, %dx%d at %d,%d of %lux%lu (format %lu) → %dx%d at %d,%d of %lux%lu (format %lu)%s%s", cs->key, ir.width, ir.height, ir.xoffset, ir.yoffset,\n'
-        '                            (unsigned long)in.width, (unsigned long)in.height, (unsigned long)in.pixelFormat, orr.width, orr.height, orr.xoffset, orr.yoffset, (unsigned long)out.width, (unsigned long)out.height,\n'
-        '                            (unsigned long)out.pixelFormat, direct ? ", straight" : srgb ? ", through RGBA16F, decoded from sRGB" : ", through RGBA16F", sharpen > 0 ? ", then sharpened" : "");',
+        '", then sharpened"',
+        [
+            (
+                '    if (!sout && !copy_t2t_draw(drawn, out, 0, 0, 0, 0, &at0o, &orr, 0, 0)) {\n'
+                '        args_dirty_all(); g_up_mfx_kept++; return 0;   // only the scratch image was scaled; the game\'s shader can still produce the output\n    }\n'
+                '    args_dirty_all();\n'
+                '    g_up_mfx_straight[0] += sin; g_up_mfx_straight[1] += sout;\n'
+                '    if (!g_up_mfx_n++) MLOG("upscaler: first dispatch of %s drawn by MetalFX, %dx%d at %d,%d of %lux%lu (format %lu, %s) → %dx%d at %d,%d of %lux%lu (format %lu, %s)%s", cs->key, ir.width, ir.height, ir.xoffset, ir.yoffset,\n'
+                '                            (unsigned long)in.width, (unsigned long)in.height, (unsigned long)in.pixelFormat, sin ? "straight" : "copied", orr.width, orr.height, orr.xoffset, orr.yoffset, (unsigned long)out.width,\n'
+                '                            (unsigned long)out.height, (unsigned long)out.pixelFormat, sout ? "straight" : "drawn back", srgb ? ", decoded from sRGB" : "");',
+                '    if (!sout && !copy_t2t_draw_x(drawn, out, 0, 0, 0, 0, &at0o, &orr, 0, 0, 0, sharpen)) {\n'
+                '        args_dirty_all(); g_up_mfx_kept++; return 0;   // only the scratch image was scaled; the game\'s shader can still produce the output\n    }\n'
+                '    args_dirty_all();\n'
+                '    g_up_mfx_straight[0] += sin; g_up_mfx_straight[1] += sout;\n'
+                '    if (!g_up_mfx_n++) MLOG("upscaler: first dispatch of %s drawn by MetalFX, %dx%d at %d,%d of %lux%lu (format %lu, %s) → %dx%d at %d,%d of %lux%lu (format %lu, %s)%s%s", cs->key, ir.width, ir.height, ir.xoffset, ir.yoffset,\n'
+                '                            (unsigned long)in.width, (unsigned long)in.height, (unsigned long)in.pixelFormat, sin ? "straight" : "copied", orr.width, orr.height, orr.xoffset, orr.yoffset, (unsigned long)out.width,\n'
+                '                            (unsigned long)out.height, (unsigned long)out.pixelFormat, sout ? "straight" : "drawn back", srgb ? ", decoded from sRGB" : "", sharpen > 0 ? ", then sharpened" : "");',
+            ),
+            (
+                '    if (!direct && !copy_t2t_draw(e->read, out, 0, 0, 0, 0, &at0o, &orr, 0, 0)) {\n'
+                '        args_dirty_all(); g_up_mfx_kept++; return 0;   // only the scratch image was scaled; the game\'s shader can still produce the output\n    }\n'
+                '    args_dirty_all();\n'
+                '    if (!g_up_mfx_n++) MLOG("upscaler: first dispatch of %s drawn by MetalFX, %dx%d at %d,%d of %lux%lu (format %lu) → %dx%d at %d,%d of %lux%lu (format %lu)%s", cs->key, ir.width, ir.height, ir.xoffset, ir.yoffset,\n'
+                '                            (unsigned long)in.width, (unsigned long)in.height, (unsigned long)in.pixelFormat, orr.width, orr.height, orr.xoffset, orr.yoffset, (unsigned long)out.width, (unsigned long)out.height,\n'
+                '                            (unsigned long)out.pixelFormat, direct ? ", straight" : srgb ? ", through RGBA16F, decoded from sRGB" : ", through RGBA16F");',
+                '    if (!direct && !copy_t2t_draw_x(e->read, out, 0, 0, 0, 0, &at0o, &orr, 0, 0, 0, sharpen)) {\n'
+                '        args_dirty_all(); g_up_mfx_kept++; return 0;   // only the scratch image was scaled; the game\'s shader can still produce the output\n    }\n'
+                '    args_dirty_all();\n'
+                '    if (!g_up_mfx_n++) MLOG("upscaler: first dispatch of %s drawn by MetalFX, %dx%d at %d,%d of %lux%lu (format %lu) → %dx%d at %d,%d of %lux%lu (format %lu)%s%s", cs->key, ir.width, ir.height, ir.xoffset, ir.yoffset,\n'
+                '                            (unsigned long)in.width, (unsigned long)in.height, (unsigned long)in.pixelFormat, orr.width, orr.height, orr.xoffset, orr.yoffset, (unsigned long)out.width, (unsigned long)out.height,\n'
+                '                            (unsigned long)out.pixelFormat, direct ? ", straight" : srgb ? ", through RGBA16F, decoded from sRGB" : ", through RGBA16F", sharpen > 0 ? ", then sharpened" : "");',
+            ),
+        ],
     ),
     (
         "present_now_pres_adj",
@@ -660,18 +757,38 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
     (
         "present_now_tt_adj",
         "tt > 0 ? tt + pres_adj : -1",
-        "    (void)period; [dr present];\n#else\n"
-        "    uint64_t pn = ticket;   // Record the present time by the game's present sequence number (ticket number): hle's present statistics are taken by \"the game's nth present\"; in the display link path the actual present count != the game's present count (old frames get merged and dropped)\n"
-        "    [dr addPresentedHandler:^(id<MTLDrawable> d) {   // Actual presentation time (the time this frame is really put on screen, CACurrentMediaTime base)\n"
-        "        CFTimeInterval tt = d.presentedTime;\n"
-        "        g_pres[pn % PRING] = (pres_ent){pn, tt > 0 ? tt : -1};\n"
-        "    }];",
-        "    (void)period; (void)pres_adj; [dr present];\n#else\n"
-        "    uint64_t pn = ticket;   // Record the present time by the game's present sequence number (ticket number): hle's present statistics are taken by \"the game's nth present\"; in the display link path the actual present count != the game's present count (old frames get merged and dropped)\n"
-        "    [dr addPresentedHandler:^(id<MTLDrawable> d) {   // Actual presentation time (the time this frame is really put on screen, CACurrentMediaTime base)\n"
-        "        CFTimeInterval tt = d.presentedTime;\n"
-        "        g_pres[pn % PRING] = (pres_ent){pn, tt > 0 ? tt + pres_adj : -1};\n"
-        "    }];",
+        [
+            (
+                "    (void)period; [dr present];\n#else\n"
+                "    uint64_t pn = ticket;   // Record the present time by the game's present sequence number (ticket number): hle's present statistics are taken by \"the game's nth present\"; in the display link path the actual present count != the game's present count (old frames get merged and dropped)\n"
+                "    [dr addPresentedHandler:^(id<MTLDrawable> d) {   // Actual presentation time (the time this frame is really put on screen, CACurrentMediaTime base)\n"
+                "        CFTimeInterval tt = d.presentedTime;\n"
+                "        g_pres[pn % PRING] = (pres_ent){pn, tt > 0 ? tt : -1};\n"
+                "        pres_seen(pn, tt);\n"
+                "    }];",
+                "    (void)period; (void)pres_adj; [dr present];\n#else\n"
+                "    uint64_t pn = ticket;   // Record the present time by the game's present sequence number (ticket number): hle's present statistics are taken by \"the game's nth present\"; in the display link path the actual present count != the game's present count (old frames get merged and dropped)\n"
+                "    [dr addPresentedHandler:^(id<MTLDrawable> d) {   // Actual presentation time (the time this frame is really put on screen, CACurrentMediaTime base)\n"
+                "        CFTimeInterval tt = d.presentedTime;\n"
+                "        g_pres[pn % PRING] = (pres_ent){pn, tt > 0 ? tt + pres_adj : -1};\n"
+                "        pres_seen(pn, tt);\n"
+                "    }];",
+            ),
+            (
+                "    (void)period; [dr present];\n#else\n"
+                "    uint64_t pn = ticket;   // Record the present time by the game's present sequence number (ticket number): hle's present statistics are taken by \"the game's nth present\"; in the display link path the actual present count != the game's present count (old frames get merged and dropped)\n"
+                "    [dr addPresentedHandler:^(id<MTLDrawable> d) {   // Actual presentation time (the time this frame is really put on screen, CACurrentMediaTime base)\n"
+                "        CFTimeInterval tt = d.presentedTime;\n"
+                "        g_pres[pn % PRING] = (pres_ent){pn, tt > 0 ? tt : -1};\n"
+                "    }];",
+                "    (void)period; (void)pres_adj; [dr present];\n#else\n"
+                "    uint64_t pn = ticket;   // Record the present time by the game's present sequence number (ticket number): hle's present statistics are taken by \"the game's nth present\"; in the display link path the actual present count != the game's present count (old frames get merged and dropped)\n"
+                "    [dr addPresentedHandler:^(id<MTLDrawable> d) {   // Actual presentation time (the time this frame is really put on screen, CACurrentMediaTime base)\n"
+                "        CFTimeInterval tt = d.presentedTime;\n"
+                "        g_pres[pn % PRING] = (pres_ent){pn, tt > 0 ? tt + pres_adj : -1};\n"
+                "    }];",
+            ),
+        ],
     ),
     (
         "framegen_include",
@@ -695,20 +812,42 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
     (
         "framegen_take_or_hold",
         "fg_take_or_hold(&it, ticket, update, fg_ticks)",
-        "    pthread_cond_broadcast(&g_pq_cv);\n"
-        "    pthread_mutex_unlock(&g_pq_mu);\n"
-        "    int submitted;\n"
-        "    ext_wait(it.ev_val); snap_commit_wait(it.snap_v);\n"
-        "    @autoreleasepool { submitted = present_now(&it.t, it.period, it.frame, ticket, it.crop, update.drawable, update.targetPresentationTimestamp); mtl_tex_unpin(it.t.serial); }\n"
-        "    g_link_hold_until = submitted && it.period > 0.025 ? update.targetPresentationTimestamp + it.period : 0;",
-        "    int fg_ticks = (is_oot_game() && fg_on() && g_fg_win_n) ? g_fg_win[(g_fg_win_i + FG_WIN - 1) % FG_WIN] : 0;\n"
-        "    pthread_cond_broadcast(&g_pq_cv);\n"
-        "    pthread_mutex_unlock(&g_pq_mu);\n"
-        "    int submitted;\n"
-        "    ext_wait(it.ev_val); snap_commit_wait(it.snap_v);\n"
-        "    if (is_oot_game() && fg_on() && fg_take_or_hold(&it, ticket, update, fg_ticks)) { g_link_hold_until = 0; return; }\n"
-        "    @autoreleasepool { submitted = present_now(&it.t, it.period, it.frame, ticket, it.crop, update.drawable, update.targetPresentationTimestamp); mtl_tex_unpin(it.t.serial); }\n"
-        "    g_link_hold_until = submitted && it.period > 0.025 ? update.targetPresentationTimestamp + it.period : 0;",
+        [
+            (
+                "    pthread_cond_broadcast(&g_pq_cv);\n"
+                "    pthread_mutex_unlock(&g_pq_mu);\n"
+                "    link_drain_note(cb, cb - it.t_in, ticket > first);\n"
+                "    int submitted;\n"
+                "    ext_wait(it.ev_val); snap_commit_wait(it.snap_v);\n"
+                "    @autoreleasepool { submitted = present_now(&it.t, it.period, it.frame, ticket, it.crop, update.drawable, update.targetPresentationTimestamp); mtl_tex_unpin(it.t.serial); }\n"
+                "    g_link_hold_until = submitted && it.period > 0.025 ? update.targetPresentationTimestamp + it.period : 0;",
+                "    int fg_ticks = (is_oot_game() && fg_on() && g_fg_win_n) ? g_fg_win[(g_fg_win_i + FG_WIN - 1) % FG_WIN] : 0;\n"
+                "    pthread_cond_broadcast(&g_pq_cv);\n"
+                "    pthread_mutex_unlock(&g_pq_mu);\n"
+                "    link_drain_note(cb, cb - it.t_in, ticket > first);\n"
+                "    int submitted;\n"
+                "    ext_wait(it.ev_val); snap_commit_wait(it.snap_v);\n"
+                "    if (is_oot_game() && fg_on() && fg_take_or_hold(&it, ticket, update, fg_ticks)) { g_link_hold_until = 0; return; }\n"
+                "    @autoreleasepool { submitted = present_now(&it.t, it.period, it.frame, ticket, it.crop, update.drawable, update.targetPresentationTimestamp); mtl_tex_unpin(it.t.serial); }\n"
+                "    g_link_hold_until = submitted && it.period > 0.025 ? update.targetPresentationTimestamp + it.period : 0;",
+            ),
+            (
+                "    pthread_cond_broadcast(&g_pq_cv);\n"
+                "    pthread_mutex_unlock(&g_pq_mu);\n"
+                "    int submitted;\n"
+                "    ext_wait(it.ev_val); snap_commit_wait(it.snap_v);\n"
+                "    @autoreleasepool { submitted = present_now(&it.t, it.period, it.frame, ticket, it.crop, update.drawable, update.targetPresentationTimestamp); mtl_tex_unpin(it.t.serial); }\n"
+                "    g_link_hold_until = submitted && it.period > 0.025 ? update.targetPresentationTimestamp + it.period : 0;",
+                "    int fg_ticks = (is_oot_game() && fg_on() && g_fg_win_n) ? g_fg_win[(g_fg_win_i + FG_WIN - 1) % FG_WIN] : 0;\n"
+                "    pthread_cond_broadcast(&g_pq_cv);\n"
+                "    pthread_mutex_unlock(&g_pq_mu);\n"
+                "    int submitted;\n"
+                "    ext_wait(it.ev_val); snap_commit_wait(it.snap_v);\n"
+                "    if (is_oot_game() && fg_on() && fg_take_or_hold(&it, ticket, update, fg_ticks)) { g_link_hold_until = 0; return; }\n"
+                "    @autoreleasepool { submitted = present_now(&it.t, it.period, it.frame, ticket, it.crop, update.drawable, update.targetPresentationTimestamp); mtl_tex_unpin(it.t.serial); }\n"
+                "    g_link_hold_until = submitted && it.period > 0.025 ? update.targetPresentationTimestamp + it.period : 0;",
+            ),
+        ],
     ),
     (
         "present_drop_for_suspend",
@@ -817,12 +956,170 @@ def patch_nvn_mtl(apply: bool, soft: bool = False) -> tuple[list[str], list[str]
     return ([], warns)
 
 
+def patch_pack_app(apply: bool) -> list[str]:
+    """Idempotently preserves --romfs-overlay in dm/mac/pack_app.py across upstream merges."""
+    if not PACK_APP_PY_PATH.is_file():
+        return ["missing dm/mac/pack_app.py"]
+    text = PACK_APP_PY_PATH.read_text(encoding="utf-8", errors="replace")
+    required = ("'romfs_overlay'", "a.romfs_overlay", "--romfs-overlay")
+    if all(tok in text for tok in required):
+        return []
+    if not apply:
+        return ["dm/mac/pack_app.py missing --romfs-overlay support"]
+
+    rules = [
+        (
+            "resolve_names",
+            "'romfs_overlay'",
+            [
+                (
+                    "('out', 'host', 'patched', 'romfs', 'msl', 'tables', 'font', 'aoc', 'pso', 'pso_pairs', 'env_file', 'settings', 'icon', 'html', 'control_nacp')",
+                    "('out', 'host', 'patched', 'romfs', 'msl', 'tables', 'font', 'aoc', 'pso', 'pso_pairs', 'romfs_overlay', 'env_file', 'settings', 'icon', 'html', 'control_nacp')",
+                ),
+                (
+                    "('out', 'host', 'patched', 'romfs', 'msl', 'tables', 'font', 'aoc', 'pso', 'pso_pairs', 'env_file', 'settings', 'icon', 'html')",
+                    "('out', 'host', 'patched', 'romfs', 'msl', 'tables', 'font', 'aoc', 'pso', 'pso_pairs', 'romfs_overlay', 'env_file', 'settings', 'icon', 'html')",
+                ),
+            ],
+        ),
+        (
+            "trees_inventory",
+            "a.romfs_overlay",
+            [
+                (
+                    "(a.romfs, a.aoc, a.html, *(str(x[1]) for x in programs), *(str(x[3]) for x in programs))",
+                    "(a.romfs, a.aoc, a.html, a.romfs_overlay, *(str(x[1]) for x in programs), *(str(x[3]) for x in programs))",
+                ),
+            ],
+        ),
+        (
+            "copy_overlay",
+            "res / 'romfs_overlay'",
+            [
+                (
+                    "    if a.html and Path(a.html).is_dir(): copy([Path(a.html)], res / 'html', False)   # the offline pages, beside the RomFS where the host looks for them (hle_web.c)",
+                    "    if a.html and Path(a.html).is_dir(): copy([Path(a.html)], res / 'html', False)   # the offline pages, beside the RomFS where the host looks for them (hle_web.c)\n"
+                    "    if a.romfs_overlay: step('game file replacements'); copy([Path(a.romfs_overlay)], res / 'romfs_overlay', False)   # served over the RomFS (launcher.c DM_ROMFS_OVERLAY)",
+                ),
+            ],
+        ),
+        (
+            "cli_arg",
+            "--romfs-overlay",
+            [
+                (
+                    "    ap.add_argument('--html', help='the offline HTML pages (nx_extract --html), which go beside the RomFS')",
+                    "    ap.add_argument('--romfs-overlay', help='game file replacements served over the RomFS (Resources/romfs_overlay, which the launcher makes DM_ROMFS_OVERLAY)')\n"
+                    "    ap.add_argument('--html', help='the offline HTML pages (nx_extract --html), which go beside the RomFS')",
+                ),
+            ],
+        ),
+    ]
+
+    updated = text
+    errs: list[str] = []
+    for name, token, candidates in rules:
+        if token in updated:
+            continue
+        matched = False
+        for target, repl in candidates:
+            if target in updated:
+                updated = updated.replace(target, repl, 1)
+                matched = True
+                break
+        if not matched:
+            errs.append(f"dm/mac/pack_app.py anchor missing for {name}")
+    if errs:
+        return errs
+    if updated != text:
+        PACK_APP_PY_PATH.write_text(updated, encoding="utf-8")
+        print("[REPAIRED] dm/mac/pack_app.py (restored --romfs-overlay)")
+    return []
+
+
+def patch_build_ipa_from_nsp(apply: bool) -> list[str]:
+    """Idempotently preserves --shell-framework in scripts/build_ipa_from_nsp.py across upstream merges."""
+    if not BUILD_IPA_PY_PATH.is_file():
+        return ["missing scripts/build_ipa_from_nsp.py"]
+    text = BUILD_IPA_PY_PATH.read_text(encoding="utf-8", errors="replace")
+    required = ("--shell-framework", "shell_fw =", "DM_FRAMEWORK_ONLY")
+    if all(tok in text for tok in required):
+        return []
+    if not apply:
+        return ["scripts/build_ipa_from_nsp.py missing --shell-framework support"]
+
+    rules = [
+        (
+            "cli_arg",
+            "--shell-framework",
+            "    ap.add_argument('--prepare-xcode', action='store_true', help='prepare a per-game Xcode project and add it to the shared workspace instead of packing an IPA (requires keeping extracted files)')",
+            "    ap.add_argument('--prepare-xcode', action='store_true', help='prepare a per-game Xcode project and add it to the shared workspace instead of packing an IPA (requires keeping extracted files)')\n"
+            "    ap.add_argument('--shell-framework', metavar='FOLDER', help='route C\\'s shell (docs/launcher-c-plan.md M2): build only the game\\'s framework, FOLDER/DmGame<title ID>.framework '\n"
+            "                    '(its code, tables, settings list, shader libraries and icon), for dm/ios/tools/build_shell.sh to embed in the one app for all games; no IPA or Xcode project, '\n"
+            "                    'the game files stay separate (implies --romfs separate and --keep-extracted)')",
+        ),
+        (
+            "validate_shell_fw",
+            "shell_fw =",
+            "    if mac and prepare_xcode: raise BuildError(f'--prepare-xcode makes an iPhone project: it cannot be combined with --platform {platform}')",
+            "    if mac and prepare_xcode: raise BuildError(f'--prepare-xcode makes an iPhone project: it cannot be combined with --platform {platform}')\n"
+            "    shell_fw = Path(os.path.expanduser(args.shell_framework)).resolve() if args.shell_framework else None\n"
+            "    if shell_fw and (mac or prepare_xcode): raise BuildError('--shell-framework builds only the game framework for the shell: it cannot be combined with --platform mac / mac-app or --prepare-xcode')\n"
+            "    if shell_fw and args.romfs == 'bundle': raise BuildError('--shell-framework keeps the game files separate (the shell takes them from Documents/games/<title ID>/): it cannot be combined with --romfs bundle')\n"
+            "    if shell_fw: args.romfs = 'separate'; args.keep_extracted = True",
+        ),
+        (
+            "free_space_msg",
+            "and not shell_fw and free_gb",
+            "    if not prepare_xcode and free_gb(out_ipa.parent) < 5: raise BuildError(f'less than 5 GB free on the volume of {out_ipa.parent}')\n"
+            "    say('preparing the Xcode project' if prepare_xcode else f'building the IPA → {out_ipa}')",
+            "    if not prepare_xcode and not shell_fw and free_gb(out_ipa.parent) < 5: raise BuildError(f'less than 5 GB free on the volume of {out_ipa.parent}')\n"
+            "    say('preparing the Xcode project' if prepare_xcode else f'building the game framework for the shell → {shell_fw}' if shell_fw else f'building the IPA → {out_ipa}')",
+        ),
+        (
+            "build_framework_branch",
+            "DM_FRAMEWORK_ONLY",
+            "    watch = IpaWatch(repo, work / 'ipa', out_ipa)",
+            "    if shell_fw:   # route C's shell: the framework alone, which build_shell.sh embeds; the game files stay where they are for the copy to the device\n"
+            "        ipa_env['DM_FRAMEWORK_ONLY'] = str(shell_fw)\n"
+            "        fw = shell_fw / f'DmGame{g.id.upper()}.framework'\n"
+            "        PROG.stage('game framework')\n"
+            "        run(['bash', repo / 'dm/ios/tools/build_ipa.sh'], logs / 'build_framework.log', env=ipa_env)\n"
+            "        if not fw.is_dir(): raise BuildError(f'no built framework at {fw}')\n"
+            "        PROG.end(f'{fw.name}, {amount(sum(f.stat().st_size for f in fw.rglob(\"*\") if f.is_file()), \"B\")}')\n"
+            "        rmtree(work / 'tmp')\n"
+            "        say(f'done: {fw}')\n"
+            "        report_profile_status(g, reg, pkg_ver, derived, provisional, 'game framework', patched)\n"
+            "        return\n"
+            "    watch = IpaWatch(repo, work / 'ipa', out_ipa)",
+        ),
+    ]
+
+    updated = text
+    errs: list[str] = []
+    for name, token, target, repl in rules:
+        if token in updated:
+            continue
+        if target in updated:
+            updated = updated.replace(target, repl, 1)
+        else:
+            errs.append(f"scripts/build_ipa_from_nsp.py anchor missing for {name}")
+    if errs:
+        return errs
+    if updated != text:
+        BUILD_IPA_PY_PATH.write_text(updated, encoding="utf-8")
+        print("[REPAIRED] scripts/build_ipa_from_nsp.py (restored --shell-framework)")
+    return []
+
+
 def revert_patches() -> list[str]:
     """Reverts patched in-tree files to clean git HEAD state before an upstream merge."""
     files_to_revert = [
         NVN_MTL_PATH,
         PRESENT_METAL_PATH,
         COPY_METAL_PATH,
+        PACK_APP_PY_PATH,
+        BUILD_IPA_PY_PATH,
     ]
     rel_paths = [str(p.relative_to(REPO_ROOT)) for p in files_to_revert if p.is_file()]
     if not rel_paths:
@@ -866,6 +1163,12 @@ def main() -> int:
     errors.extend(patch_copy_metal(apply))
     errors.extend(patch_game_tsv(apply))
     errors.extend(patch_patches_py(apply))
+    if soft:
+        for extra_err in patch_pack_app(apply) + patch_build_ipa_from_nsp(apply):
+            warnings.append(extra_err)
+    else:
+        errors.extend(patch_pack_app(apply))
+        errors.extend(patch_build_ipa_from_nsp(apply))
     
     nvn_errs, nvn_warns = patch_nvn_mtl(apply, soft=soft)
     errors.extend(nvn_errs)
