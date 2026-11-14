@@ -16,18 +16,105 @@ extension GameSettingsSheetView {
         }
     }
     
+    func gameLanguageSection(rowIndex: Int) -> some View {
+        let supportedCodes = LibraryScanner.shared.supportedGameLanguages(at: game.url)
+        let defaultCode = LibraryScanner.shared.defaultGameLanguage(at: game.url)
+        let rawSelected = viewModel.activeSettingsConfig.gameLanguage?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let currentCode: String = {
+            if let selected = rawSelected, !selected.isEmpty, supportedCodes.contains(selected) {
+                return selected
+            }
+            if supportedCodes.contains(defaultCode) {
+                return defaultCode
+            }
+            return supportedCodes.first ?? "en-US"
+        }()
+        let currentInfo = GameRuntimeConfig.languageDisplayInfo(for: currentCode)
+
+        return settingCard(
+            rowIndex: rowIndex,
+            title: viewModel.tr("settings_modal.game_language_title"),
+            icon: "globe",
+            iconColor: Color(red: 0.20, green: 0.78, blue: 0.90)
+        ) {
+            let isRowFocused = viewModel.settingsModalFocusIndex == rowIndex
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(viewModel.tr("settings_modal.game_language_label"))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text(viewModel.tr("settings_modal.game_language_desc"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
+                }
+
+                Spacer(minLength: 12)
+
+                Menu {
+                    ForEach(supportedCodes, id: \.self) { code in
+                        let info = GameRuntimeConfig.languageDisplayInfo(for: code)
+                        let itemTitle = "\(info.flag)  \(info.name)  [\(info.code)]"
+                        Button(action: {
+                            SoundEffectService.shared.play(.click)
+                            viewModel.activeSettingsConfig.gameLanguage = code
+                        }) {
+                            if code == currentCode {
+                                Label(itemTitle, systemImage: "checkmark")
+                            } else {
+                                Text(itemTitle)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(currentInfo.flag)
+                            .font(.system(size: 13))
+                        Text(currentInfo.name)
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                        Text(currentInfo.code)
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.85))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(NXTheme.primary.opacity(0.28)))
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(.white.opacity(0.75))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .contentShape(Capsule())
+                    .nxGlassInteractive(in: Capsule(), fallbackFill: NXTheme.glassSurfaceElevated)
+                    .overlay(
+                        Capsule()
+                            .stroke(NXTheme.primary.opacity(0.35), lineWidth: 1)
+                    )
+                }
+                .menuStyle(.button)
+                .buttonStyle(NXPressableButtonStyle())
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .nxNoFocusRing()
+            }
+        }
+    }
+
     func footerBar(onDismiss: @escaping () -> Void) -> some View {
         let footerContent = VStack(spacing: 10) {
             NXGlassContainer(spacing: 10) {
                 HStack(spacing: 12) {
                     Button(viewModel.tr("personalization.reset_defaults")) {
-                        viewModel.activeSettingsConfig = isOot ? GameRuntimeConfig.defaultOotConfig() : GameRuntimeConfig()
+                        var resetCfg = isOot ? GameRuntimeConfig.defaultOotConfig() : GameRuntimeConfig()
+                        resetCfg.gameLanguage = LibraryScanner.shared.defaultGameLanguage(at: game.url)
+                        viewModel.activeSettingsConfig = resetCfg
                     }
                     .buttonStyle(NXSecondaryButtonStyle())
                     .controlSize(.regular)
                     .overlay(
                         Capsule()
-                            .stroke(viewModel.settingsModalFocusIndex == 7 ? NXTheme.secondary : Color.clear, lineWidth: 2)
+                            .stroke(viewModel.settingsModalFocusIndex == 8 ? NXTheme.secondary : Color.clear, lineWidth: 2)
                     )
                     
                     Spacer()
@@ -40,7 +127,7 @@ extension GameSettingsSheetView {
                     .controlSize(.regular)
                     .overlay(
                         Capsule()
-                            .stroke(viewModel.settingsModalFocusIndex == 8 ? NXTheme.secondary : Color.clear, lineWidth: 2)
+                            .stroke(viewModel.settingsModalFocusIndex == 9 ? NXTheme.secondary : Color.clear, lineWidth: 2)
                     )
                     
                     Button(viewModel.tr("common.save")) {
@@ -52,9 +139,9 @@ extension GameSettingsSheetView {
                     .controlSize(.regular)
                     .overlay(
                         Capsule()
-                            .stroke(viewModel.settingsModalFocusIndex == 9 ? Color.white : Color.clear, lineWidth: 2)
+                            .stroke(viewModel.settingsModalFocusIndex == 10 ? Color.white : Color.clear, lineWidth: 2)
                     )
-                    .shadow(color: viewModel.settingsModalFocusIndex == 9 ? NXTheme.primary.opacity(0.8) : Color.clear, radius: 8)
+                    .shadow(color: viewModel.settingsModalFocusIndex == 10 ? NXTheme.primary.opacity(0.8) : Color.clear, radius: 8)
                 }
             }
             

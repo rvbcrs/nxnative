@@ -295,6 +295,10 @@ public final class LibraryScanner {
             }
         }
         
+        if isSwitchPort && isOcarinaOfTime(at: url) {
+            sanitizeOoTEnvIfNeeded(at: url)
+        }
+
         return PortedGame(
             name: name,
             url: url,
@@ -562,9 +566,54 @@ public final class LibraryScanner {
         return binaryData.range(of: Data(needleBytes)) != nil
     }
 
+    /// Replaces legacy `DM_TEX_RELEASE=2` in OoT `env.txt` files to prevent Hyrule Field purple/black texture corruption.
+    public func sanitizeOoTEnvIfNeeded(at appURL: URL) {
+        let titleId = "0400486024DEC000"
+        var candidates: [URL] = [
+            appURL.appendingPathComponent("Contents/Resources/dm/env.txt")
+        ]
+        let baseDirs = [
+            SystemDetector.shared.appSupportDirectory,
+            SystemDetector.shared.defaultAppSupportDirectory
+        ]
+        for baseDir in baseDirs {
+            for tid in Set([titleId, titleId.uppercased(), titleId.lowercased()]) {
+                candidates.append(baseDir.appendingPathComponent(tid).appendingPathComponent("env.txt"))
+            }
+        }
+        var seen = Set<String>()
+        for url in candidates {
+            let stdPath = url.standardizedFileURL.path
+            guard seen.insert(stdPath).inserted else { continue }
+            sanitizeLegacyTexRelease2(in: url)
+        }
+    }
+
+    private func sanitizeLegacyTexRelease2(in envURL: URL) {
+        guard FileManager.default.fileExists(atPath: envURL.path),
+              let content = try? String(contentsOf: envURL, encoding: .utf8) else {
+            return
+        }
+        let lines = content.components(separatedBy: .newlines)
+        let hasGuestFile1 = lines.contains { $0.trimmingCharacters(in: .whitespaces) == "DM_GUEST_FILE=1" }
+        var changed = false
+        let updatedLines = lines.map { line -> String in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed == "DM_TEX_RELEASE=2" {
+                changed = true
+                return hasGuestFile1 ? "DM_TEX_RELEASE=0" : "DM_TEX_RELEASE=1"
+            }
+            return line
+        }
+        guard changed else { return }
+        let updatedContent = updatedLines.joined(separator: "\n")
+        try? updatedContent.write(to: envURL, atomically: true, encoding: .utf8)
+    }
+
     @discardableResult
     public func hotPatchOoTEngineIfNeeded(at url: URL) -> Bool {
         guard isOcarinaOfTime(at: url) else { return false }
+        sanitizeOoTEnvIfNeeded(at: url)
         
         let fm = FileManager.default
         let targetHost = url.appendingPathComponent("Contents/MacOS/dmhost")
@@ -648,9 +697,9 @@ public final class LibraryScanner {
                 _ = self.hotPatchOoTEngineIfNeeded(at: url)
             }
 
-            // 0.5 Ensure macOS Game Mode (LSSupportsGameMode in Info.plist) matches runtime environment
+            // 0.5 Ensure macOS Game Mode (LSSupportsGameMode in Info.plist) and DMLanguage match runtime environment
             let wantGameMode = (env?["DM_FULLSCREEN"] != "0")
-            self.synchronizeGameModeInfoPlist(at: url, enableGameMode: wantGameMode)
+            self.synchronizeGameModeInfoPlist(at: url, enableGameMode: wantGameMode, gameLanguage: env?["DM_LANG"])
 
             // 1. Remove macOS quarantine attribute safely with timeout to satisfy Gatekeeper
             self.runProcessWithTimeout(executable: "/usr/bin/xattr", arguments: ["-d", "com.apple.quarantine", url.path], timeoutSeconds: 2.0)
@@ -706,9 +755,86 @@ public final class LibraryScanner {
         }
     }
 
-    // MARK: - macOS Game Mode Info.plist Synchronization
+    // MARK: - Game Language Discovery & Info.plist Synchronization
+    public static let allSwitchLanguageCodes: [String] = [
+        "en-US", "en-GB", "ja", "fr", "de", "es-419", "es", "it",
+        "nl", "fr-CA", "pt", "ru", "ko", "zh-Hant", "zh-Hans", "pt-BR"
+    ]
+
+    private func normalizedLanguageCodes(_ rawCodes: [String], ensuringIncluded defaultCode: String? = nil) -> [String] {
+        var result: [String] = []
+        var seen = Set<String>()
+        for raw in rawCodes {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, seen.insert(trimmed).inserted {
+                result.append(trimmed)
+            }
+        }
+        if let def = defaultCode?.trimmingCharacters(in: .whitespacesAndNewlines), !def.isEmpty, !seen.contains(def) {
+            result.insert(def, at: 0)
+        }
+        return result
+    }
+
+    public func defaultGameLanguage(at url: URL) -> String {
+        guard url.pathExtension.lowercased() == "app" else { return "en-US" }
+        let plistURL = url.appendingPathComponent("Contents/Info.plist")
+        guard let data = try? Data(contentsOf: plistURL),
+              let plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any],
+              let lang = (plist["DMLanguage"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !lang.isEmpty else {
+            return "en-US"
+        }
+        return lang
+    }
+
+    public func supportedGameLanguages(at url: URL) -> [String] {
+        guard url.pathExtension.lowercased() == "app" else {
+            return Self.allSwitchLanguageCodes
+        }
+
+        var plistDefault: String?
+        let plistURL = url.appendingPathComponent("Contents/Info.plist")
+        if let data = try? Data(contentsOf: plistURL),
+           let plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any] {
+            if let lang = (plist["DMLanguage"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !lang.isEmpty {
+                plistDefault = lang
+            }
+            if let dmSettings = plist["DMSettings"] as? [[String: Any]],
+               let langEntry = dmSettings.first(where: { ($0["env"] as? String) == "DM_LANG" }),
+               let values = langEntry["values"] as? [String] {
+                let declared = normalizedLanguageCodes(values, ensuringIncluded: plistDefault)
+                if !declared.isEmpty {
+                    return declared
+                }
+            }
+        }
+
+        // Fallback 1: Check Contents/Resources/dm/launcher.json for DM_LANG values or options
+        let launcherJSONURL = url.appendingPathComponent("Contents/Resources/dm/launcher.json")
+        if let jsonData = try? Data(contentsOf: launcherJSONURL),
+           let json = (try? JSONSerialization.jsonObject(with: jsonData, options: [])) as? [String: Any],
+           let settings = json["settings"] as? [[String: Any]],
+           let langEntry = settings.first(where: { ($0["env"] as? String) == "DM_LANG" }) {
+            var rawValues: [String] = []
+            if let values = langEntry["values"] as? [String] {
+                rawValues = values
+            } else if let options = langEntry["options"] as? [[Any]] {
+                rawValues = options.compactMap { $0.first as? String }
+            }
+            let declared = normalizedLanguageCodes(rawValues, ensuringIncluded: plistDefault)
+            if !declared.isEmpty {
+                return declared
+            }
+        }
+
+        // Fallback 2: Ports without DM_LANG in DMSettings / launcher.json get all 16 Switch languages
+        return normalizedLanguageCodes(Self.allSwitchLanguageCodes, ensuringIncluded: plistDefault)
+    }
+
+    // MARK: - macOS Game Mode & Language Info.plist Synchronization
     @discardableResult
-    public func synchronizeGameModeInfoPlist(at url: URL, enableGameMode: Bool) -> Bool {
+    public func synchronizeGameModeInfoPlist(at url: URL, enableGameMode: Bool, gameLanguage: String? = nil) -> Bool {
         guard url.pathExtension.lowercased() == "app" else { return false }
         let plistURL = url.appendingPathComponent("Contents/Info.plist")
         let fm = FileManager.default
@@ -720,11 +846,11 @@ public final class LibraryScanner {
         }
 
         let currentVal = plist["LSSupportsGameMode"] as? Bool
-        let needsUpdate: Bool
+        let gameModeChanged: Bool
         if enableGameMode {
             // Game Mode ON: ensure LSSupportsGameMode is true and category is a game
-            needsUpdate = (currentVal != true)
-            if needsUpdate {
+            gameModeChanged = (currentVal != true)
+            if gameModeChanged {
                 plist["LSSupportsGameMode"] = true
             }
             if plist["LSApplicationCategoryType"] == nil {
@@ -732,25 +858,35 @@ public final class LibraryScanner {
             }
         } else {
             // Game Mode OFF: explicitly opt out so macOS does not engage Game Mode
-            needsUpdate = (currentVal != false)
-            if needsUpdate {
+            gameModeChanged = (currentVal != false)
+            if gameModeChanged {
                 plist["LSSupportsGameMode"] = false
             }
         }
 
-        guard needsUpdate else { return true }
+        var langChanged = false
+        if let lang = gameLanguage?.trimmingCharacters(in: .whitespacesAndNewlines), !lang.isEmpty {
+            if (plist["DMLanguage"] as? String) != lang {
+                plist["DMLanguage"] = lang
+                langChanged = true
+            }
+        }
+
+        guard gameModeChanged || langChanged else { return true }
 
         do {
             let outData = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
             try outData.write(to: plistURL, options: .atomic)
 
-            // Re-register bundle with macOS LaunchServices so gamepolicyd picks up the new flag
-            let lsregisterCandidates = [
-                "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
-                "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister"
-            ]
-            if let lsregister = lsregisterCandidates.first(where: { fm.fileExists(atPath: $0) }) {
-                _ = self.runProcessWithTimeout(executable: lsregister, arguments: ["-f", url.path], timeoutSeconds: 2.0)
+            // Re-register bundle with macOS LaunchServices only when LSSupportsGameMode changed
+            if gameModeChanged {
+                let lsregisterCandidates = [
+                    "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+                    "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister"
+                ]
+                if let lsregister = lsregisterCandidates.first(where: { fm.fileExists(atPath: $0) }) {
+                    _ = self.runProcessWithTimeout(executable: lsregister, arguments: ["-f", url.path], timeoutSeconds: 2.0)
+                }
             }
             return true
         } catch {

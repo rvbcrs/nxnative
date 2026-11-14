@@ -81,7 +81,7 @@ public final class GamePresetService: ObservableObject {
             presetName: preset.name,
             titleId: preset.titleId ?? (game != nil ? resolvedTitleId(for: game!) : nil),
             gameName: game?.name,
-            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.2",
+            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.3",
             createdAt: preset.createdAt,
             notes: preset.notes
         )

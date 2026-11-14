@@ -7,6 +7,27 @@ GUI_DIR="$REPO_ROOT/gui"
 WORKSPACE_DIR="$(cd "$REPO_ROOT/.." && pwd)"
 
 if [ ! -d "$GUI_DIR/Resources/python" ] || [ ! -d "$GUI_DIR/Resources/tools" ] || ! "$GUI_DIR/Resources/python/bin/python3" -c "import zbic" 2>/dev/null; then
+    for CAND_RES in \
+        "${EXISTING_APP_RESOURCES:-}" \
+        "$WORKSPACE_DIR/NxNative_Launcher.app/Contents/Resources" \
+        "/Applications/NxNative_Launcher.app/Contents/Resources" \
+        "$HOME/Applications/NxNative_Launcher.app/Contents/Resources"; do
+        if [ -n "$CAND_RES" ] && [ -x "$CAND_RES/python/bin/python3" ] && [ -d "$CAND_RES/tools/bin" ] && "$CAND_RES/python/bin/python3" -c "import zbic" 2>/dev/null; then
+            echo "==> Reutilizando runtime Python e ferramentas de bundle existente: $CAND_RES"
+            mkdir -p "$GUI_DIR/Resources"
+            if [ ! -d "$GUI_DIR/Resources/python" ] || ! "$GUI_DIR/Resources/python/bin/python3" -c "import zbic" 2>/dev/null; then
+                rm -rf "$GUI_DIR/Resources/python"
+                cp -R "$CAND_RES/python" "$GUI_DIR/Resources/python"
+            fi
+            if [ ! -d "$GUI_DIR/Resources/tools" ]; then
+                cp -R "$CAND_RES/tools" "$GUI_DIR/Resources/tools"
+            fi
+            break
+        fi
+    done
+fi
+
+if [ ! -d "$GUI_DIR/Resources/python" ] || [ ! -d "$GUI_DIR/Resources/tools" ] || ! "$GUI_DIR/Resources/python/bin/python3" -c "import zbic" 2>/dev/null; then
     echo "==> Recursos standalone de Python e ferramentas ausentes ou incompletos (zbic). Executando bundle_tools.sh..."
     "$SCRIPT_DIR/bundle_tools.sh" "$GUI_DIR/Resources"
 fi
@@ -128,9 +149,9 @@ build_app_bundle() {
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.2.2</string>
+    <string>2.2.3</string>
     <key>CFBundleVersion</key>
-    <string>48</string>
+    <string>49</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
     <key>NSHighResolutionCapable</key>

@@ -723,6 +723,53 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
         "        if (is_oot_game() && fg_on()) fg_drop_held();\n"
         "        uint64_t n = g_pq_in - g_pq_read;",
     ),
+    (
+        "framegen_link_sync",
+        "if (want && is_oot_game() && fg_on()) {",
+        "    if (want && mtl_fps_target() == 30 && link_30hz()) want = 3;   // Power-saving mode: display link at 30 Hz",
+        "    if (want && is_oot_game() && fg_on()) {\n"
+        "        int max_hz = front_screen_max_fps();\n"
+        "        if (want == 2 && max_hz > 0 && max_hz < 120) { want = 1; g_dm_present_link = 1; }\n"
+        "        else if (want == 1 && max_hz >= 120 && mtl_fps_target() >= 60) { want = 2; g_dm_present_link = 2; }\n"
+        "    }\n"
+        "    if (want && mtl_fps_target() == 30 && link_30hz() && !(is_oot_game() && fg_on())) want = 3;   // Power-saving mode: display link at 30 Hz",
+    ),
+    (
+        "framegen_snap_ring",
+        "if (is_oot_game() && fg_on() && n > 0 && n < 3) n = 3;",
+        "    int n = e ? atoi(e) : DM_GAME_PRESENT_SNAP ? 2 : 0;   // the profile's present_snap (a ring of 2)",
+        "    int n = e ? atoi(e) : DM_GAME_PRESENT_SNAP ? 2 : 0;   // the profile's present_snap (a ring of 2)\n"
+        "    if (is_oot_game() && fg_on() && n > 0 && n < 3) n = 3;",
+    ),
+    (
+        "framegen_present_wait_stall",
+        "int fg_held_tk = (is_oot_game() && fg_on() && g_fg_have_held && g_fg_held_ticket >= tk);",
+        '        if (!g_link_owns_layer) { pthread_cond_wait(&g_pq_cv, &g_pq_mu); continue; }\n'
+        '        if (g_pq_read >= tk) { pthread_cond_wait(&g_pq_cv, &g_pq_mu); continue; }   // This one has already been taken by the display link and is being presented: wait for it to be handed to the GPU (the GPU completion callback will wake us)\n'
+        '        struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); ts.tv_nsec += (long)STALL_NS; if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }\n'
+        '        // Already determined to be in a stall (when the display link comes back the callback first clears g_stall_t0, then records the display-link tick time): no longer wait 100 ms in vain every frame, drop directly, and the game proceeds by its own display-link wait timeout (about two ticks)\n'
+        '        if (!g_stall_t0 && (pthread_cond_timedwait(&g_pq_cv, &g_pq_mu, &ts) != ETIMEDOUT || g_pq_done >= tk)) continue;\n'
+        '        uint64_t now = now_ns(), last = __atomic_load_n(&g_link_tick_ns, __ATOMIC_RELAXED);\n'
+        '        if (g_pq_read >= tk) continue;\n'
+        '        if (now - last < STALL_NS) { pthread_cond_timedwait(&g_pq_cv, &g_pq_mu, &ts); continue; }   // The display link is still running, it is just not this one\'s turn yet: keep waiting (bounded, no busy spinning)\n'
+        '        uint64_t n = tk - g_pq_read;\n'
+        '        for (uint64_t k = g_pq_read + 1; k <= tk; k++) { g_pres[k % PRING] = (pres_ent){k, -1}; mtl_tex_unpin(g_pq[(k-1)%PQ].t.serial); }\n'
+        '        g_link_dropped += n; g_pq_read = tk;',
+        '        if (!g_link_owns_layer) { pthread_cond_wait(&g_pq_cv, &g_pq_mu); continue; }\n'
+        '        int fg_held_tk = (is_oot_game() && fg_on() && g_fg_have_held && g_fg_held_ticket >= tk);\n'
+        '        if (g_pq_read >= tk && !fg_held_tk) { pthread_cond_wait(&g_pq_cv, &g_pq_mu); continue; }   // This one has already been taken by the display link and is being presented: wait for it to be handed to the GPU (the GPU completion callback will wake us)\n'
+        '        struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); ts.tv_nsec += (long)STALL_NS; if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }\n'
+        '        // Already determined to be in a stall (when the display link comes back the callback first clears g_stall_t0, then records the display-link tick time): no longer wait 100 ms in vain every frame, drop directly, and the game proceeds by its own display-link wait timeout (about two ticks)\n'
+        '        if (!g_stall_t0 && (pthread_cond_timedwait(&g_pq_cv, &g_pq_mu, &ts) != ETIMEDOUT || g_pq_done >= tk)) continue;\n'
+        '        uint64_t now = now_ns(), last = __atomic_load_n(&g_link_tick_ns, __ATOMIC_RELAXED);\n'
+        '        fg_held_tk = (is_oot_game() && fg_on() && g_fg_have_held && g_fg_held_ticket >= tk);\n'
+        '        if (g_pq_read >= tk && !fg_held_tk) continue;\n'
+        '        if (now - last < STALL_NS) { pthread_cond_timedwait(&g_pq_cv, &g_pq_mu, &ts); continue; }   // The display link is still running, it is just not this one\'s turn yet: keep waiting (bounded, no busy spinning)\n'
+        '        if (is_oot_game() && fg_on() && g_fg_have_held) { fg_drop_held(); g_link_dropped++; }\n'
+        '        uint64_t n = tk > g_pq_read ? tk - g_pq_read : 0;\n'
+        '        for (uint64_t k = g_pq_read + 1; k <= tk; k++) { g_pres[k % PRING] = (pres_ent){k, -1}; mtl_tex_unpin(g_pq[(k-1)%PQ].t.serial); }\n'
+        '        g_link_dropped += n; if (g_pq_read < tk) g_pq_read = tk;',
+    ),
 ]
 
 

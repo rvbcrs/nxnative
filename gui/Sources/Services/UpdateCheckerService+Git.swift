@@ -52,7 +52,15 @@ extension UpdateCheckerService {
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
         process.arguments = [scriptPath]
         process.currentDirectoryURL = URL(fileURLWithPath: workingDir)
-        process.environment = ["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"]
+        var env = ProcessInfo.processInfo.environment
+        let extraPaths = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin"
+        if let existingPath = env["PATH"], !existingPath.isEmpty {
+            env["PATH"] = "\(extraPaths):\(existingPath)"
+        } else {
+            env["PATH"] = extraPaths
+        }
+        env["EXISTING_APP_RESOURCES"] = Bundle.main.resourceURL?.path ?? ""
+        process.environment = env
         
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -87,11 +95,16 @@ extension UpdateCheckerService {
         process.executableURL = URL(fileURLWithPath: gitPath)
         process.arguments = args
         process.currentDirectoryURL = URL(fileURLWithPath: dir)
-        process.environment = [
-            "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-            "GIT_TERMINAL_PROMPT": "0",
-            "GIT_ASKPASS": "/usr/bin/true"
-        ]
+        var env = ProcessInfo.processInfo.environment
+        let gitExtraPaths = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        if let existingPath = env["PATH"], !existingPath.isEmpty {
+            env["PATH"] = "\(gitExtraPaths):\(existingPath)"
+        } else {
+            env["PATH"] = gitExtraPaths
+        }
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["GIT_ASKPASS"] = "/usr/bin/true"
+        process.environment = env
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

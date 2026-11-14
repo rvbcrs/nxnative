@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.2")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.3")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -52,9 +52,12 @@ if [ -z "$TOKEN" ]; then
     REMOTE_URL=$(git -C "$REPO_ROOT" remote get-url gitlab 2>/dev/null || git -C "$REPO_ROOT" remote get-url origin 2>/dev/null || true)
     TOKEN=$(echo "$REMOTE_URL" | sed -nE 's/.*(glpat-[^@]+)@.*/\1/p')
 fi
+if [ -z "$TOKEN" ]; then
+    TOKEN=$(security find-internet-password -s gitlab.com -w 2>/dev/null || true)
+fi
 
 if [ -z "$TOKEN" ]; then
-    echo "❌ Error: No GitLab API token found in GITLAB_TOKEN / GL_TOKEN or git remotes."
+    echo "❌ Error: No GitLab API token found in GITLAB_TOKEN / GL_TOKEN, git remotes, or macOS Keychain."
     exit 1
 fi
 
@@ -140,28 +143,31 @@ Official native Apple Silicon release for **macOS 26.6+ (Tahoe)** with **Apple M
 
 ### 🌟 Highlights & Fixes in {tag_name}
 
-- **📱 Restored iOS Deployment & Framework Compilation (`--shell-framework`)**:
-  - Restored the missing `--shell-framework` command-line argument in `scripts/build_ipa_from_nsp.py`, resolving framework preparation failures when building and deploying games to the multi-game NxN Launcher hub on iOS/iPadOS (fixes issue #6).
+- **📱 Hades & Vulkan iOS Framework Validation Fix (`DmGame0100535012974000.framework`)**:
+  - Fixed `expectedFrameworkModules` in `NxHubDeploymentService` to intersect `build` row modules with each profile's `modules` load-order list (mirroring `game.py :: build_modules()`).
+  - Resolves false-positive `required module 'subsdk0' is missing from game.manifest.json` errors when preparing Hades and other Vulkan titles whose loader/driver NSOs are intentionally replaced by the host's Metal layer (fixes issue #6).
 
-- **🔄 Seamless DMG Updates on Standalone Installations**:
-  - Fixed built-in updater errors (`fatal: not a git repository`) when running from standalone DMG installations.
-  - The updater now detects when the running application has no `.git` repository folder and automatically downloads and mounts the official DMG package from GitLab without invoking Git commands (fixes issue #3).
+- **🔄 Smart Built-In Updater & Prebuilt DMG Fallback (`exit code 127` Fix)**:
+  - Fixed false-positive "Update Available" notifications when the running `NxNative_Launcher.app` is already on the latest release tag via DMG while the local `nxnative` Git clone is on an older commit; the launcher now silently synchronizes the local repository checkout in the background (fixes issue #3).
+  - `scripts/build_gui.sh` now reuses the bundled `python` and `tools` directories from the installed `NxNative_Launcher.app/Contents/Resources` instead of running `bundle_tools.sh` (`cmake`), eliminating `exit code 127` (`command not found`) on Macs without Homebrew `cmake`.
+  - Added automatic fallback to the official prebuilt DMG installer if local Swift compilation fails during an in-app update, and decoupled **Sync Upstream Engine** (`seedds/nxnative`) from unnecessary GUI recompilation (fixes issue #3).
 
-- **🛡️ OoT 167-row Shader Split Stability**:
-  - Profile shader tables correctly match clean split output, resolving Zelda Ocarina of Time build issues (`ps_layout.bin` vs `ps_other.bin`) on recent macOS/Metal configurations (fixes issue #5).
+- **🌐 Per-Game Language Selector (`DM_LANG`) & Zelda OoT Stability Improvements**:
+  - Added a Liquid Glass **Game Language** dropdown in Game Settings reading supported languages directly from the ported `.app` bundle's `Info.plist`.
+  - Improved **The Legend of Zelda: Ocarina of Time (`0400486024DEC000`)** 16GB RAM mode (`oot16GBRamMode` now preserves CPU texture backing instead of setting `DM_TEX_RELEASE=2`), added display-rate-aware FrameGen refresh scaling and stall recovery, and synced the latest `seedds/nxnative` engine improvements (**165 verified playable titles**).
 
 ---
 
 ### 📦 Previous Release Highlights (Last 3 Releases)
+
+- **v2.2.2 — Restored `--shell-framework`, DMG Updater & OoT Shader Split Fix**:
+  - Restored `--shell-framework` in `scripts/build_ipa_from_nsp.py`, added direct DMG downloads for non-Git installations, and fixed OoT 167-row `Layout2Shader` shader split tables.
 
 - **v2.2.1 — iOS Shell FontTools Bundling & Environment Fix**:
   - Resolved `ModuleNotFoundError: No module named 'fontTools'` by forwarding `FONT_PY` to shell build scripts and prioritizing bundled Python runtime.
 
 - **v2.2.0 — Experimental Switch 2 & NUP Porting for iOS & iPadOS**:
   - Unlocked iOS Target Platform for Switch 2 and NUP packages on flagship iPhones/iPads, dynamic platform routing, and Liquid Glass experimental badges.
-
-- **v2.1.9 — Game Presets System with Encrypted `.nxn` Sharing & Apple Liquid Glass UI**:
-  - Authenticated AES-256-GCM encryption with `HKDF<SHA256>` derivation for sharing `.nxn` presets across users, plus built-in profiles for Zelda: Ocarina of Time (720p/60fps, 1080p/60fps, Default) and all Switch titles.
 
 ---
 

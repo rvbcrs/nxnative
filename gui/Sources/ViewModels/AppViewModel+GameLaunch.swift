@@ -91,7 +91,7 @@ extension AppViewModel {
             env["TMPDIR"] = SystemDetector.shared.tempDirectory.path
             if GameRuntimeConfig.isOotGame(game) {
                 let ramModeLabel = config.oot16GBRamMode ? "16GB Mode" : "Standard RAM"
-                let fgLabel = config.ootExperimentalFrameGen ? ", Frame Blend 120Hz (maxK=\(config.ootFrameGenMaxK))" : ""
+                let fgLabel = config.ootExperimentalFrameGen ? ", Frame Blend 60/120Hz (maxK=\(config.ootFrameGenMaxK))" : ""
                 let presetLabel = (config.ootResolutionPreset == "potato") ? ", Preset=Potato" : ""
                 self?.logs.append(LogEntry(level: .info, message: "Zelda OoT Mode: Ultra Boost, RT=0, Lossy RT, Pool Skip, \(ramModeLabel)\(presetLabel)\(fgLabel)."))
             }

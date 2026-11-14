@@ -17,7 +17,7 @@ public struct LauncherUpdateSheet: View {
     }
     
     private var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.3"
     }
     
     private var targetVersion: String {

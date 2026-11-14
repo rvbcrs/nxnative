@@ -10,7 +10,7 @@ public struct SystemUpdatesCard: View {
     }
     
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.3"
     }
     
     private var currentCommit: String {

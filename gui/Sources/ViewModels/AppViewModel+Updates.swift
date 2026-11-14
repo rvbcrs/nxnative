@@ -132,14 +132,20 @@ extension AppViewModel {
                         }
                     }
                 } else {
-                    self.updateErrorBanner = message
-                    self.logs.append(LogEntry(level: .error, message: message))
+                    if message.localizedCaseInsensitiveContains("compiling NxNative Launcher failed") {
+                        self.updateInstallLogs.append("==> Local Swift compilation unavailable (\(message)); falling back to official prebuilt DMG installer...")
+                        self.logs.append(LogEntry(level: .warning, message: "Local compilation unavailable; falling back to prebuilt DMG installer."))
+                        self.downloadAndInstallDmgUpdate(autoRelaunch: autoRelaunch, fallbackAfterGitSync: true)
+                    } else {
+                        self.updateErrorBanner = message
+                        self.logs.append(LogEntry(level: .error, message: message))
+                    }
                 }
             }
         )
     }
     
-    public func downloadAndInstallDmgUpdate(autoRelaunch: Bool = false) {
+    public func downloadAndInstallDmgUpdate(autoRelaunch: Bool = false, fallbackAfterGitSync: Bool = false) {
         guard !isBuilding else {
             let msg = tr("build.update_locked_during_build")
             self.updateErrorBanner = msg
@@ -147,20 +153,41 @@ extension AppViewModel {
             return
         }
         
-        guard let info = updateInfo, info.hasUpdate else {
+        let resolvedTag: String? = {
+            if let info = updateInfo, (info.hasUpdate || fallbackAfterGitSync),
+               !info.remoteCommit.isEmpty, info.remoteCommit.contains(".") {
+                return info.remoteCommit
+            }
+            if fallbackAfterGitSync || updateInfo?.hasUpdate == true {
+                if let cachedTag = GitLabReleaseNotesService.shared.cachedPayload()?.tagName, !cachedTag.isEmpty {
+                    return cachedTag
+                }
+            }
+            if let info = updateInfo, (info.hasUpdate || fallbackAfterGitSync), !info.remoteCommit.isEmpty {
+                return info.remoteCommit
+            }
+            if fallbackAfterGitSync, !effectiveReleaseTag.isEmpty {
+                return effectiveReleaseTag
+            }
+            return nil
+        }()
+        
+        guard let rawTag = resolvedTag, !rawTag.isEmpty else {
             updateErrorBanner = "No updates available to download."
             return
         }
         
         isApplyingUpdate = true
-        updateProgressFraction = 0.05
+        updateProgressFraction = fallbackAfterGitSync ? 0.45 : 0.05
         updateStatusText = "Preparing DMG download..."
         updateErrorBanner = nil
         updateSuccessBanner = nil
         updateCompletedReadyToRelaunch = false
-        updateInstallLogs.removeAll()
+        if !fallbackAfterGitSync {
+            updateInstallLogs.removeAll()
+        }
         
-        let targetVersion = info.remoteCommit.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+        let targetVersion = rawTag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
         let downloadURLStr = "https://gitlab.com/api/v4/projects/88419597/packages/generic/nxnative-launcher/\(targetVersion)/NxNative_Launcher.dmg"
         guard let downloadURL = URL(string: downloadURLStr) else {
             isApplyingUpdate = false
@@ -313,7 +340,7 @@ extension AppViewModel {
         
         updateChecker.syncUpstream(
             nxnativePath: nxnativePath,
-            rebuildLauncher: true,
+            rebuildLauncher: false,
             progressHandler: { [weak self] line in
                 self?.updateInstallLogs.append(line)
                 self?.logs.append(LogEntry(level: .info, message: line))
@@ -410,7 +437,7 @@ extension AppViewModel {
         if let cachedTag = GitLabReleaseNotesService.shared.cachedPayload()?.tagName, !cachedTag.isEmpty {
             return cachedTag
         }
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.2"
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.3"
         return "v\(ver)"
     }
 

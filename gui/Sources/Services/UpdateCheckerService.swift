@@ -62,7 +62,7 @@ public final class UpdateCheckerService {
             
             let fm = FileManager.default
             let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
-            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.2"
+            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.3"
             guard fm.fileExists(atPath: gitDir) else {
                 self.checkGitLabApiDirectly(currentVersion: currentAppVer, nxnativePath: nxnativePath, force: force) { info in
                     self.finishCheck(info: info, completion: completion)
@@ -86,25 +86,18 @@ public final class UpdateCheckerService {
             }
             
             // 3. Local & Remote HEAD commits
-            let localHead = self.runGit(["rev-parse", "--short", "HEAD"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+            var localHead = self.runGit(["rev-parse", "--short", "HEAD"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
             let remoteHead = self.runGit(["rev-parse", "--short", "origin/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
             
             // 4. Count commits that origin/main (GitLab) has ahead of HEAD
             let countStr = self.runGit(["rev-list", "--count", "HEAD..origin/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
-            let aheadCount = Int(countStr) ?? 0
+            var aheadCount = Int(countStr) ?? 0
             
             // 5. Log of incoming commits from GitLab
             let logOutput = self.runGit(["log", "HEAD..origin/main", "--oneline"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
-            let commits = logOutput.isEmpty ? [] : logOutput.components(separatedBy: .newlines).filter { !$0.isEmpty }
+            var commits = logOutput.isEmpty ? [] : logOutput.components(separatedBy: .newlines).filter { !$0.isEmpty }
             
-            // 6. Upstream checks (seedds/nxnative from GitHub)
-            let upstreamCountStr = self.runGit(["rev-list", "--count", "HEAD..upstream/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
-            let upstreamAheadCount = Int(upstreamCountStr) ?? 0
-            
-            let upstreamLogOutput = self.runGit(["log", "HEAD..upstream/main", "--oneline", "-n", "10"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
-            let upstreamCommits = upstreamLogOutput.isEmpty ? [] : upstreamLogOutput.components(separatedBy: .newlines).filter { !$0.isEmpty }
-            
-            // 7. Version Tag Comparison
+            // 6. Version Tag Comparison
             let latestRemoteTag = self.runGit(["describe", "--tags", "--abbrev=0", "origin/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
             let isNewerTag: Bool = {
                 guard !latestRemoteTag.isEmpty else { return false }
@@ -112,8 +105,39 @@ public final class UpdateCheckerService {
                 let cleanLocal = currentAppVer.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
                 return cleanRemote.compare(cleanLocal, options: .numeric) == .orderedDescending
             }()
+            let commitsAfterTag: Int = {
+                guard !latestRemoteTag.isEmpty else { return aheadCount }
+                let str = self.runGit(["rev-list", "--count", "\(latestRemoteTag)..origin/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+                return Int(str) ?? 0
+            }()
             
-            let hasLauncherUpdate = (aheadCount > 0 && !commits.isEmpty && localHead != remoteHead) || isNewerTag
+            // When the running .app is already at (or newer than) the latest release tag and origin/main
+            // has no commits past that tag, only the local nxnativePath checkout fell behind (e.g. DMG update).
+            // Silently sync the checkout so users aren't prompted with a false-positive update.
+            if aheadCount > 0 && !latestRemoteTag.isEmpty && !isNewerTag && commitsAfterTag == 0 {
+                if !self.isBuildActive && !self.isUpdating {
+                    _ = self.runGitWithStatus(["checkout", "--", "."], in: nxnativePath)
+                    let syncMerge = self.runGitWithStatus(["merge", "-X", "theirs", "--no-edit", "origin/main"], in: nxnativePath)
+                    if syncMerge.exitCode != 0 {
+                        _ = self.runGitWithStatus(["merge", "--abort"], in: nxnativePath)
+                        _ = self.runGitWithStatus(["reset", "--hard", "origin/main"], in: nxnativePath)
+                    }
+                    _ = PatchService.shared.applyPatchesIfNeeded(nxnativePath: nxnativePath)
+                    localHead = self.runGit(["rev-parse", "--short", "HEAD"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                aheadCount = 0
+                commits = []
+            }
+            
+            // 7. Upstream checks (seedds/nxnative from GitHub)
+            let upstreamCountStr = self.runGit(["rev-list", "--count", "HEAD..upstream/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+            let upstreamAheadCount = Int(upstreamCountStr) ?? 0
+            
+            let upstreamLogOutput = self.runGit(["log", "HEAD..upstream/main", "--oneline", "-n", "10"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+            let upstreamCommits = upstreamLogOutput.isEmpty ? [] : upstreamLogOutput.components(separatedBy: .newlines).filter { !$0.isEmpty }
+            
+            let hasUnreleasedRemoteCommits = commitsAfterTag > 0 && aheadCount > 0 && !commits.isEmpty && localHead != remoteHead
+            let hasLauncherUpdate = isNewerTag || (latestRemoteTag.isEmpty && aheadCount > 0 && !commits.isEmpty && localHead != remoteHead) || hasUnreleasedRemoteCommits
             let token = self.extractGitLabToken(in: nxnativePath)
             GitLabReleaseNotesService.shared.fetchLatestRelease(token: token, force: force) { releasePayload in
                 let info = UpdateInfo(

@@ -6,11 +6,11 @@
 # 🎮 Supported Games & Platform Features Timeline
 > **Live Upstream Synchronization**: Verified compatibility matrix directly derived from [`seedds/nxnative`](https://github.com/seedds/nxnative) game profiles and host bring-up suites.
 
-[![Total Games](https://img.shields.io/badge/Verified%20Titles-163%20Playable-success.svg)](#complete-verified-games-catalog) [![Core Engine](https://img.shields.io/badge/Core%20Engine-seedds%2Fnxnative-informational.svg)](https://github.com/seedds/nxnative) [![4GB Ready](https://img.shields.io/badge/4GB%20RAM-37%20Games-blue.svg)](#hardware-tier-guide) [![8GB Ready](https://img.shields.io/badge/8GB%20RAM-118%20Games-purple.svg)](#hardware-tier-guide) [![16GB Enthusiast](https://img.shields.io/badge/16GB%20RAM-163%20Games-orange.svg)](#hardware-tier-guide)
+[![Total Games](https://img.shields.io/badge/Verified%20Titles-165%20Playable-success.svg)](#complete-verified-games-catalog) [![Core Engine](https://img.shields.io/badge/Core%20Engine-seedds%2Fnxnative-informational.svg)](https://github.com/seedds/nxnative) [![4GB Ready](https://img.shields.io/badge/4GB%20RAM-37%20Games-blue.svg)](#hardware-tier-guide) [![8GB Ready](https://img.shields.io/badge/8GB%20RAM-118%20Games-purple.svg)](#hardware-tier-guide) [![16GB Enthusiast](https://img.shields.io/badge/16GB%20RAM-165%20Games-orange.svg)](#hardware-tier-guide)
 
 ### 📑 Quick Navigation
 - [💻 Hardware & RAM Tier Guide](#hardware-ram-tier-guide)
-- [📚 Complete Verified Games Catalog (163 Titles)](#complete-verified-games-catalog)
+- [📚 Complete Verified Games Catalog (165 Titles)](#complete-verified-games-catalog)
 - [🚀 Platform Features Timeline (Newest to Oldest)](#platform-features-timeline-newest-to-oldest)
 - [🔄 How to Port an Unlisted Game](#how-to-port-an-unlisted-game)
 
@@ -27,7 +27,7 @@ Use this guide to assess your Apple Silicon device's expected performance:
 | **4 GB RAM** | M1, M2, M3, M4 (Any Mac) | iPhone 15 Pro, 16 Pro, iPad Pro M1+ | **37 games** | Native 60 FPS • Lightweight 2D/3D |
 | **6 GB RAM** | M1, M2, M3, M4 (Any Mac) | iPhone 15 Pro, 16 Pro, iPad Pro M1+ | **92 games** | Native 60 FPS • Standard 3D Titles |
 | **8 GB RAM** | M1/M2/M3/M4 with 8GB+ RAM | iPhone 15 Pro / 16 / 16 Pro, iPad Air/Pro M1+ | **118 games** | 1080p/4K 60 FPS • Flagship 3D Open World |
-| **16 GB+ RAM**| M1 Pro/Max, M2 Pro/Max, M3 Pro/Max, M4 Pro | iPhone 16 Pro / iPad Pro M2/M4 | **163 games (100%)** | 4K 60 FPS • Heavyweight Unreal / Monolith Games |
+| **16 GB+ RAM**| M1 Pro/Max, M2 Pro/Max, M3 Pro/Max, M4 Pro | iPhone 16 Pro / iPad Pro M2/M4 | **165 games (100%)** | 4K 60 FPS • Heavyweight Unreal / Monolith Games |
 
 > [!TIP]
 > **Unified Memory Advantage**: macOS and iOS share memory dynamically between the CPU and Metal GPU. A Mac with 8GB Unified Memory can run 83% of the catalog, while 16GB handles 100% of tested titles with high-resolution textures.
@@ -35,7 +35,7 @@ Use this guide to assess your Apple Silicon device's expected performance:
 ---
 ## 📚 Complete Verified Games Catalog
 
-Currently tracking **163 tested game profiles** (157 NVN, 3 OpenGL, 4 Vulkan):
+Currently tracking **165 tested game profiles** (159 NVN, 3 OpenGL, 4 Vulkan):
 
 | Game Title | Title ID | Tested Build | Engine & Backend | Min RAM (Mac) | Min iOS Silicon | Highlights & Notes |
 | :--- | :---: | :---: | :--- | :---: | :---: | :--- |
@@ -153,6 +153,7 @@ Currently tracking **163 tested game profiles** (157 NVN, 3 OpenGL, 4 Vulkan):
 | [Princess Peach: Showtime!](dm/games/01007A3009184000/README.md) | `01007A3009184000` | 1.0.0 | Unreal Engine 4.27 (Good-Feel), Wwise • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.0.0** |
 | [Raging Loop](dm/games/010020400E1C2000/README.md) | `010020400E1C2000` | 1.0.0 (base) | Unity 2018.3.10f1 IL2CPP • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Red Dead Redemption](dm/games/01007820196A6000/README.md) | `01007820196A6000` | 1.0.7 | Rockstar's RAGE (Double Eleven port) • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
+| [Resident Evil 4](dm/games/0400569027BF4000/README.md) | `0400569027BF4000` | v131072 (Switch 2) | RE Engine, Havok, Wwise • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Playable |
 | [Return of the Obra Dinn](dm/games/010032E00E6E2000/README.md) | `010032E00E6E2000` | 1.0.1 | Unity 2017.4.28f1 IL2CPP • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Rhythm Heaven Groove](dm/games/0100D9F01D474000/README.md) | `0100D9F01D474000` | 1.0.0 (base) | Nintendo's own 2D engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [ROMANCE OF THE THREE KINGDOMS 8 REMAKE](dm/games/0100C2A01A730000/README.md) | `0100C2A01A730000` | 1.1.3 | Koei Tecmo's KTGL • **NVN** | **6 GB** | A17 Pro+ (8GB) | controller only |
@@ -160,6 +161,7 @@ Currently tracking **163 tested game profiles** (157 NVN, 3 OpenGL, 4 Vulkan):
 | [Sea of Stars](dm/games/01008C0016544000/README.md) | `01008C0016544000` | 2.0.59001 | Unity 2021.3.25f1 IL2CPP • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
 | [SHIN MEGAMI TENSEI V: Vengeance](dm/games/010069C01AB82000/README.md) | `010069C01AB82000` | 1.0.3 | Unreal Engine 4.27 • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.0.3** |
 | [Silver Pines](dm/games/0100D5B026844000/README.md) | `0100D5B026844000` | 1.0.0 (base) | Unity 6000.3.15f1 IL2CPP • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
+| [Sonic Frontiers Definitive Edition](dm/games/0400921025B32000/README.md) | `0400921025B32000` | v65536 (Switch 2) | Hedgehog Engine 2, CRIWARE • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Playable |
 | [Sonic Superstars](dm/games/01008F701C074000/README.md) | `01008F701C074000` | 1.1.8 | Unity 2021.3.25f1 IL2CPP, CRIWARE, FMOD • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
 | [STEINS;GATE RE:BOOT](dm/games/01008BC024FDE000/README.md) | `01008BC024FDE000` | 1.0.3 | M2's ADV engine • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Stardew Valley](dm/games/0100E65002BB8000/README.md) | `0100E65002BB8000` | 1.6.15.13 | MonoGame (C# → C++ by BRUTE) • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |

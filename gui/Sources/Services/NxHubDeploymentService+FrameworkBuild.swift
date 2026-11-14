@@ -42,7 +42,8 @@ extension NxHubDeploymentService {
     }
 
     /// Resolves required modules for a game build by matching `dm/main.fixups.tsv`'s `BUILD_ID`
-    /// against `dm/games/<TitleID>/game.tsv`, falling back to its `modules` row.
+    /// against `dm/games/<TitleID>/game.tsv` and intersecting with its `modules` load-order row
+    /// (mirroring `game.py :: build_modules()`), falling back safely for unrecorded/derived builds.
     private func expectedFrameworkModules(
         for titleId: String,
         manifestModules: [String],
@@ -71,6 +72,7 @@ extension NxHubDeploymentService {
         }
 
         var fallbackModules: [String] = []
+        var allBuildModuleSets: [Set<String>] = []
         var matchedBuildModules: [String]? = nil
 
         for rawLine in profileText.split(whereSeparator: \.isNewline) {
@@ -98,6 +100,7 @@ extension NxHubDeploymentService {
                     }
                 }
                 if !buildMods.isEmpty {
+                    allBuildModuleSets.append(Set(buildMods))
                     if let mainBid = mainBuildId, rowMainBid == mainBid {
                         matchedBuildModules = buildMods
                     } else if mainBuildId == nil, let pkg = packageVersion, !pkg.isEmpty, pkgVer == pkg {
@@ -108,9 +111,24 @@ extension NxHubDeploymentService {
         }
 
         if let matched = matchedBuildModules, !matched.isEmpty {
+            if !fallbackModules.isEmpty {
+                let matchedSet = Set(matched)
+                let filtered = fallbackModules.filter { matchedSet.contains($0) }
+                if !filtered.isEmpty {
+                    return filtered
+                }
+            }
             return matched
         }
         if !fallbackModules.isEmpty {
+            if let firstSet = allBuildModuleSets.first {
+                let commonBuildMods = allBuildModuleSets.dropFirst().reduce(firstSet) { $0.intersection($1) }
+                let allowedMods = commonBuildMods.union(Set(manifestModules))
+                let filtered = fallbackModules.filter { allowedMods.contains($0) }
+                if !filtered.isEmpty {
+                    return filtered
+                }
+            }
             return fallbackModules
         }
         return ["main", "sdk"]
@@ -235,6 +253,7 @@ extension NxHubDeploymentService {
             frameworkURL: fwURL
         )
         let manifestModSet = Set(manifestMods)
+        var verifiedFixupMods = Set<String>()
         for mod in requiredMods {
             if !manifestModSet.contains(mod) {
                 return (false, "módulo obrigatório '\(mod)' ausente em game.manifest.json (encontrados: \(manifestMods.joined(separator: ", ")))")
@@ -243,6 +262,14 @@ extension NxHubDeploymentService {
             if !fm.fileExists(atPath: fixupPath) {
                 return (false, "tabela de relocação dm/\(mod).fixups.tsv ausente")
             }
+            verifiedFixupMods.insert(mod)
+        }
+        for mod in manifestMods where !verifiedFixupMods.contains(mod) {
+            let fixupPath = fwURL.appendingPathComponent("dm/\(mod).fixups.tsv").path
+            if !fm.fileExists(atPath: fixupPath) {
+                return (false, "tabela de relocação dm/\(mod).fixups.tsv ausente")
+            }
+            verifiedFixupMods.insert(mod)
         }
 
         guard let fwChain = manifest["chain"] as? String, !fwChain.isEmpty else {

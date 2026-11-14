@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 public struct GameRuntimeConfig: Codable, Equatable {
@@ -10,6 +11,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
     public var enableGamepadProfile: Bool // true = Apply custom gamepad profile remapping, false = Native 1:1 controller input
     public var controllerProfileId: String? // nil = Global Active Profile; UUID string = Pinned Profile
     public var playerProfileIds: [String: String]? // [PlayerSlot: ProfileUUID] (ex: "0": "...", "1": "...")
+    public var gameLanguage: String? // nil = Game's default DMLanguage; non-nil = DM_LANG override
     
     // Zelda OoT Enhanced Mode optimizations
     public var ootUpscalerMode: String // "off" = Ultra Boost (Bypass NDSR + AMD CAS), "metalfx" = MetalFX, "game" = Original NDSR
@@ -17,7 +19,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
     public var ootFixedResolution: Bool // default true (lock internal render scale to 100% native)
     public var ootFixedScale: Double // default 1.0
     public var ootMicrophone: Bool // default true (microphone audio support)
-    public var oot16GBRamMode: Bool // auto-enabled on <= 16 GB RAM Macs (DM_TEX_RELEASE=2 + guarded DM_GUEST_FILE)
+    public var oot16GBRamMode: Bool // auto-enabled on <= 16 GB RAM Macs (guarded DM_GUEST_FILE; never DM_TEX_RELEASE=2)
     public var ootResolutionPreset: String // "normal" (DM_RES_PRESET=0) or "potato" (DM_RES_PRESET=1)
     public var ootExperimentalFrameGen: Bool // default false (Stage-1 Frame Blend 120 Hz DM_FRAMEGEN)
     public var ootFrameGenMaxK: Int // 2 = fixed 2x cadence, 4 = adaptive 2x-4x cadence
@@ -60,6 +62,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         enableGamepadProfile: Bool = true,
         controllerProfileId: String? = nil,
         playerProfileIds: [String: String]? = nil,
+        gameLanguage: String? = nil,
         ootUpscalerMode: String = "off",
         ootSharpen: Double = 0.35,
         ootFixedResolution: Bool = true,
@@ -79,6 +82,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.enableGamepadProfile = enableGamepadProfile
         self.controllerProfileId = controllerProfileId
         self.playerProfileIds = playerProfileIds
+        self.gameLanguage = gameLanguage
         self.ootUpscalerMode = ootUpscalerMode
         self.ootSharpen = ootSharpen
         self.ootFixedResolution = ootFixedResolution
@@ -101,6 +105,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.enableGamepadProfile = try container.decodeIfPresent(Bool.self, forKey: .enableGamepadProfile) ?? true
         self.controllerProfileId = try container.decodeIfPresent(String.self, forKey: .controllerProfileId)
         self.playerProfileIds = try container.decodeIfPresent([String: String].self, forKey: .playerProfileIds)
+        self.gameLanguage = try container.decodeIfPresent(String.self, forKey: .gameLanguage)
         self.ootUpscalerMode = try container.decodeIfPresent(String.self, forKey: .ootUpscalerMode) ?? "off"
         self.ootSharpen = try container.decodeIfPresent(Double.self, forKey: .ootSharpen) ?? 0.35
         self.ootFixedResolution = try container.decodeIfPresent(Bool.self, forKey: .ootFixedResolution) ?? true
@@ -110,6 +115,28 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.ootResolutionPreset = try container.decodeIfPresent(String.self, forKey: .ootResolutionPreset) ?? "normal"
         self.ootExperimentalFrameGen = try container.decodeIfPresent(Bool.self, forKey: .ootExperimentalFrameGen) ?? false
         self.ootFrameGenMaxK = try container.decodeIfPresent(Int.self, forKey: .ootFrameGenMaxK) ?? 4
+    }
+
+    public static func languageDisplayInfo(for code: String) -> (flag: String, name: String, code: String) {
+        switch code {
+        case "en-US": return ("🇺🇸", "American English", "en-US")
+        case "en-GB": return ("🇬🇧", "British English", "en-GB")
+        case "ja": return ("🇯🇵", "Japanese (日本語)", "ja")
+        case "fr": return ("🇫🇷", "French (Français)", "fr")
+        case "de": return ("🇩🇪", "German (Deutsch)", "de")
+        case "es-419": return ("🇲🇽", "Latin American Spanish (Español)", "es-419")
+        case "es": return ("🇪🇸", "Spanish (Español)", "es")
+        case "it": return ("🇮🇹", "Italian (Italiano)", "it")
+        case "nl": return ("🇳🇱", "Dutch (Nederlands)", "nl")
+        case "fr-CA": return ("🇨🇦", "Canadian French (Français)", "fr-CA")
+        case "pt": return ("🇵🇹", "Portuguese (Português)", "pt")
+        case "ru": return ("🇷🇺", "Russian (Русский)", "ru")
+        case "ko": return ("🇰🇷", "Korean (한국어)", "ko")
+        case "zh-Hant": return ("🇹🇼", "Traditional Chinese (繁體中文)", "zh-Hant")
+        case "zh-Hans": return ("🇨🇳", "Simplified Chinese (简体中文)", "zh-Hans")
+        case "pt-BR": return ("🇧🇷", "Brazilian Portuguese (Português)", "pt-BR")
+        default: return ("🌐", code, code)
+        }
     }
 
     public func matchesPerformanceSettings(of other: GameRuntimeConfig, isOot: Bool) -> Bool {
@@ -170,11 +197,18 @@ public struct GameRuntimeConfig: Codable, Equatable {
         "DM_SCREEN_MATCH"
     ]
 
+    private static var mainScreenSupports120Hz: Bool {
+        let maxHz = NSScreen.main?.maximumFramesPerSecond ?? 60
+        return maxHz >= 120
+    }
+
     private func ootEnvironmentEntries() -> [(String, String)] {
         let posixLocale = Locale(identifier: "en_US_POSIX")
         let usePotatoPreset = (ootResolutionPreset.lowercased() == "potato")
         let useGuestFile = oot16GBRamMode && Self.tempHasSpaceForGuestFile
-        let entries: [(String, String)] = [
+        let clampedMaxK = min(max(ootFrameGenMaxK, 2), 4)
+        let use120HzLink = enable60FPS && Self.mainScreenSupports120Hz
+        var entries: [(String, String)] = [
             ("DM_UPSCALER", ootUpscalerMode),
             ("DM_SHARPEN", String(format: "%.2f", locale: posixLocale, ootSharpen)),
             ("DM_FIXED_RESOLUTION", ootFixedResolution ? "1" : "0"),
@@ -186,10 +220,21 @@ public struct GameRuntimeConfig: Codable, Equatable {
             ("DM_RT", "0"),
             ("DM_NVN_RT_LOSSY", "1"),
             ("DM_NVN_POOL_SKIP_RETIRED", "1"),
-            ("DM_TEX_RELEASE", oot16GBRamMode ? "2" : "1"),
+            ("DM_TEX_RELEASE", oot16GBRamMode ? "0" : "1"),
             ("DM_GUEST_FILE", useGuestFile ? "1" : "0"),
             ("DM_RES_PRESET", usePotatoPreset ? "1" : "0")
         ]
+        if ootExperimentalFrameGen {
+            entries.append(("DM_FRAMEGEN", "1"))
+            entries.append(("DM_SLOWFRAME", "1"))
+            entries.append(("DM_FRAMEGEN_MAXK", use120HzLink ? "\(clampedMaxK)" : "2"))
+            entries.append(("DM_PRESENT_LINK", use120HzLink ? "2" : "1"))
+            entries.append(("DM_SCREEN_MATCH", use120HzLink ? "0" : "1"))
+        } else {
+            entries.append(("DM_FRAMEGEN", "0"))
+            entries.append(("DM_SLOWFRAME", "0"))
+            entries.append(("DM_SCREEN_MATCH", "1"))
+        }
 
         return entries
     }
@@ -197,6 +242,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
     public func toEnvironmentDict(for game: PortedGame? = nil, savePath: String? = nil) -> [String: String] {
         let posixLocale = Locale(identifier: "en_US_POSIX")
         let clampedMaxK = min(max(ootFrameGenMaxK, 2), 4)
+        let use120HzLink = enable60FPS && Self.mainScreenSupports120Hz
         var dict: [String: String] = [
             "DM_FPS_TARGET": enable60FPS ? "60" : "30",
             "DM_METAL_HUD": enableMetalHUD ? "1" : "0",
@@ -211,13 +257,13 @@ public struct GameRuntimeConfig: Codable, Equatable {
         if ootExperimentalFrameGen {
             dict["DM_FRAMEGEN"] = "1"
             dict["DM_SLOWFRAME"] = "1"
-            if enable60FPS {
-                // 60 -> 120 FPS
+            if use120HzLink {
+                // 60 -> 120 FPS (120+ Hz display)
                 dict["DM_FRAMEGEN_MAXK"] = "\(clampedMaxK)"
                 dict["DM_PRESENT_LINK"] = "2"
                 dict["DM_SCREEN_MATCH"] = "0"
             } else {
-                // 30 -> 60 FPS
+                // 30 -> 60 FPS (60 Hz display or 30 FPS base target)
                 dict["DM_FRAMEGEN_MAXK"] = "2"
                 dict["DM_PRESENT_LINK"] = "1"
                 dict["DM_SCREEN_MATCH"] = "1"
@@ -229,6 +275,9 @@ public struct GameRuntimeConfig: Codable, Equatable {
         }
         if let sp = savePath, !sp.isEmpty {
             dict["DM_SAVE"] = sp
+        }
+        if let lang = gameLanguage?.trimmingCharacters(in: .whitespacesAndNewlines), !lang.isEmpty {
+            dict["DM_LANG"] = lang
         }
         
         if let g = game, Self.isOotGame(g) {
@@ -255,6 +304,9 @@ public struct GameRuntimeConfig: Codable, Equatable {
         """
         if let pid = controllerProfileId, !pid.isEmpty {
             text += "\nDM_CONTROLLER_PROFILE_ID=\(pid)"
+        }
+        if let lang = gameLanguage?.trimmingCharacters(in: .whitespacesAndNewlines), !lang.isEmpty {
+            text += "\nDM_LANG=\(lang)"
         }
         return text
     }
@@ -295,6 +347,21 @@ public struct GameRuntimeConfig: Codable, Equatable {
         return "NXNative_GameConfig_" + game.uniqueKey
     }
     
+    private static func resolvedLanguageConfig(_ baseConfig: GameRuntimeConfig, for game: PortedGame) -> GameRuntimeConfig {
+        var config = baseConfig
+        let supported = LibraryScanner.shared.supportedGameLanguages(at: game.url)
+        let plistDefault = LibraryScanner.shared.defaultGameLanguage(at: game.url)
+        let raw = config.gameLanguage?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let lang = raw, !lang.isEmpty, supported.contains(lang) {
+            config.gameLanguage = lang
+        } else if supported.contains(plistDefault) {
+            config.gameLanguage = plistDefault
+        } else {
+            config.gameLanguage = supported.first ?? plistDefault
+        }
+        return config
+    }
+
     public static func load(for game: PortedGame) -> GameRuntimeConfig {
         let key = storageKey(for: game)
         let isOot = isOotGame(game)
@@ -302,38 +369,84 @@ public struct GameRuntimeConfig: Codable, Equatable {
         let migrationKey = "nxnative_oot_v201_defaults_applied_" + game.uniqueKey
         if isOot && !UserDefaults.standard.bool(forKey: migrationKey) {
             UserDefaults.standard.set(true, forKey: migrationKey)
-            let defOot = defaultOotConfig()
+            let defOot = resolvedLanguageConfig(defaultOotConfig(), for: game)
             defOot.save(for: game)
             return defOot
         }
 
+        var loadedConfig: GameRuntimeConfig?
         if let data = UserDefaults.standard.data(forKey: key),
            let config = try? JSONDecoder().decode(GameRuntimeConfig.self, from: data) {
-            return config
-        }
-        
-        // Also check if an existing env.txt exists in Application Support or bundle
-        if let titleId = game.titleId, !titleId.isEmpty {
-            let appSup = SystemDetector.shared.appSupportDirectory
-                .appendingPathComponent(titleId)
-                .appendingPathComponent("env.txt")
-            if let content = try? String(contentsOf: appSup, encoding: .utf8) {
-                return parseEnvContent(content, isOot: isOot)
+            loadedConfig = config
+        } else if let titleId = game.titleId, !titleId.isEmpty {
+            let candidateDirs = [
+                SystemDetector.shared.appSupportDirectory,
+                SystemDetector.shared.defaultAppSupportDirectory
+            ]
+            for baseDir in candidateDirs {
+                let appSup = baseDir
+                    .appendingPathComponent(titleId)
+                    .appendingPathComponent("env.txt")
+                if let content = try? String(contentsOf: appSup, encoding: .utf8) {
+                    loadedConfig = parseEnvContent(content, isOot: isOot)
+                    break
+                }
             }
         }
-        
-        let bundleEnv = game.url.appendingPathComponent("Contents/Resources/dm/env.txt")
-        if let content = try? String(contentsOf: bundleEnv, encoding: .utf8) {
-            return parseEnvContent(content, isOot: isOot)
+
+        if loadedConfig == nil {
+            let bundleEnv = game.url.appendingPathComponent("Contents/Resources/dm/env.txt")
+            if let content = try? String(contentsOf: bundleEnv, encoding: .utf8) {
+                loadedConfig = parseEnvContent(content, isOot: isOot)
+            }
+        }
+
+        if let config = loadedConfig {
+            let resolved = resolvedLanguageConfig(config, for: game)
+            if isOot {
+                let cleanId = (game.titleId ?? "0400486024DEC000").uppercased()
+                let ootHyruleFieldFixKey = "nxnative.migration.oot_hyrule_field_tex_release_v1_\(cleanId)_\(game.uniqueKey)"
+                let envHasLegacyTexRelease2 = envFilesContainLegacyTexRelease2(for: game, titleId: cleanId)
+                if !UserDefaults.standard.bool(forKey: ootHyruleFieldFixKey) || envHasLegacyTexRelease2 {
+                    UserDefaults.standard.set(true, forKey: ootHyruleFieldFixKey)
+                    resolved.save(for: game)
+                }
+            }
+            return resolved
         }
         
         if isOot {
-            let defOot = defaultOotConfig()
+            let cleanId = (game.titleId ?? "0400486024DEC000").uppercased()
+            let ootHyruleFieldFixKey = "nxnative.migration.oot_hyrule_field_tex_release_v1_\(cleanId)_\(game.uniqueKey)"
+            UserDefaults.standard.set(true, forKey: ootHyruleFieldFixKey)
+            let defOot = resolvedLanguageConfig(defaultOotConfig(), for: game)
             defOot.save(for: game)
             return defOot
         }
         
-        return GameRuntimeConfig()
+        return resolvedLanguageConfig(GameRuntimeConfig(), for: game)
+    }
+
+    private static func envFilesContainLegacyTexRelease2(for game: PortedGame, titleId: String) -> Bool {
+        var candidates: [URL] = [game.url.appendingPathComponent("Contents/Resources/dm/env.txt")]
+        let baseDirs = [
+            SystemDetector.shared.appSupportDirectory,
+            SystemDetector.shared.defaultAppSupportDirectory
+        ]
+        for baseDir in baseDirs {
+            for tid in Set([titleId, titleId.uppercased(), titleId.lowercased()]) {
+                candidates.append(baseDir.appendingPathComponent(tid).appendingPathComponent("env.txt"))
+            }
+        }
+        for url in candidates {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            for line in text.components(separatedBy: .newlines) {
+                if line.trimmingCharacters(in: .whitespaces) == "DM_TEX_RELEASE=2" {
+                    return true
+                }
+            }
+        }
+        return false
     }
     
     public func save(for game: PortedGame) {
@@ -357,14 +470,20 @@ public struct GameRuntimeConfig: Codable, Equatable {
         let isOot = GameRuntimeConfig.isOotGame(game)
         if let titleId = resolvedTitleId, !titleId.isEmpty {
             let ids = Set([titleId, titleId.uppercased(), titleId.lowercased()])
-            for tid in ids {
-                let appSupDir = SystemDetector.shared.appSupportDirectory
-                    .appendingPathComponent(tid)
-                try? fm.createDirectory(at: appSupDir, withIntermediateDirectories: true)
-                let envFile = appSupDir.appendingPathComponent("env.txt")
-                let existing = try? String(contentsOf: envFile, encoding: .utf8)
-                let content = mergedEnvContent(existing: existing, isOot: isOot)
-                try? content.write(to: envFile, atomically: true, encoding: .utf8)
+            var baseDirs: [URL] = [SystemDetector.shared.appSupportDirectory]
+            let stdDir = SystemDetector.shared.defaultAppSupportDirectory
+            if stdDir.standardizedFileURL.path != SystemDetector.shared.appSupportDirectory.standardizedFileURL.path {
+                baseDirs.append(stdDir)
+            }
+            for baseDir in baseDirs {
+                for tid in ids {
+                    let appSupDir = baseDir.appendingPathComponent(tid)
+                    try? fm.createDirectory(at: appSupDir, withIntermediateDirectories: true)
+                    let envFile = appSupDir.appendingPathComponent("env.txt")
+                    let existing = try? String(contentsOf: envFile, encoding: .utf8)
+                    let content = mergedEnvContent(existing: existing, isOot: isOot)
+                    try? content.write(to: envFile, atomically: true, encoding: .utf8)
+                }
             }
         }
         
@@ -380,12 +499,26 @@ public struct GameRuntimeConfig: Codable, Equatable {
         // 3. Export resolved controller/keyboard mapping to the game bundle
         InputProfileManager.shared.exportMapping(for: game, config: self)
 
-        // 4. Synchronize macOS Game Mode (LSSupportsGameMode) in Contents/Info.plist
-        LibraryScanner.shared.synchronizeGameModeInfoPlist(at: game.url, enableGameMode: self.enableGameMode)
+        // 4. Synchronize macOS Game Mode (LSSupportsGameMode) & Game Language (DMLanguage / CFPreferences)
+        var langToSync: String? = nil
+        if game.platform == .macApp {
+            let trimmedLang = self.gameLanguage?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolvedLang = (trimmedLang.flatMap { $0.isEmpty ? nil : $0 }) ?? LibraryScanner.shared.defaultGameLanguage(at: game.url)
+            langToSync = resolvedLang
+
+            let plistURL = game.url.appendingPathComponent("Contents/Info.plist")
+            if let data = try? Data(contentsOf: plistURL),
+               let plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any],
+               let bundleId = plist["CFBundleIdentifier"] as? String, !bundleId.isEmpty {
+                CFPreferencesSetAppValue("launcher.DM_LANG" as CFString, resolvedLang as CFString, bundleId as CFString)
+                CFPreferencesAppSynchronize(bundleId as CFString)
+            }
+        }
+        LibraryScanner.shared.synchronizeGameModeInfoPlist(at: game.url, enableGameMode: self.enableGameMode, gameLanguage: langToSync)
     }
 
     private func mergedEnvContent(existing: String?, isOot: Bool = false) -> String {
-        let baseManagedKeys = ["DM_FPS_TARGET", "DM_METAL_HUD", "DM_OPMODE", "DM_RENDER_SCALE", "DM_PRESENT_UPSCALE", "DM_FULLSCREEN", "DM_ENABLE_GAMEPAD_PROFILE", "DM_DISABLE_GAMEPAD_REMAP", "DM_LAUNCHER", "DM_CONTROLLER_PROFILE_ID"]
+        let baseManagedKeys = ["DM_FPS_TARGET", "DM_METAL_HUD", "DM_OPMODE", "DM_RENDER_SCALE", "DM_PRESENT_UPSCALE", "DM_FULLSCREEN", "DM_ENABLE_GAMEPAD_PROFILE", "DM_DISABLE_GAMEPAD_REMAP", "DM_LAUNCHER", "DM_CONTROLLER_PROFILE_ID", "DM_LANG"]
         let managedKeys = isOot ? (baseManagedKeys + Self.ootManagedKeys) : baseManagedKeys
         var preservedLines: [String] = []
         if let existing = existing {
@@ -446,6 +579,8 @@ public struct GameRuntimeConfig: Codable, Equatable {
                 config.enableGamepadProfile = (val != "1")
             case "DM_CONTROLLER_PROFILE_ID":
                 config.controllerProfileId = val.isEmpty ? nil : val
+            case "DM_LANG":
+                config.gameLanguage = val.isEmpty ? nil : val
             case "DM_UPSCALER":
                 config.ootUpscalerMode = val.lowercased()
             case "DM_SHARPEN":
@@ -469,9 +604,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
                     config.oot16GBRamMode = false
                 }
             case "DM_GUEST_FILE":
-                if val == "1" {
-                    config.oot16GBRamMode = true
-                }
+                config.oot16GBRamMode = (val == "1")
             case "DM_FRAMEGEN":
                 config.ootExperimentalFrameGen = (val == "1")
             case "DM_FRAMEGEN_MAXK":

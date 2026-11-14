@@ -7,7 +7,7 @@ extension AppViewModel {
     public func handleSettingsModalGamepadAction(_ action: GamepadAction) {
         guard let game = gameForSettingsSheet else { return }
         let isOot = (game.titleId?.uppercased() == "0400486024DEC000") || game.name.localizedCaseInsensitiveContains("Ocarina")
-        let totalFocusCount = 10
+        let totalFocusCount = 11
         
         switch action {
         case .navigateUp:
@@ -50,11 +50,13 @@ extension AppViewModel {
                 case 6:
                     cycleGameControllerProfile(step: -1)
                 case 7:
-                    settingsModalFocusIndex = 9
+                    cycleGameLanguage(for: game, step: -1)
                 case 8:
-                    settingsModalFocusIndex = 7
+                    settingsModalFocusIndex = 10
                 case 9:
                     settingsModalFocusIndex = 8
+                case 10:
+                    settingsModalFocusIndex = 9
                 default:
                     break
                 }
@@ -88,11 +90,13 @@ extension AppViewModel {
                 case 6:
                     cycleGameControllerProfile(step: 1)
                 case 7:
-                    settingsModalFocusIndex = 8
+                    cycleGameLanguage(for: game, step: 1)
                 case 8:
                     settingsModalFocusIndex = 9
                 case 9:
-                    settingsModalFocusIndex = 7
+                    settingsModalFocusIndex = 10
+                case 10:
+                    settingsModalFocusIndex = 8
                 default:
                     break
                 }
@@ -130,10 +134,14 @@ extension AppViewModel {
                 case 6:
                     cycleGameControllerProfile(step: 1)
                 case 7:
-                    activeSettingsConfig = isOot ? GameRuntimeConfig.defaultOotConfig() : GameRuntimeConfig()
+                    cycleGameLanguage(for: game, step: 1)
                 case 8:
-                    gameForSettingsSheet = nil
+                    var resetCfg = isOot ? GameRuntimeConfig.defaultOotConfig() : GameRuntimeConfig()
+                    resetCfg.gameLanguage = LibraryScanner.shared.defaultGameLanguage(at: game.url)
+                    activeSettingsConfig = resetCfg
                 case 9:
+                    gameForSettingsSheet = nil
+                case 10:
                     saveRuntimeConfig(activeSettingsConfig, for: game)
                     gameForSettingsSheet = nil
                 default:
@@ -152,11 +160,25 @@ extension AppViewModel {
             
         case .contextAction:
             SoundEffectService.shared.play(.click)
-            activeSettingsConfig = isOot ? GameRuntimeConfig.defaultOotConfig() : GameRuntimeConfig()
+            var resetCfg = isOot ? GameRuntimeConfig.defaultOotConfig() : GameRuntimeConfig()
+            resetCfg.gameLanguage = LibraryScanner.shared.defaultGameLanguage(at: game.url)
+            activeSettingsConfig = resetCfg
             
         default:
             break
         }
+    }
+
+    private func cycleGameLanguage(for game: PortedGame, step: Int) {
+        let options = LibraryScanner.shared.supportedGameLanguages(at: game.url)
+        guard !options.isEmpty else { return }
+        let fallback = LibraryScanner.shared.defaultGameLanguage(at: game.url)
+        let rawCurrent = activeSettingsConfig.gameLanguage?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let currentCode = (rawCurrent.flatMap { options.contains($0) ? $0 : nil })
+            ?? (options.contains(fallback) ? fallback : options[0])
+        let currentIdx = options.firstIndex(of: currentCode) ?? 0
+        let nextIdx = (currentIdx + step + options.count) % options.count
+        activeSettingsConfig.gameLanguage = options[nextIdx]
     }
 
     private func cycleGameControllerProfile(step: Int) {

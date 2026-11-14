@@ -224,13 +224,17 @@ public struct GameSettingsSheetView: View {
                     controllerProfileSection(rowIndex: 6)
                         .id("setting_row_6")
                     
-                    // Section 7: Cover Artwork Customization
-                    coverArtworkSection()
+                    // Section 7: Game Language Selection (Liquid Glass Dropdown from Info.plist)
+                    gameLanguageSection(rowIndex: 7)
                         .id("setting_row_7")
                     
-                    // Section 8: Mods Management & Save Sync
+                    // Cover Artwork Customization
+                    coverArtworkSection()
+                        .id("setting_row_cover")
+                    
+                    // Mods Management & Save Sync
                     GameSettingsModsAndSavesView(game: game, viewModel: viewModel)
-                        .id("setting_row_8")
+                        .id("setting_row_mods")
                 } else if game.platform == .nonSwitch {
                     // Section 1: macOS Game Mode (Modo Jogo & Fullscreen)
                     settingCard(

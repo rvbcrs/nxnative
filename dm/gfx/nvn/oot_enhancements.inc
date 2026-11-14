@@ -56,6 +56,10 @@ static int rel_mode(void) {
         if (!is_oot_game()) { m = 0; return 0; }
         const char *e = getenv("DM_TEX_RELEASE");
         m = !e ? DM_GAME_TEX_RELEASE : !strcmp(e, "probe") ? -1 : atoi(e);
+        if (m > 1) {
+            MLOG("DM_TEX_RELEASE=%d clamped to 1 (CPU-visible texture pools preserved to prevent Hyrule Field corruption)", m);
+            m = 1;
+        }
         if (m) MLOG("guest copy release of uploaded textures: %s",
                     m < 0 ? "probe (logs only)" : m == 1 ? "CPU_NO_ACCESS pools" : "CPU_NO_ACCESS and CPU-visible pools");
     }
@@ -89,7 +93,7 @@ static void rel_push(const tex_t *t, int stamped) {
     }
     g_rel[g_nrel++] = (rel_ent){lo, hi, (uintptr_t)t->pool->mem, 0, stamped};
     atomic_fetch_add(&g_rel_pushed, 1);
-    if (stamped) {
+    {
         uint64_t k = lo;
         rel_don *e = nvn_hm_get(&g_reldon, &k);
         if (!e && (e = malloc(sizeof *e))) nvn_hm_put(&g_reldon, &k, e);
@@ -383,7 +387,7 @@ static int fg_on(void) {
         if (!is_oot_game()) { on = 0; return 0; }
         const char *e = getenv("DM_FRAMEGEN");
         on = e && atoi(e) > 0;
-        if (on) MLOG("display link: frame generation on (DM_FRAMEGEN): blended frames between the real ones of a settled 2-, 3- or 4-tick cadence: 120 shown over 60, 40 or 30 real");
+        if (on) MLOG("display link: frame generation on (DM_FRAMEGEN): blended frames between the real ones of a settled 2-, 3- or 4-tick cadence (60 Hz: 30 -> 60 fps; 120 Hz: 60/40/30 -> 120 fps)");
     }
     return on;
 }
@@ -496,6 +500,7 @@ static int fg_copy(const tex_t *t, const int crop[4], int slot) {
     g_fg_copy_i = (g_fg_copy_i + 1) % FG_RING;
     if (!fg_wait_slot(g_fg_copy_done, g_fg_copy_fence, ri)) return 0;
     [g_fg_copy_alloc[ri] reset];
+    res_commit();
     id<MTL4CommandBuffer> cb = g_fg_copy_cb[ri];
     [cb beginCommandBufferWithAllocator:g_fg_copy_alloc[ri]];
     int kind = present_encode_m4(cb, src, out, crop, g_fg_copy_uv[ri], NULL);
@@ -633,11 +638,18 @@ static double g_fg_held_target;
 static int g_fg_have_held;
 static int g_fg_plan_k, g_fg_plan_left;
 static int g_fg_last_slot = -1;
-static const double fg_warm_first_s = 10.0;
+#ifdef OOT_NO_TEX_PIN
+static inline void mtl_tex_unpin(uint64_t s) { (void)s; }
+#endif
+int mtl_link_rate(void);
+static inline double fg_tick_sec(void) {
+    int r = mtl_link_rate();
+    return 1.0 / (double)(r >= 120 ? 120 : 60);
+}
+static const double fg_warm_first_s = 1.5;
 static const double fg_warm_again_s = 0.5;
 static const double fg_warm_cap_s = 10.0;
 static const double fg_cost_limit = 0.005;
-static const double fg_tick_s = 1.0 / 120.0;
 static int g_fg_engaged, g_fg_warmed_once, g_fg_k;
 static double g_fg_again_s;
 static int g_fg_slow, g_fg_run, g_fg_off;
@@ -730,11 +742,20 @@ static void fg_cad_note(int gap, double now) {
     }
 }
 
+static int g_fg_rate_was;
+
 static void fg_cad_tick(double target_ts) {
-    if (g_dm_present_link == 2 && g_pq_in != g_fg_seen_in) {
+    int rate = mtl_link_rate();
+    if (g_fg_rate_was && g_fg_rate_was != rate) {
+        fg_shift("the display link rate changed");
+        g_fg_seen_in = 0;
+        g_fg_arr_t = 0;
+    }
+    g_fg_rate_was = rate;
+    if ((g_dm_present_link == 1 || g_dm_present_link == 2) && (rate == 60 || rate == 120) && g_pq_in != g_fg_seen_in) {
         uint64_t fg_n = g_pq_in - g_fg_seen_in;
         if (g_fg_seen_in && g_fg_arr_t > 0) {
-            fg_cad_note((int)((target_ts - g_fg_arr_t) / fg_tick_s + 0.5), CACurrentMediaTime());
+            fg_cad_note((int)((target_ts - g_fg_arr_t) / fg_tick_sec() + 0.5), CACurrentMediaTime());
             for (uint64_t q = 1; q < fg_n && q < 4; q++) fg_cad_note(0, CACurrentMediaTime());
         }
         g_fg_seen_in = g_pq_in;
@@ -744,16 +765,20 @@ static void fg_cad_tick(double target_ts) {
 
 static void fg_drop_held(void) {
     if (!g_fg_have_held) return;
-    g_pres[g_fg_held_ticket % PRING] = (pres_ent){g_fg_held_ticket, -1};
+    uint64_t hticket = g_fg_held_ticket;
+    g_pres[hticket % PRING] = (pres_ent){hticket, -1};
     mtl_tex_unpin(g_fg_held.t.serial);
     g_fg_have_held = 0;
+    g_fg_plan_left = 0;
     g_fg_last_slot = -1;
+    if (hticket > g_pq_done) g_pq_done = hticket;
+    pthread_cond_broadcast(&g_pq_cv);
 }
 
 // Called with g_pq_mu locked when g_fg_have_held && g_dm_present_link && !g_rescue_mode.
 // Returns 1 if the display-link callback handled the tick and unlocked g_pq_mu.
 static int fg_handle_held(CAMetalDisplayLinkUpdate *update, double cb) {
-    if (g_fg_plan_left > 1 && g_fg_engaged && g_fg_last_slot >= 0 && update.drawable) {
+    if (g_fg_plan_left > 1 && g_pq_in == g_pq_read && g_fg_engaged && g_fg_last_slot >= 0 && update.drawable) {
         int fk = g_fg_plan_k, fj = fk - g_fg_plan_left + 1, fsl = g_fg_last_slot;
         pthread_mutex_unlock(&g_pq_mu);
         g_fg_late = 0;
@@ -770,12 +795,15 @@ static int fg_handle_held(CAMetalDisplayLinkUpdate *update, double cb) {
     double adj = g_fg_held_target - update.targetPresentationTimestamp;
     g_fg_have_held = 0;
     g_fg_plan_left = 0;
-    if (adj < -fg_tick_s * (g_fg_plan_k + 4)) {
+    if (adj < -fg_tick_sec() * (g_fg_plan_k + 4)) {
         g_pres[hticket % PRING] = (pres_ent){hticket, -1};
         g_link_dropped++;
         g_fg_last_slot = -1;
-        pthread_mutex_unlock(&g_pq_mu);
         mtl_tex_unpin(hit.t.serial);
+        if (hticket > g_pq_done) g_pq_done = hticket;
+        pthread_cond_broadcast(&g_pq_cv);
+        if (g_pq_read < g_pq_in) return 0;
+        pthread_mutex_unlock(&g_pq_mu);
         return 1;
     }
     {
@@ -802,17 +830,18 @@ static int fg_handle_held(CAMetalDisplayLinkUpdate *update, double cb) {
 }
 
 static int fg_take_or_hold(const pq_item *it, uint64_t ticket, CAMetalDisplayLinkUpdate *update, int fg_ticks) {
-    int fg_mode_ok = g_dm_present_link == 2;
+    int fg_rate = mtl_link_rate();
+    int fg_mode_ok = (g_dm_present_link == 1 || g_dm_present_link == 2) && (fg_rate == 60 || fg_rate == 120);
     if (!fg_mode_ok) fg_backoff("the link mode changed");
-    if (fg_mode_ok && !g_fg_engaged && g_fg_k_est >= 2 && g_fg_stable_since > 0 && fg_ticks >= g_fg_k_est && fg_ticks <= g_fg_k_est + 1) {
+    if (fg_mode_ok && !g_fg_engaged && g_fg_k_est >= 2 && g_fg_stable_since > 0 && fg_ticks + 1 >= g_fg_k_est && fg_ticks <= g_fg_k_est + 1) {
         double fg_now = CACurrentMediaTime();
         double fg_need = g_fg_warmed_once ? (g_fg_again_s > 0 ? g_fg_again_s : fg_warm_again_s) : fg_warm_first_s;
         if (fg_now - g_fg_stable_since >= fg_need) {
             g_fg_engaged = 1; g_fg_warmed_once = 1; g_fg_k = g_fg_k_est;
             g_fg_run = 0; g_fg_off = 0; g_fg_eng_t0 = 0; g_fg_st_t = fg_now; g_fg_st_plans = g_fg_st_off = 0;
-            g_fg_base_s = fg_win_mean() * fg_tick_s;
-            MLOG("display link: frame generation engaged at k=%d (about %.0f real fps) after %.1f s of a settled cadence",
-                 g_fg_k, g_fg_base_s > 0 ? 1.0 / g_fg_base_s : 0.0, fg_now - g_fg_stable_since);
+            g_fg_base_s = fg_win_mean() * fg_tick_sec();
+            MLOG("display link: frame generation engaged at k=%d (about %.0f real fps -> %d presented fps) after %.1f s of a settled cadence",
+                 g_fg_k, g_fg_base_s > 0 ? 1.0 / g_fg_base_s : 0.0, fg_rate, fg_now - g_fg_stable_since);
         }
     }
     if (g_fg_engaged) {
@@ -824,7 +853,7 @@ static int fg_take_or_hold(const pq_item *it, uint64_t ticket, CAMetalDisplayLin
             g_fg_st_plans = g_fg_st_off = 0;
         }
     }
-    if (g_fg_engaged && (fg_ticks < g_fg_k || fg_ticks > g_fg_k + 1)) {
+    if (g_fg_engaged && (fg_ticks + 1 < g_fg_k || fg_ticks > g_fg_k + 1)) {
         g_fg_last_slot = -1;
         g_fg_st_off++;
         return 0;
