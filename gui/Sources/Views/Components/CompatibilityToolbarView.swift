@@ -58,6 +58,10 @@ public struct CompatibilityToolbarView: View {
         .fixedSize(horizontal: true, vertical: false)
     }
     
+    private var toolbarFocused: Bool {
+        viewModel.focusZone == .content && viewModel.compatibilityFocusArea == .filters && !viewModel.isAnyModalPresented
+    }
+
     // MARK: - Filters: New, All, RAM
     private var filtersSection: some View {
         HStack(spacing: 6) {
@@ -71,10 +75,12 @@ public struct CompatibilityToolbarView: View {
     // MARK: - New Filter
     private var newFilterButton: some View {
         let isSelected = viewModel.compatibilityNameFilter == "New"
+        let isFocused = toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 0
         return Button(action: {
             SoundEffectService.shared.play(.click)
             withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
                 viewModel.compatibilityFocusArea = .filters
+                viewModel.compatibilityToolbarFocusIndex = 0
                 viewModel.compatibilityNameFilter = isSelected ? "All" : "New"
             }
         }) {
@@ -100,6 +106,7 @@ public struct CompatibilityToolbarView: View {
         }
         .buttonStyle(NXPressableButtonStyle())
         .nxNoFocusRing()
+        .nxConsoleFocusRing(in: Capsule(), isFocused: isFocused)
         .help("Filter newly verified games")
     }
     
@@ -180,6 +187,7 @@ public struct CompatibilityToolbarView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .nxNoFocusRing()
+        .nxConsoleFocusRing(in: Capsule(), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 1)
         .help("Filter by Switch generation")
     }
     
@@ -257,9 +265,10 @@ public struct CompatibilityToolbarView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .nxNoFocusRing()
+        .nxConsoleFocusRing(in: Capsule(), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 2)
         .help(viewModel.compatibilityRamFilter == nil ? "Filter games by minimum RAM" : "Filtered: up to \(viewModel.compatibilityRamFilter!)GB RAM")
     }
-    
+
     // MARK: - Display Mode Toggle
     private var displayModeToggle: some View {
         NXGlassContainer(spacing: 4) {
@@ -288,6 +297,7 @@ public struct CompatibilityToolbarView: View {
             }
             .padding(2)
             .nxGlassCard(cornerRadius: 9, isNested: true)
+            .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 9, style: .continuous), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 3)
         }
     }
     
@@ -340,5 +350,6 @@ public struct CompatibilityToolbarView: View {
         .buttonStyle(NXPressableButtonStyle())
         .help(viewModel.tr("common.refresh"))
         .nxNoFocusRing()
+        .nxConsoleFocusRing(in: Circle(), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 4)
     }
 }

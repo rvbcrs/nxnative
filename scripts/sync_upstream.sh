@@ -17,6 +17,30 @@ set -e
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
+# Ensure fallback Git committer identity for automated merge commits on user machines
+export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-NxNative Launcher}"
+export GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-launcher@nxnative.local}"
+export GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-$GIT_AUTHOR_NAME}"
+export GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-$GIT_AUTHOR_EMAIL}"
+
+# Prefer bundled Python 3.12+ or Homebrew Python over macOS stub /usr/bin/python3
+PYTHON_BIN=""
+for candidate in \
+    "$REPO_ROOT/gui/Resources/python/bin/python3" \
+    "${NXNATIVE_RUNNING_APP:-}/Contents/Resources/python/bin/python3" \
+    "/Applications/NxNative_Launcher.app/Contents/Resources/python/bin/python3" \
+    "$HOME/Applications/NxNative_Launcher.app/Contents/Resources/python/bin/python3" \
+    "/opt/homebrew/bin/python3" \
+    "/usr/local/bin/python3" \
+    "$(command -v python3 2>/dev/null || true)"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+        PYTHON_BIN="$candidate"
+        break
+    fi
+done
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+export PATH="$(dirname "$PYTHON_BIN"):/opt/homebrew/bin:/usr/local/bin:$PATH"
+
 echo "🔄 [NxNative Launcher] Checking upstream synchronization (seedds/nxnative)..."
 
 # 1. Configure merge drivers for zero-conflict automated updates
@@ -39,9 +63,9 @@ else
     fi
 fi
 
-# 3. Fetch upstream updates
+# 3. Fetch upstream updates cleanly with explicit refspec
 echo "📥 Fetching commits from upstream/main..."
-git fetch upstream main
+git fetch upstream "+refs/heads/main:refs/remotes/upstream/main" --force
 
 # 4. Verify local branch status
 CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
@@ -49,6 +73,25 @@ if [ "$CURRENT_BRANCH" != "main" ]; then
     echo "⚠️ Warning: You are currently on branch '$CURRENT_BRANCH'. Switching to 'main'..."
     git checkout main
 fi
+
+# 4.5 Save any local apply_oot_patches.py edits across auto-stash & clear transient runtime patches
+TMP_OOT_PATCHES="/tmp/nxnative_apply_oot_patches_$$.py"
+trap 'rm -f "${TMP_OOT_PATCHES:-}"' EXIT
+if [ -f "$REPO_ROOT/scripts/apply_oot_patches.py" ]; then
+    cp -f "$REPO_ROOT/scripts/apply_oot_patches.py" "$TMP_OOT_PATCHES" 2>/dev/null || true
+fi
+"$PYTHON_BIN" "$REPO_ROOT/scripts/apply_oot_patches.py" --revert >/dev/null 2>&1 || true
+git checkout -- \
+    dm/gfx/nvn/nvn_mtl.m \
+    dm/gfx/msl/present.metal \
+    dm/gfx/msl/copy.metal \
+    dm/gfx/nvn/hle_nvn.c \
+    dm/host/hle_fpslock.c \
+    dm/host/front_mac.m \
+    dm/mac/pack_app.py \
+    scripts/build_ipa_from_nsp.py \
+    dm/games/0100A9D01C446000/game.tsv \
+    dm/games/01002DA013484000/game.tsv 2>/dev/null || true
 
 # 5. Check for unstaged or uncommitted changes
 STASHED=0
@@ -79,6 +122,9 @@ echo "------------------------------------"
 STAGING_BRANCH="_staging_upstream_sync_$$"
 echo "🛡️ Creating transaction-safe staging sandbox branch '$STAGING_BRANCH'..."
 git checkout -b "$STAGING_BRANCH"
+if [ -n "${TMP_OOT_PATCHES:-}" ] && [ -f "$TMP_OOT_PATCHES" ]; then
+    cp -f "$TMP_OOT_PATCHES" "$REPO_ROOT/scripts/apply_oot_patches.py"
+fi
 
 cleanup_staging_failure() {
     echo ""
@@ -95,7 +141,10 @@ cleanup_staging_failure() {
 
 # 8. Unpatch in-tree engine files before merge to eliminate all merge conflicts
 echo "🧹 Reverting in-tree modifications before merge to guarantee clean fast merge..."
-python3 "$REPO_ROOT/scripts/apply_oot_patches.py" --revert >/dev/null 2>&1 || true
+"$PYTHON_BIN" "$REPO_ROOT/scripts/apply_oot_patches.py" --revert >/dev/null 2>&1 || true
+if ! git diff --quiet; then
+    git commit -am "chore(sync): temporary unpatch before upstream merge" >/dev/null 2>&1 || true
+fi
 
 # 9. Execute safe merge with intelligent conflict resolution
 echo "🔀 Merging upstream/main into staging sandbox..."
@@ -107,7 +156,8 @@ else
     CONFLICT_FILES=$(git diff --name-only --diff-filter=U 2>/dev/null || true)
     if [ -n "$CONFLICT_FILES" ]; then
         echo "⚙️ Auto-resolving engine updates while safeguarding local launcher customizations..."
-        for file in $CONFLICT_FILES; do
+        while IFS= read -r file; do
+            [ -n "$file" ] || continue
             if [[ "$file" == gui/* ]] || \
                [[ "$file" == frontend-ios/* ]] || \
                [[ "$file" == "README.md" ]] || \
@@ -137,8 +187,13 @@ else
                 git checkout --theirs -- "$file" 2>/dev/null || true
             fi
             git add "$file" 2>/dev/null || true
-        done
+        done <<< "$CONFLICT_FILES"
         if git commit --no-edit -m "chore(sync): merge upstream updates from seedds/nxnative (auto-resolved)"; then
+            MERGE_OK=1
+        fi
+    else
+        git checkout -- . 2>/dev/null || true
+        if git merge upstream/main --no-edit -m "chore(sync): merge upstream updates from seedds/nxnative"; then
             MERGE_OK=1
         fi
     fi
@@ -151,12 +206,12 @@ fi
 # 10. Re-apply patches in soft / resilient mode
 echo ""
 echo "🧚 Re-applying & verifying isolated engine patches (with soft degradation)..."
-python3 "$REPO_ROOT/scripts/apply_oot_patches.py" --apply --soft
+"$PYTHON_BIN" "$REPO_ROOT/scripts/apply_oot_patches.py" --apply --soft
 
 # 11. Run profile and patch unit tests
 echo ""
 echo "🧪 Running profile and patch unit tests..."
-if ! (cd "$REPO_ROOT" && python3 -m unittest dm/tools/tests/test_oot_render_scale.py dm/tools/tests/test_patches.py dm/tools/tests/test_settings.py dm/tools/tests/test_split_d3cpk.py dm/tools/tests/test_split_casc.py >/tmp/sync_tests.log 2>&1); then
+if ! (cd "$REPO_ROOT" && "$PYTHON_BIN" -m unittest dm/tools/tests/test_oot_render_scale.py dm/tools/tests/test_patches.py dm/tools/tests/test_settings.py dm/tools/tests/test_split_d3cpk.py dm/tools/tests/test_split_casc.py >/tmp/sync_tests.log 2>&1); then
     echo "❌ ERROR: Critical unit tests failed after upstream sync!"
     tail -n 25 /tmp/sync_tests.log
     cleanup_staging_failure
@@ -179,7 +234,7 @@ else
     mkdir -p "$OOT_ENGINE_DIR"
     NEW_CHAIN="$(sed -n 's/^#define DMSH_CHAIN "\([0-9a-fA-F]*\)".*/\1/p' "$REPO_ROOT/dm/gfx/nvn/dmsh_chain.h" | head -n 1)"
     if [ -f "$OOT_ENGINE_DIR/dmhost" ] && [ -n "$NEW_CHAIN" ]; then
-        OLD_CHAIN="$(python3 -c '
+        OLD_CHAIN="$("$PYTHON_BIN" -c '
 import re, sys
 from pathlib import Path
 data = Path(sys.argv[1]).read_bytes()
@@ -205,6 +260,8 @@ if m and m.group(1) != new_chain:
         dm/gfx/nvn/oot_enhancements.inc \
         dm/gfx/msl/present.metal \
         dm/gfx/msl/copy.metal \
+        dm/mac/pack_app.py \
+        scripts/build_ipa_from_nsp.py \
         dm/games/0400486024DEC000 \
         gui/Resources/engine/0400486024DEC000 2>/dev/null)" ]; then
         git add \
@@ -212,6 +269,8 @@ if m and m.group(1) != new_chain:
             dm/gfx/nvn/oot_enhancements.inc \
             dm/gfx/msl/present.metal \
             dm/gfx/msl/copy.metal \
+            dm/mac/pack_app.py \
+            scripts/build_ipa_from_nsp.py \
             dm/games/0400486024DEC000 \
             gui/Resources/engine/0400486024DEC000 2>/dev/null || true
         git commit -m "chore(sync): preserve engine enhancements and rebuild dmhost" >/dev/null 2>&1 || true
@@ -222,7 +281,7 @@ fi
 # 13. Regenerate SUPPORTED_GAMES.md
 echo ""
 echo "🎮 Regenerating SUPPORTED_GAMES.md from upstream game definitions..."
-python3 "$REPO_ROOT/scripts/generate_supported_games.py" 2>/dev/null || python3 "$REPO_ROOT/nxnative/scripts/generate_supported_games.py" 2>/dev/null || true
+"$PYTHON_BIN" "$REPO_ROOT/scripts/generate_supported_games.py" 2>/dev/null || "$PYTHON_BIN" "$REPO_ROOT/nxnative/scripts/generate_supported_games.py" 2>/dev/null || true
 if git status --porcelain | grep -q "SUPPORTED_GAMES.md"; then
     echo "📝 Committing updated SUPPORTED_GAMES.md..."
     git add SUPPORTED_GAMES.md nxnative/SUPPORTED_GAMES.md 2>/dev/null || true

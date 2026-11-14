@@ -12,25 +12,34 @@ extension MainView {
                 
                 // Compatibility Search Field (on tab 1, same line as NxNative Launcher)
                 if viewModel.selectedTab == 1 {
+                    let isCompatSearchFocused = viewModel.focusZone == .topHeader && viewModel.headerFocusItem == .search
                     NXLiquidGlassSearchField(
                         viewModel.tr("compatibility.search"),
                         text: $viewModel.compatibilitySearchText,
+                        externalFocus: $viewModel.isSearchFieldProgrammaticallyFocused,
+                        isHighlighted: isCompatSearchFocused,
                         onClear: { SoundEffectService.shared.play(.click) }
                     )
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .frame(maxWidth: 240)
                     .nxGlassCard(cornerRadius: 16, isNested: true)
+                    .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 16, style: .continuous), isFocused: isCompatSearchFocused)
                 }
-                
+
                 // My Games Search Field & Add Game Button (on tab 0)
                 if viewModel.selectedTab == 0 {
+                    let isAddFocused = viewModel.focusZone == .topHeader && viewModel.headerFocusItem == .addGame
+                    let isLibSearchFocused = viewModel.focusZone == .topHeader && viewModel.headerFocusItem == .search
                     HStack(spacing: 8) {
-                        AddGameHeaderButton(viewModel: viewModel)
+                        AddGameHeaderButton(viewModel: viewModel, isFocused: isAddFocused)
 
                         NXLiquidGlassSearchField(
                             viewModel.tr("library.search_placeholder"),
-                            text: $viewModel.librarySearchText
+                            text: $viewModel.librarySearchText,
+                            externalFocus: $viewModel.isSearchFieldProgrammaticallyFocused,
+                            isHighlighted: isLibSearchFocused,
+                            onClear: { SoundEffectService.shared.play(.click) }
                         )
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -40,11 +49,12 @@ extension MainView {
                             fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.85),
                             fallbackStroke: NXTheme.borderSubtle
                         )
+                        .nxConsoleFocusRing(in: Capsule(), isFocused: isLibSearchFocused)
                     }
                 }
-                
+
                 // Right: Build & Provisioning Status Indicator
-                if viewModel.selectedTab != 0 || viewModel.isBuilding || shouldShowProvisioningPill {
+                if viewModel.selectedTab != 0 || viewModel.isBuilding || viewModel.shouldShowProvisioningHeaderPill {
                     statusIsland
                 }
             }
@@ -98,8 +108,10 @@ extension MainView {
             VStack(spacing: 6) {
                 ForEach(tabs, id: \.tag) { item in
                     let isSelected = viewModel.selectedTab == item.tag
+                    let isRailFocused = viewModel.focusZone == .leftRail && isSelected
                     Button(action: {
                         guard !viewModel.isAnyModalPresented else { return }
+                        viewModel.focusZone = .content
                         guard viewModel.selectedTab != item.tag else { return }
                         SoundEffectService.shared.play(.tabSwitch)
                         viewModel.selectedTab = item.tag
@@ -117,6 +129,9 @@ extension MainView {
                     .help(item.title)
                     .nxNoFocusRing()
                     .matchedGeometryEffect(id: item.tag, in: navTabNamespace, isSource: true)
+                    .nxConsoleFocusRing(in: Circle(), isFocused: isRailFocused)
+                    .scaleEffect(isRailFocused ? 1.08 : 1.0)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.8), value: isRailFocused)
                 }
             }
             .background {
@@ -141,21 +156,10 @@ extension MainView {
         }
     }
     
-    private var shouldShowProvisioningPill: Bool {
-        guard !viewModel.isShowingOnboarding else { return false }
-        let isActiveTask = viewModel.isInstallingDependency ||
-            viewModel.isCloningRepository ||
-            (viewModel.isProvisioningBusy && !viewModel.provisioningStatus.isEmpty)
-        if isActiveTask { return true }
-        let needsClt = !viewModel.prerequisites.xcode.isAvailable &&
-            !viewModel.prerequisites.allSatisfied &&
-            viewModel.provisioningStatus == viewModel.tr("provisioning.needs_clt")
-        return needsClt
-    }
-
     private var statusIsland: some View {
         HStack(spacing: 8) {
-            if shouldShowProvisioningPill {
+            if viewModel.shouldShowProvisioningHeaderPill {
+                let isPillFocused = viewModel.focusZone == .topHeader && viewModel.headerFocusItem == .provisioningPill
                 let needsClt = !viewModel.prerequisites.xcode.isAvailable &&
                     !viewModel.isInstallingDependency &&
                     !viewModel.isCloningRepository &&
@@ -199,6 +203,7 @@ extension MainView {
                 .buttonStyle(NXPressableButtonStyle())
                 .help(viewModel.tr("provisioning.pill_help"))
                 .nxNoFocusRing()
+                .nxConsoleFocusRing(in: Capsule(), isFocused: isPillFocused)
                 .nxGlassTransition(.materialize)
             }
 
@@ -239,7 +244,10 @@ internal struct BrandIslandCapsuleModifier: ViewModifier {
 
 internal struct AddGameHeaderButton: View {
     @ObservedObject var viewModel: AppViewModel
+    var isFocused: Bool = false
     @State private var isHovered: Bool = false
+
+    private var isActive: Bool { isFocused || isHovered }
 
     var body: some View {
         Button(action: {
@@ -248,21 +256,22 @@ internal struct AddGameHeaderButton: View {
         }) {
             Image(systemName: "plus")
                 .font(.system(size: 12, weight: .bold))
-                .foregroundColor(isHovered ? NXTheme.primary : NXTheme.textPrimary)
+                .foregroundColor(isActive ? NXTheme.primary : NXTheme.textPrimary)
                 .frame(width: 28, height: 28)
                 .contentShape(Circle())
                 .background(
                     Circle()
-                        .fill(isHovered ? NXTheme.primary.opacity(0.18) : NXTheme.glassSurfaceElevated.opacity(0.85))
+                        .fill(isActive ? NXTheme.primary.opacity(0.22) : NXTheme.glassSurfaceElevated.opacity(0.85))
                 )
                 .overlay(
                     Circle()
                         .strokeBorder(
-                            isHovered ? NXTheme.primary : NXTheme.borderSubtle,
-                            lineWidth: 1
+                            isActive ? NXTheme.primary : NXTheme.borderSubtle,
+                            lineWidth: isFocused ? 1.8 : 1
                         )
                 )
-                .animation(.easeInOut(duration: 0.18), value: isHovered)
+                .nxConsoleFocusRing(in: Circle(), isFocused: isFocused)
+                .animation(.easeInOut(duration: 0.18), value: isActive)
         }
         .buttonStyle(.plain)
         .nxNoFocusRing()

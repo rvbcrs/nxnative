@@ -142,7 +142,9 @@ extension InputProfileManager {
                     sizeBytes: 0,
                     modificationDate: Date()
                 )
-                let bundleCfg = GameRuntimeConfig.load(for: dummyGame)
+                let bundleCfg = GameRuntimeConfig.withSuppressedInputProfileExport {
+                    GameRuntimeConfig.load(for: dummyGame)
+                }
                 let gameDict = exportCompositeDictionary(baseProfile: resolvePinnedProfileForBundle(at: item), config: bundleCfg)
                 if let gameData = try? JSONSerialization.data(withJSONObject: gameDict, options: [.prettyPrinted]) {
                     try? gameData.write(to: target, options: Data.WritingOptions.atomic)

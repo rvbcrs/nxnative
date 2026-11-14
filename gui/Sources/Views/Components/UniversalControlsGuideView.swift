@@ -168,7 +168,9 @@ public struct UniversalControlsGuideView: View {
                 Spacer()
 
                 Button(action: {
+                    viewModel.showControlsGuideSheet = false
                     dismiss()
+                    viewModel.focusZone = .content
                     viewModel.selectedTab = 2 // Switch to Controls tab
                 }) {
                     HStack(spacing: 5) {
@@ -179,8 +181,10 @@ public struct UniversalControlsGuideView: View {
                 }
                 .buttonStyle(NXSecondaryButtonStyle())
                 .controlSize(.small)
+                .nxConsoleFocusRing(in: Capsule(), isFocused: viewModel.controlsGuideFocusIndex == 0)
 
                 Button(action: {
+                    viewModel.showControlsGuideSheet = false
                     dismiss()
                 }) {
                     Text(viewModel.tr("common.done"))
@@ -189,12 +193,16 @@ public struct UniversalControlsGuideView: View {
                 }
                 .buttonStyle(NXPrimaryButtonStyle())
                 .controlSize(.small)
+                .nxConsoleFocusRing(in: Capsule(), isFocused: viewModel.controlsGuideFocusIndex == 1)
             }
             .padding(.top, 4)
         }
         .padding(20)
         .frame(width: 620)
         .nxGlassCard(cornerRadius: 14)
+        .onAppear {
+            viewModel.controlsGuideFocusIndex = 1
+        }
     }
 
     private func controlRow(action: String, keys: [String]) -> some View {

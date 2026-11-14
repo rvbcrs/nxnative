@@ -7,17 +7,12 @@ public struct ControlsView: View {
     @ObservedObject private var profileManager = InputProfileManager.shared
     @ObservedObject private var controllerService = GameControllerService.shared
     @Environment(\.nxLiquidGlass) private var glassEnv
-    @State private var selectedDeviceIndex: Int = 0 // 0: Controller, 1: Keyboard
-    @State private var showNewProfileAlert: Bool = false
-    @State private var newProfileName: String = ""
     @State private var activeProfile: ControllerProfile = ControllerProfile.nintendoDefault
     @State private var pressedButtons: Set<SwitchButton> = []
     @State private var monitorTimer: Timer? = nil
 
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
-        let hasGamepad = GameControllerService.shared.isGamepadConnected
-        _selectedDeviceIndex = State(initialValue: hasGamepad ? 0 : 1)
         let current = InputProfileManager.shared.activeProfile
         _activeProfile = State(initialValue: current)
     }
@@ -37,7 +32,7 @@ public struct ControlsView: View {
                         .id("controls_item_device_bar")
 
                     // MARK: - Main Interactive Mapping Surface
-                    if selectedDeviceIndex == 0 {
+                    if viewModel.controlsSelectedDeviceIndex == 0 {
                         // Controller Mapping with Switch Pro Controller in the Center
                         GlassCard {
                             VStack(alignment: .leading, spacing: 14) {
@@ -111,6 +106,8 @@ public struct ControlsView: View {
                             }
                         }
                         .frame(maxWidth: .infinity)
+                        .id("controls_card_1")
+                        .overlay(cardStroke(for: 1, cornerRadius: 18))
                     }
                 }
                 .padding(20)
@@ -126,10 +123,12 @@ public struct ControlsView: View {
         }
         .onAppear {
             if !controllerService.isGamepadConnected {
-                selectedDeviceIndex = 1
+                viewModel.controlsSelectedDeviceIndex = 1
+            } else {
+                viewModel.controlsSelectedDeviceIndex = 0
             }
             activeProfile = profileManager.activeProfile
-            if selectedDeviceIndex == 0 {
+            if viewModel.controlsSelectedDeviceIndex == 0 {
                 setupControllerPressMonitoring()
             }
         }
@@ -139,13 +138,13 @@ public struct ControlsView: View {
             profileManager.flushAllSettings()
         }
         .onChange(of: controllerService.isGamepadConnected) { isConnected in
-            if !isConnected && selectedDeviceIndex == 0 {
+            if !isConnected && viewModel.controlsSelectedDeviceIndex == 0 {
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
-                    selectedDeviceIndex = 1
+                    viewModel.controlsSelectedDeviceIndex = 1
                 }
             }
         }
-        .onChange(of: selectedDeviceIndex) { newIndex in
+        .onChange(of: viewModel.controlsSelectedDeviceIndex) { newIndex in
             if newIndex == 0 {
                 setupControllerPressMonitoring()
             } else {
@@ -158,9 +157,10 @@ public struct ControlsView: View {
         .onChange(of: activeProfile) { updated in
             profileManager.updateProfile(updated)
         }
-        .sheet(isPresented: $showNewProfileAlert) {
+        .sheet(isPresented: $viewModel.showNewControllerProfileModal) {
             NewControllerProfileSheet(
-                isPresented: $showNewProfileAlert,
+                viewModel: viewModel,
+                isPresented: $viewModel.showNewControllerProfileModal,
                 activeProfile: $activeProfile
             )
             .environment(\.nxLiquidGlass, glassEnv)
@@ -169,7 +169,8 @@ public struct ControlsView: View {
 
     // MARK: - Profile Management Toolbar
     private func cardStroke(for index: Int, cornerRadius: CGFloat = 16) -> some View {
-        let isSelected = viewModel.controlsCardIndex == index
+        let isZoneActive = viewModel.focusZone == .content && !viewModel.isAnyModalPresented
+        let isSelected = isZoneActive && viewModel.controlsCardIndex == index
         let isInside = viewModel.isInsideControlsCard
         return RoundedRectangle(cornerRadius: cornerRadius)
             .stroke(
@@ -186,8 +187,8 @@ public struct ControlsView: View {
         ControlsProfileToolbar(
             viewModel: viewModel,
             activeProfile: $activeProfile,
-            newProfileName: $newProfileName,
-            showNewProfileAlert: $showNewProfileAlert
+            newProfileName: $viewModel.newProfileNameInput,
+            showNewProfileAlert: $viewModel.showNewControllerProfileModal
         )
     }
 
@@ -195,7 +196,7 @@ public struct ControlsView: View {
     private var deviceSelectorBar: some View {
         HStack(spacing: 12) {
             NXLiquidSegmentedPicker(
-                selection: $selectedDeviceIndex,
+                selection: $viewModel.controlsSelectedDeviceIndex,
                 options: [
                     NXSegmentOption(value: 0, title: i18n.t("controls.gamepad_tab"), icon: "gamecontroller.fill"),
                     NXSegmentOption(value: 1, title: i18n.t("controls.keyboard_tab"), icon: "keyboard.fill")

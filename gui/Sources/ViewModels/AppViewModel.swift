@@ -213,6 +213,7 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
             if let game = gameForSettingsSheet {
                 activeSettingsConfig = GameRuntimeConfig.load(for: game)
                 settingsModalFocusIndex = 0
+                settingsModalSubFocusIndex = 0
                 iosDeploymentTab = .multiPort
             }
         }
@@ -613,7 +614,47 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
     }
     
     // MARK: - Navigation & Gamepad State
-    @Published public var selectedTab: Int = 0
+    @Published public var selectedTab: Int = 0 {
+        didSet {
+            if railFocusIndex != selectedTab {
+                railFocusIndex = selectedTab
+            }
+        }
+    }
+    @Published public var focusZone: LauncherFocusZone = .content
+    @Published public var railFocusIndex: Int = 0
+    @Published public var headerFocusItem: HeaderFocusItem = .search
+    @Published public var isSearchFieldProgrammaticallyFocused: Bool = false
+
+    // Tab-specific toolbar & sub-item focus indices
+    @Published public var compatibilityToolbarFocusIndex: Int = 0 // 0: New, 1: Generation, 2: RAM, 3: List/Grid, 4: Refresh
+    @Published public var controlsSelectedDeviceIndex: Int = GameControllerService.shared.isGamepadConnected ? 0 : 1
+    @Published public var logsFocusIndex: Int = 0 // 0: Auto-scroll, 1: Copy, 2: Clear
+    @Published public var logsAutoScroll: Bool = true
+    @Published public var logsScrollTrigger: Int = 0 // negative = page up, positive = page down
+
+    // System Tab (Tab 4) 2-level navigation
+    @Published public var systemHeaderFocusIndex: Int = 0 // -1: inside category/cards, 0: DevMode, 1: Install/Repair All
+    @Published public var isInsideSystemCard: Bool = false
+    @Published public var systemSubItemFocusIndex: Int = 0
+
+    // Modal focus indices & sheet states
+    @Published public var showNewControllerProfileModal: Bool = false
+    @Published public var newProfileNameInput: String = ""
+    @Published public var isNewProfileTextFocused: Bool = false
+    @Published public var newProfileModalFocusIndex: Int = 0 // 0: TextField, 1: Cancel, 2: Create
+    @Published public var aboutModalFocusIndex: Int = 2 // 0: GitLab, 1: Check Updates, 2: Close
+    @Published public var updateModalTabIndex: Int = 0 // 0: Highlights, 1: Commits
+    @Published public var updateModalFocusIndex: Int = 0 // Footer/actions index
+    @Published public var updateModalScrollTrigger: Int = 0
+    @Published public var batchModalFocusIndex: Int = 0 // Game rows + header/footer buttons
+    @Published public var batchSelectedGameIds: Set<String> = []
+    @Published public var ryujinxSheetFocusIndex: Int = 2 // 0: Cancel, 1: Select Folder, 2: Select prod.keys
+    @Published public var controlsGuideFocusIndex: Int = 1 // 0: Customize Keybindings, 1: Done
+    @Published public var installerSheetFocusIndex: Int = 0 // 0: Close
+    @Published public var confirmDialogFocusIndex: Int = 1 // 0: Confirm, 1: Cancel
+    @Published public var settingsModalSubFocusIndex: Int = 0
+
     @Published public var focusedGameIndex: Int = 0
     @Published public var focusedMacIndex: Int = 0
     @Published public var focusedSwitch2Index: Int = 0

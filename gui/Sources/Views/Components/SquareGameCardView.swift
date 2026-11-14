@@ -308,6 +308,7 @@ public struct SquareGameCardView: View {
     @ViewBuilder
     private var removalMenuButtons: some View {
         Button {
+            viewModel.confirmDialogFocusIndex = 1
             viewModel.gameToHide = game
             viewModel.showHideConfirm = true
         } label: {
@@ -315,6 +316,7 @@ public struct SquareGameCardView: View {
         }
 
         Button {
+            viewModel.confirmDialogFocusIndex = 1
             viewModel.gameToRemove = game
             viewModel.showRemoveConfirm = true
         } label: {
@@ -322,6 +324,7 @@ public struct SquareGameCardView: View {
         }
 
         Button(role: .destructive) {
+            viewModel.confirmDialogFocusIndex = 1
             viewModel.gameToTrash = game
             viewModel.showTrashConfirm = true
         } label: {

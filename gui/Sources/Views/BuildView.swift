@@ -42,10 +42,5 @@ public struct BuildView: View {
                 viewModel.scanAllGameFolders()
             }
         }
-        .alert("Apple Command Line Tools", isPresented: $viewModel.showCltInstallAlert) {
-            Button(viewModel.tr("common.ok"), role: .cancel) {}
-        } message: {
-            Text(viewModel.tr("build.apple_clt_dialog"))
-        }
     }
 }

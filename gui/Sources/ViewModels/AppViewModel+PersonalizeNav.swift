@@ -24,6 +24,10 @@ extension AppViewModel {
         if !isInsidePersonalizeCard {
             switch action {
             case .navigateUp:
+                if personalizeCardIndex == 0 {
+                    _ = enterTopHeaderFocus(preferred: .provisioningPill)
+                    return
+                }
                 SoundEffectService.shared.play(.focus)
                 withAnimation(.easeInOut(duration: 0.16)) {
                     if personalizeCardIndex == 4 {
@@ -56,6 +60,8 @@ extension AppViewModel {
                     withAnimation(.easeInOut(duration: 0.16)) {
                         personalizeCardIndex = 4
                     }
+                } else {
+                    enterLeftRailFocus()
                 }
             case .navigateRight:
                 if personalizeCardIndex == 1 {
@@ -116,6 +122,10 @@ extension AppViewModel {
                 SoundEffectService.shared.isSoundEnabled.toggle()
             }
         default: // Cards 1, 2, 3: Enter Card
+            if personalizeCardIndex == 1 {
+                let langs = AppLanguage.sortedForDisplay
+                personalizeLangFocus = langs.firstIndex(of: launcherLanguage) ?? 0
+            }
             withAnimation(.easeInOut(duration: 0.16)) {
                 isInsidePersonalizeCard = true
             }
@@ -126,19 +136,23 @@ extension AppViewModel {
     private func handlePersonalizeLanguageAction(_ action: GamepadAction) {
         let langs = AppLanguage.sortedForDisplay
         let count = langs.count
+        guard count > 0 else { return }
         switch action {
         case .navigateUp, .navigateLeft:
-            SoundEffectService.shared.play(.focus)
-            personalizeLangFocus = max(0, personalizeLangFocus - 1)
-        case .navigateDown, .navigateRight:
-            SoundEffectService.shared.play(.focus)
-            personalizeLangFocus = min(count - 1, personalizeLangFocus + 1)
-        case .confirm:
             SoundEffectService.shared.play(.click)
-            if personalizeLangFocus < count {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                    launcherLanguage = langs[personalizeLangFocus]
-                }
+            let cur = langs.firstIndex(of: launcherLanguage) ?? personalizeLangFocus
+            let prev = (cur - 1 + count) % count
+            personalizeLangFocus = prev
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                launcherLanguage = langs[prev]
+            }
+        case .navigateDown, .navigateRight, .confirm:
+            SoundEffectService.shared.play(.click)
+            let cur = langs.firstIndex(of: launcherLanguage) ?? personalizeLangFocus
+            let next = (cur + 1) % count
+            personalizeLangFocus = next
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                launcherLanguage = langs[next]
             }
         default:
             break

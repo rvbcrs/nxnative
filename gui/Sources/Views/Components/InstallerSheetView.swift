@@ -75,10 +75,12 @@ public struct InstallerSheetView: View {
                 HStack {
                     Spacer()
                     Button(viewModel.tr("common.close")) {
+                        viewModel.showInstallerSheet = false
                         dismiss()
                     }
                     .buttonStyle(NXPrimaryButtonStyle())
                     .disabled(viewModel.isInstallingDependency)
+                    .nxConsoleFocusRing(in: Capsule(), isFocused: !viewModel.isInstallingDependency)
                 }
             }
         }

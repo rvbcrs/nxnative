@@ -3,16 +3,26 @@ import SwiftUI
 import AppKit
 
 extension AppViewModel {
+    /// Library games filtered identically to `LibraryView.filteredGames` so carousel focus matches the rendered items.
+    public var visibleLibraryGamesForCarousel: [PortedGame] {
+        let trimmed = librarySearchText.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return libraryGames }
+        return libraryGames.filter { $0.name.localizedCaseInsensitiveContains(librarySearchText) }
+    }
+
     public var currentFocusedGame: PortedGame? {
-        if activeGroupFilter == .all {
-            let items = unifiedItems(for: libraryGames)
-            if items.indices.contains(focusedUnifiedIndex) {
-                if case .ported(let game) = items[focusedUnifiedIndex] {
-                    return game
-                }
+        let items = unifiedItems(for: visibleLibraryGamesForCarousel)
+        if items.indices.contains(focusedUnifiedIndex) {
+            if case .ported(let game) = items[focusedUnifiedIndex] {
+                return game
             }
+            return nil
         }
-        
+        // When standing on AddGameCardView (focusedUnifiedIndex == items.count), keep nil if empty or fallback for action menus only if items non-empty?
+        if focusedUnifiedIndex >= items.count {
+            return nil
+        }
+
         switch activeLibraryShelf {
         case .mac:
             let macs = switch1LibraryGames
@@ -48,16 +58,41 @@ extension AppViewModel {
     }
 
     public var currentHeroTarget: (ported: PortedGame?, unported: SelectableGame?) {
-        let items = unifiedItems(for: libraryGames)
+        let items = unifiedItems(for: visibleLibraryGamesForCarousel)
         if items.indices.contains(focusedUnifiedIndex) {
             switch items[focusedUnifiedIndex] {
             case .ported(let g): return (g, nil)
             case .unported(let u): return (nil, u)
             }
         }
-        if let g = currentFocusedGame { return (g, nil) }
+        if let first = items.first {
+            switch first {
+            case .ported(let g): return (g, nil)
+            case .unported(let u): return (nil, u)
+            }
+        }
         if let u = focusedUnportedGame ?? unportedGames.first { return (nil, u) }
         return (nil, nil)
+    }
+
+    public func executePrimaryUnifiedSelection() {
+        let items = unifiedItems(for: visibleLibraryGamesForCarousel)
+        if focusedUnifiedIndex == items.count {
+            openUnifiedGamePicker()
+            return
+        }
+        guard items.indices.contains(focusedUnifiedIndex) else { return }
+        switch items[focusedUnifiedIndex] {
+        case .ported(let game):
+            if game.isPlayableLocally {
+                launchGame(game)
+            } else {
+                gameForSettingsSheet = game
+            }
+        case .unported(let unported):
+            selectedGame = unported
+            gameForPortModal = unported
+        }
     }
 
     public func executeFocusedGameAction() {
@@ -87,12 +122,15 @@ extension AppViewModel {
         case 5:
             openNxDeploymentBatchModal()
         case 6:
+            confirmDialogFocusIndex = 1
             gameToHide = game
             showHideConfirm = true
         case 7:
+            confirmDialogFocusIndex = 1
             gameToRemove = game
             showRemoveConfirm = true
         case 8:
+            confirmDialogFocusIndex = 1
             gameToTrash = game
             showTrashConfirm = true
         default:

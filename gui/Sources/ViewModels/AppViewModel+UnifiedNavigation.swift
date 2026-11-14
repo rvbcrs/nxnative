@@ -4,7 +4,11 @@ import AppKit
 extension AppViewModel {
     public func selectUnifiedItem(at idx: Int, items: [UnifiedLibraryItem], playSound: Bool = true) {
         guard items.indices.contains(idx) else {
-            focusedUnifiedIndex = max(0, min(idx, items.count))
+            let clamped = max(0, min(idx, items.count))
+            focusedUnifiedIndex = clamped
+            if playSound {
+                SoundEffectService.shared.play(.focus)
+            }
             return
         }
         focusedUnifiedIndex = idx
@@ -124,63 +128,25 @@ extension AppViewModel {
             }
         }
 
-        if activeGroupFilter == .all {
-            if unified.isEmpty {
-                focusedUnifiedIndex = 0
-            } else {
-                let clamped = max(0, min(focusedUnifiedIndex, unified.count - 1))
-                selectUnifiedItem(at: clamped, items: unified, playSound: false)
-            }
+        if unified.isEmpty {
+            focusedUnifiedIndex = 0
         } else {
-            let isCurrentShelfEmpty: Bool = {
-                switch activeLibraryShelf {
-                case .mac: return switch1LibraryGames.isEmpty
-                case .switch2: return switch2LibraryGames.isEmpty
-                case .ios: return iosLibraryGames.isEmpty
-                case .nonSwitch: return nonSwitchLibraryGames.isEmpty
-                case .unportedSwitch: return unportedGames.isEmpty
-                }
-            }()
-            if isCurrentShelfEmpty {
-                if !switch1LibraryGames.isEmpty {
-                    activeLibraryShelf = .mac
-                } else if !switch2LibraryGames.isEmpty {
-                    activeLibraryShelf = .switch2
-                } else if !nonSwitchLibraryGames.isEmpty {
-                    activeLibraryShelf = .nonSwitch
-                } else if !iosLibraryGames.isEmpty {
-                    activeLibraryShelf = .ios
-                } else if !unportedGames.isEmpty {
-                    activeLibraryShelf = .unportedSwitch
-                }
-            }
-
-            if activeLibraryShelf == .unportedSwitch, let u = focusedUnportedGame {
-                if let uIdx = unified.firstIndex(where: { if case .unported(let item) = $0 { return item.id == u.id }; return false }) {
-                    focusedUnifiedIndex = uIdx
-                }
-            } else if let g = currentFocusedGame {
-                let gPath = g.url.standardizedFileURL.path
-                if let uIdx = unified.firstIndex(where: { if case .ported(let item) = $0 { return item.url.standardizedFileURL.path == gPath }; return false }) {
-                    focusedUnifiedIndex = uIdx
-                }
-            }
-            syncFocusedGameIndex()
+            let clamped = max(0, min(focusedUnifiedIndex, unified.count))
+            selectUnifiedItem(at: clamped, items: unified, playSound: false)
         }
     }
 
     public func handleUnifiedNavigateLeft(items: [UnifiedLibraryItem]) {
-        guard !items.isEmpty else { return }
-        let target = max(0, focusedUnifiedIndex - 1)
-        if target != focusedUnifiedIndex {
-            selectUnifiedItem(at: target, items: items)
+        if focusedUnifiedIndex <= 0 {
+            enterLeftRailFocus()
+            return
         }
+        let target = focusedUnifiedIndex - 1
+        selectUnifiedItem(at: target, items: items)
     }
 
     public func handleUnifiedNavigateRight(items: [UnifiedLibraryItem]) {
-        guard !items.isEmpty else { return }
-        let totalCount = items.count + 1 // +1 for the Add Game card at end
-        let target = min(totalCount - 1, focusedUnifiedIndex + 1)
+        let target = min(items.count, focusedUnifiedIndex + 1) // index items.count is AddGameCardView
         if target != focusedUnifiedIndex {
             selectUnifiedItem(at: target, items: items)
         }

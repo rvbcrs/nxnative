@@ -180,13 +180,21 @@ extension AppViewModel {
     public func saveRuntimeConfig(_ config: GameRuntimeConfig, for game: PortedGame) {
         runtimeConfigCache[game.uniqueKey] = config
         config.save(for: game)
-        if GameRuntimeConfig.isOotGame(game) {
+        if GameRuntimeConfig.isOotGame(game) && game.platform != .ios {
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 let patched = LibraryScanner.shared.hotPatchOoTEngineIfNeeded(at: game.url)
                 if patched {
                     DispatchQueue.main.async { [weak self] in
                         self?.logs.append(LogEntry(level: .success, message: "OoT Engine: Synchronized optimized dmhost binary for \(game.name)."))
                     }
+                }
+            }
+        } else if game.platform == .ios,
+                  let dev = DeviceDeploymentService.shared.selectedDevice,
+                  dev.isAvailable {
+            DeviceDeploymentService.shared.syncConfigToIosDevice(game: game, config: config, device: dev) { [weak self] ok, msg in
+                if ok {
+                    self?.logs.append(LogEntry(level: .success, message: "iOS Sync: \(msg)"))
                 }
             }
         }

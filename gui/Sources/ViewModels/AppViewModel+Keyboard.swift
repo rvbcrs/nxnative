@@ -8,23 +8,8 @@ extension AppViewModel {
     public func handleKeyboardKey(_ key: String) {
         // Modal Navigation: traps all keyboard navigation while any modal is opened
         if isAnyModalPresented {
-            if gameForPortModal != nil {
-                handlePortModalKeyboardKey(key)
-            } else if isGameActionMenuPresented {
-                switch key {
-                case "up": handleLibraryNavigateUp()
-                case "down": handleLibraryNavigateDown()
-                case "return", "space": handleConfirm()
-                case "escape": handleCancel()
-                default: break
-                }
-            } else if showDeleteConfirm || showRemoveConfirm || showTrashConfirm || showUninstallConfirm {
-                if key == "escape" {
-                    showDeleteConfirm = false
-                    showRemoveConfirm = false
-                    showTrashConfirm = false
-                    showUninstallConfirm = false
-                }
+            if let input = mapKeyToUnifiedInput(key) {
+                handleModalUnifiedNavigation(input)
             }
             return
         }
@@ -36,7 +21,7 @@ extension AppViewModel {
             handleOnboardingKeyboardKey(key)
             return
         }
-        
+
         let tabCount = isDeveloperMode ? 6 : 5
         // Tab switching: Direct number keys
         if let num = Int(key), (1...tabCount).contains(num) {
@@ -44,50 +29,54 @@ extension AppViewModel {
             selectedTab = num - 1
             return
         }
-        
-        // Tab cycling: Tab key, [ and ]
-        if key == "tab" || key == "]" {
+
+        // Main tab cycling: Tab / Shift+Tab
+        if key == "tab" {
             SoundEffectService.shared.play(.tabSwitch)
             selectedTab = (selectedTab + 1) % tabCount
             return
         }
-        if key == "shifttab" || key == "[" {
+        if key == "shifttab" {
             SoundEffectService.shared.play(.tabSwitch)
             selectedTab = (selectedTab - 1 + tabCount) % tabCount
             return
         }
-        
+
         switch key {
         case "left":
-            handleNavigateLeft()
+            handleUnifiedNavigation(.navigateLeft)
         case "right":
-            handleNavigateRight()
+            handleUnifiedNavigation(.navigateRight)
         case "up":
-            handleNavigateUp()
+            handleUnifiedNavigation(.navigateUp)
         case "down":
-            handleNavigateDown()
-        case "pageup":
-            if selectedTab == 1 {
-                handleCompatibilityPageUp()
-            }
-        case "pagedown":
-            if selectedTab == 1 {
-                handleCompatibilityPageDown()
-            }
-        case "home":
-            if selectedTab == 1 {
-                handleCompatibilityHome()
-            }
-        case "end":
-            if selectedTab == 1 {
-                handleCompatibilityEnd()
-            }
+            handleUnifiedNavigation(.navigateDown)
         case "return":
-            handleConfirm()
+            handleUnifiedNavigation(.confirm)
         case "escape":
-            handleCancel()
+            handleUnifiedNavigation(.cancel)
+        case "backspace":
+            handleUnifiedNavigation(.clearSearch)
+        case "[":
+            handleUnifiedNavigation(.subTabPrevious)
+        case "]":
+            handleUnifiedNavigation(.subTabNext)
+        case "zoomin":
+            handleUnifiedNavigation(.zoomIn)
+        case "zoomout":
+            handleUnifiedNavigation(.zoomOut)
+        case "/":
+            handleUnifiedNavigation(.focusSearch)
+        case "pageup":
+            handleUnifiedNavigation(.pageUp)
+        case "pagedown":
+            handleUnifiedNavigation(.pageDown)
+        case "home":
+            handleUnifiedNavigation(.home)
+        case "end":
+            handleUnifiedNavigation(.end)
         case "o":
-            handleOptionsAction()
+            handleUnifiedNavigation(.options)
         case ",":
             if selectedTab == 0, let g = currentFocusedGame {
                 SoundEffectService.shared.play(.click)
@@ -113,15 +102,21 @@ extension AppViewModel {
             if selectedTab == 4 {
                 checkForUpdates()
             }
+        case "x":
+            handleUnifiedNavigation(.secondaryAction)
         case "y":
             if selectedTab == 4 {
                 handleSystemGamepadAction(.secondaryAction)
+            } else {
+                handleUnifiedNavigation(.contextAction)
             }
         case "space":
             if selectedTab == 2 {
                 var prof = InputProfileManager.shared.activeProfile
                 prof.swapFaceButtons()
                 InputProfileManager.shared.updateProfile(prof)
+            } else {
+                handleUnifiedNavigation(.confirm)
             }
         case "g":
             if selectedTab == 3 {
@@ -133,6 +128,30 @@ extension AppViewModel {
             }
         default:
             break
+        }
+    }
+
+    private func mapKeyToUnifiedInput(_ key: String) -> UnifiedNavInput? {
+        switch key {
+        case "left": return .navigateLeft
+        case "right": return .navigateRight
+        case "up": return .navigateUp
+        case "down": return .navigateDown
+        case "return", "space": return .confirm
+        case "escape": return .cancel
+        case "backspace": return .clearSearch
+        case "[": return .subTabPrevious
+        case "]": return .subTabNext
+        case "tab": return .tabNext
+        case "shifttab": return .tabPrevious
+        case "pageup": return .pageUp
+        case "pagedown": return .pageDown
+        case "home": return .home
+        case "end": return .end
+        case "x": return .secondaryAction
+        case "y": return .contextAction
+        case "o": return .options
+        default: return nil
         }
     }
 }

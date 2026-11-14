@@ -6,11 +6,11 @@
 # 🎮 Supported Games & Platform Features Timeline
 > **Live Upstream Synchronization**: Verified compatibility matrix directly derived from [`seedds/nxnative`](https://github.com/seedds/nxnative) game profiles and host bring-up suites.
 
-[![Total Games](https://img.shields.io/badge/Verified%20Titles-165%20Playable-success.svg)](#complete-verified-games-catalog) [![Core Engine](https://img.shields.io/badge/Core%20Engine-seedds%2Fnxnative-informational.svg)](https://github.com/seedds/nxnative) [![4GB Ready](https://img.shields.io/badge/4GB%20RAM-37%20Games-blue.svg)](#hardware-tier-guide) [![8GB Ready](https://img.shields.io/badge/8GB%20RAM-118%20Games-purple.svg)](#hardware-tier-guide) [![16GB Enthusiast](https://img.shields.io/badge/16GB%20RAM-165%20Games-orange.svg)](#hardware-tier-guide)
+[![Total Games](https://img.shields.io/badge/Verified%20Titles-168%20Playable-success.svg)](#complete-verified-games-catalog) [![Core Engine](https://img.shields.io/badge/Core%20Engine-seedds%2Fnxnative-informational.svg)](https://github.com/seedds/nxnative) [![4GB Ready](https://img.shields.io/badge/4GB%20RAM-37%20Games-blue.svg)](#hardware-tier-guide) [![8GB Ready](https://img.shields.io/badge/8GB%20RAM-119%20Games-purple.svg)](#hardware-tier-guide) [![16GB Enthusiast](https://img.shields.io/badge/16GB%20RAM-168%20Games-orange.svg)](#hardware-tier-guide)
 
 ### 📑 Quick Navigation
 - [💻 Hardware & RAM Tier Guide](#hardware-ram-tier-guide)
-- [📚 Complete Verified Games Catalog (165 Titles)](#complete-verified-games-catalog)
+- [📚 Complete Verified Games Catalog (168 Titles)](#complete-verified-games-catalog)
 - [🚀 Platform Features Timeline (Newest to Oldest)](#platform-features-timeline-newest-to-oldest)
 - [🔄 How to Port an Unlisted Game](#how-to-port-an-unlisted-game)
 
@@ -26,8 +26,8 @@ Use this guide to assess your Apple Silicon device's expected performance:
 | :--- | :--- | :--- | :---: | :--- |
 | **4 GB RAM** | M1, M2, M3, M4 (Any Mac) | iPhone 15 Pro, 16 Pro, iPad Pro M1+ | **37 games** | Native 60 FPS • Lightweight 2D/3D |
 | **6 GB RAM** | M1, M2, M3, M4 (Any Mac) | iPhone 15 Pro, 16 Pro, iPad Pro M1+ | **92 games** | Native 60 FPS • Standard 3D Titles |
-| **8 GB RAM** | M1/M2/M3/M4 with 8GB+ RAM | iPhone 15 Pro / 16 / 16 Pro, iPad Air/Pro M1+ | **118 games** | 1080p/4K 60 FPS • Flagship 3D Open World |
-| **16 GB+ RAM**| M1 Pro/Max, M2 Pro/Max, M3 Pro/Max, M4 Pro | iPhone 16 Pro / iPad Pro M2/M4 | **165 games (100%)** | 4K 60 FPS • Heavyweight Unreal / Monolith Games |
+| **8 GB RAM** | M1/M2/M3/M4 with 8GB+ RAM | iPhone 15 Pro / 16 / 16 Pro, iPad Air/Pro M1+ | **119 games** | 1080p/4K 60 FPS • Flagship 3D Open World |
+| **16 GB+ RAM**| M1 Pro/Max, M2 Pro/Max, M3 Pro/Max, M4 Pro | iPhone 16 Pro / iPad Pro M2/M4 | **168 games (100%)** | 4K 60 FPS • Heavyweight Unreal / Monolith Games |
 
 > [!TIP]
 > **Unified Memory Advantage**: macOS and iOS share memory dynamically between the CPU and Metal GPU. A Mac with 8GB Unified Memory can run 83% of the catalog, while 16GB handles 100% of tested titles with high-resolution textures.
@@ -35,7 +35,7 @@ Use this guide to assess your Apple Silicon device's expected performance:
 ---
 ## 📚 Complete Verified Games Catalog
 
-Currently tracking **165 tested game profiles** (159 NVN, 3 OpenGL, 4 Vulkan):
+Currently tracking **168 tested game profiles** (162 NVN, 3 OpenGL, 4 Vulkan):
 
 | Game Title | Title ID | Tested Build | Engine & Backend | Min RAM (Mac) | Min iOS Silicon | Highlights & Notes |
 | :--- | :---: | :---: | :--- | :---: | :---: | :--- |
@@ -68,6 +68,7 @@ Currently tracking **165 tested game profiles** (159 NVN, 3 OpenGL, 4 Vulkan):
 | [Castlevania: Belmont's Curse](dm/games/0100BA4026E94000/README.md) | `0100BA4026E94000` | 1.1.0 | Unity 2022.3.62f2 IL2CPP, FMOD • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Catherine: Full Body](dm/games/0100BF00112C0000/README.md) | `0100BF00112C0000` | 1.0.1a | Atlus GFD (CRI middleware) • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Celeste](dm/games/01002B30028F6000/README.md) | `01002B30028F6000` | 1.4.1.1 | MonoGame (C# → C++ by BRUTE) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
+| [Chained Echoes](dm/games/0100C510166F0000/README.md) | `0100C510166F0000` | 1.1.1 | Unity 2020.3.36f1 IL2CPP, NintendoSDK_movie • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
 | [Cult of the Lamb](dm/games/01002E7016C46000/README.md) | `01002E7016C46000` | 1.5.28 | Unity 2022.3.62f3 IL2CPP, FMOD • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Cuphead](dm/games/0100A5C00D162000/README.md) | `0100A5C00D162000` | 1.3.7 | Unity 2017.4.9f1 IL2CPP • **NVN** | **8 GB** | A18+ (8GB) | Playable |
 | [DARK SOULS: REMASTERED](dm/games/01004AB00A260000/README.md) | `01004AB00A260000` | 1.0.3 | FromSoftware's engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.0.3** |
@@ -93,6 +94,7 @@ Currently tracking **165 tested game profiles** (159 NVN, 3 OpenGL, 4 Vulkan):
 | [FINAL FANTASY RESONANCE, Asian release](dm/games/0100B8A026F14000/README.md) | `0100B8A026F14000` | 1.0.1 | Unreal Engine 5.6.1 • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [FINAL FANTASY TACTICS - The Ivalice Chronicles](dm/games/010038B015560000/README.md) | `010038B015560000` | 1.4.0 | Square Enix's engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [FINAL FANTASY X/X-2 HD Remaster](dm/games/0100BC300CB48000/README.md) | `0100BC300CB48000` | 1.0.0 (base) | PhyreEngine (Virtuos) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
+| [Fast Fusion](dm/games/040041E0212AE000/README.md) | `040041E0212AE000` | v262144 (Switch 2) | Shin'en's engine • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Playable |
 | [Fire Emblem Engage](dm/games/0100A6301214E000/README.md) | `0100A6301214E000` | 2.0.0 | Unity 2020.3.18f1 IL2CPP, Wwise • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps** |
 | [Fire Emblem Fortune's Weave](dm/games/04007EF01F8AE000/README.md) | `04007EF01F8AE000` | v131072 (Switch 2) | Intelligent Systems' engine, NintendoWare • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only, from a dump, up to 120 fps |
 | [Fire Emblem: Three Houses](dm/games/010055D009F78000/README.md) | `010055D009F78000` | 1.2.0 | Koei Tecmo's KTGL • **NVN** | **8 GB** | A18+ (8GB) | ⚡ **60 fps with 1.2.0** |
@@ -131,6 +133,7 @@ Currently tracking **165 tested game profiles** (159 NVN, 3 OpenGL, 4 Vulkan):
 | [Octopath Traveler 0](dm/games/01005270232F2000/README.md) | `01005270232F2000` | 1.0.5 | Unreal Engine 5 • **NVN** | **4 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.0.5** |
 | [OCTOPATH TRAVELER II](dm/games/0100A3501946E000/README.md) | `0100A3501946E000` | 1.1.1 | Unreal Engine 4.27 • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.1.1** |
 | [ŌKAMI HD](dm/games/0100276009872000/README.md) | `0100276009872000` | 1.0.0 (base) | Clover Studio's PS2 engine, remastered; CRIWARE • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
+| [Orbitals](dm/games/040032B023CA4000/README.md) | `040032B023CA4000` | 1.1.2.0 (Switch 2) | Unreal Engine 5.6.1, Wwise, Bink 2 • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Playable |
 | [Ori and the Blind Forest: Definitive Edition](dm/games/010061D00DB74000/README.md) | `010061D00DB74000` | 1.0.2 | Unity 2018.4.1f1 IL2CPP, FMOD • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Ori and the Will of the Wisps](dm/games/01008DD013200000/README.md) | `01008DD013200000` | 1.2.1 | Unity 2018.4.24f1 IL2CPP, Wwise • **NVN** | **8 GB** | A18+ (8GB) | Playable |
 | [Paper Mario: The Origami King](dm/games/0100A3900C3E2000/README.md) | `0100A3900C3E2000` | 1.0.1 | Intelligent Systems' engine on NintendoWare • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |

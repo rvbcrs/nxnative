@@ -111,6 +111,7 @@ public struct GameTDBVerifiedDatabase {
         "0100C1F0051B6000": ["AFWTA"],          // Donkey Kong Country: Tropical Freeze
         "0100C2A01A730000": ["BBTCA", "BBTCC", "BBTCB"], // ROMANCE OF THE THREE KINGDOMS 8 REMAKE
         "0100C49025D3E000": ["BSYBA"],          // EA SPORTS FC 27
+        "0100C510166F0000": ["A8ZBA"],          // Chained Echoes
         "0100CA9002322000": ["ACATA"],          // SteamWorld Dig 2
         "0100CC80140F8000": ["A3AWB"],          // TRIANGLE STRATEGY
         "0100CD801CE5E000": ["BEYKA"],          // Balatro

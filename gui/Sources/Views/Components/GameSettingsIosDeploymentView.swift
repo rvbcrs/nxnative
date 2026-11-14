@@ -33,6 +33,8 @@ public struct GameSettingsIosDeploymentView: View {
     @State internal var mobileprovisionPath: String = ""
     @State internal var importMessage: String? = nil
     @State internal var isImportingCert: Bool = false
+    @State internal var isSyncingConfig: Bool = false
+    @State internal var configSyncFeedback: (isError: Bool, text: String)? = nil
 
     // MARK: - Multi-Port State
     @State private var selectedMultiPortGameIds: Set<String> = []
@@ -199,6 +201,33 @@ public struct GameSettingsIosDeploymentView: View {
                 }
                 deviceAndSigningSection
                 actionSection
+
+                if let syncMsg = configSyncFeedback {
+                    HStack(spacing: 8) {
+                        Image(systemName: syncMsg.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(syncMsg.isError ? .orange : Color(red: 0.13, green: 0.77, blue: 0.37))
+                        Text(syncMsg.text)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(NXTheme.textPrimary)
+                        Spacer()
+                        Button {
+                            configSyncFeedback = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(NXTheme.textMuted)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(9)
+                    .background((syncMsg.isError ? Color.orange : Color.green).opacity(0.12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder((syncMsg.isError ? Color.orange : Color.green).opacity(0.35), lineWidth: 1)
+                    )
+                    .cornerRadius(8)
+                }
             }
         }
     }

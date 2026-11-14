@@ -104,11 +104,12 @@ extension GameSettingsSheetView {
         let currentBg = GameCoverService.shared.backgroundImage(for: game)
 
         return settingCard(
-            rowIndex: -1,
+            rowIndex: 11,
             title: viewModel.tr("settings_modal.cover_title"),
             icon: "photo.on.rectangle.angled",
             iconColor: Color(red: 0.95, green: 0.45, blue: 0.75)
         ) {
+            let isRowFocused = viewModel.settingsModalFocusIndex == 11
             VStack(alignment: .leading, spacing: 14) {
                 // MARK: - 1. Cover Artwork (Portrait)
                 HStack(spacing: 16) {
@@ -150,25 +151,11 @@ extension GameSettingsSheetView {
                         NXGlassContainer(spacing: 8) {
                             HStack(spacing: 8) {
                                 Button(viewModel.tr("settings_modal.cover_choose_btn")) {
-                                    let panel = NSOpenPanel()
-                                    panel.title = viewModel.tr("settings_modal.cover_panel_title")
-                                    panel.allowedContentTypes = [
-                                        .jpeg,
-                                        .png,
-                                        .webP,
-                                        UTType(filenameExtension: "svg") ?? .image,
-                                        .image
-                                    ]
-                                    panel.allowsMultipleSelection = false
-                                    panel.canChooseDirectories = false
-                                    if panel.runModal() == .OK, let url = panel.url {
-                                        SoundEffectService.shared.play(.click)
-                                        _ = GameCoverService.shared.setCustomCover(imageURL: url, for: game)
-                                        SaveSyncService.shared.applySaveDirectoryIcons(for: game)
-                                    }
+                                    viewModel.selectCustomCover(for: game)
                                 }
                                 .buttonStyle(NXSecondaryButtonStyle())
                                 .controlSize(.small)
+                                .nxConsoleFocusRing(in: Capsule(), isFocused: isRowFocused && viewModel.settingsModalSubFocusIndex == 0)
 
                                 if isCustomCover {
                                     Button(viewModel.tr("settings_modal.cover_reset_btn")) {
@@ -251,24 +238,11 @@ extension GameSettingsSheetView {
                         NXGlassContainer(spacing: 8) {
                             HStack(spacing: 8) {
                                 Button(viewModel.tr("settings_modal.background_choose_btn")) {
-                                    let panel = NSOpenPanel()
-                                    panel.title = viewModel.tr("settings_modal.background_panel_title")
-                                    panel.allowedContentTypes = [
-                                        .jpeg,
-                                        .png,
-                                        .webP,
-                                        UTType(filenameExtension: "svg") ?? .image,
-                                        .image
-                                    ]
-                                    panel.allowsMultipleSelection = false
-                                    panel.canChooseDirectories = false
-                                    if panel.runModal() == .OK, let url = panel.url {
-                                        SoundEffectService.shared.play(.click)
-                                        _ = GameCoverService.shared.setCustomBackground(imageURL: url, for: game)
-                                    }
+                                    viewModel.selectCustomBackground(for: game)
                                 }
                                 .buttonStyle(NXSecondaryButtonStyle())
                                 .controlSize(.small)
+                                .nxConsoleFocusRing(in: Capsule(), isFocused: isRowFocused && viewModel.settingsModalSubFocusIndex == 1)
 
                                 if isCustomBg {
                                     Button(viewModel.tr("settings_modal.background_reset_btn")) {
@@ -290,18 +264,17 @@ extension GameSettingsSheetView {
     }
 
     func gameManagementSection() -> some View {
-        GlassCard(padding: 14) {
+        settingCard(
+            rowIndex: 12,
+            title: viewModel.tr("settings_modal.management_title"),
+            icon: "gearshape.2.fill",
+            iconColor: NXTheme.modalIconColor
+        ) {
+            let isRowFocused = viewModel.settingsModalFocusIndex == 12
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label(viewModel.tr("settings_modal.management_title"), systemImage: "gearshape.2.fill")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundColor(NXTheme.textPrimary)
-                    Spacer()
-                }
-                
                 Text(viewModel.tr("settings_modal.management_desc"))
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(NXTheme.modalDescription)
+                    .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
                 
                 HStack(spacing: 12) {
                     Spacer()
@@ -317,6 +290,7 @@ extension GameSettingsSheetView {
                                 }
                             }
                             .buttonStyle(NXSecondaryButtonStyle())
+                            .nxConsoleFocusRing(in: Capsule(), isFocused: isRowFocused && viewModel.settingsModalSubFocusIndex == 0)
                             
                             Button(action: {
                                 dismissSettingsAndShowRemove()
@@ -327,6 +301,7 @@ extension GameSettingsSheetView {
                                 }
                             }
                             .buttonStyle(NXSecondaryButtonStyle())
+                            .nxConsoleFocusRing(in: Capsule(), isFocused: isRowFocused && viewModel.settingsModalSubFocusIndex == 1)
                             
                             Button(action: {
                                 dismissSettingsAndShowTrash()
@@ -338,6 +313,7 @@ extension GameSettingsSheetView {
                                 .foregroundColor(Color(red: 0.95, green: 0.35, blue: 0.35))
                             }
                             .buttonStyle(NXSecondaryButtonStyle())
+                            .nxConsoleFocusRing(in: Capsule(), isFocused: isRowFocused && viewModel.settingsModalSubFocusIndex == 2)
                         }
                     }
                 }
@@ -345,7 +321,6 @@ extension GameSettingsSheetView {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity)
     }
     
     func dismissSettingsAndShowHide() {
@@ -353,6 +328,7 @@ extension GameSettingsSheetView {
         viewModel.gameForSettingsSheet = nil
         dismiss()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            viewModel.confirmDialogFocusIndex = 1
             viewModel.gameToHide = target
             viewModel.showHideConfirm = true
         }
@@ -363,6 +339,7 @@ extension GameSettingsSheetView {
         viewModel.gameForSettingsSheet = nil
         dismiss()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            viewModel.confirmDialogFocusIndex = 1
             viewModel.gameToRemove = target
             viewModel.showRemoveConfirm = true
         }
@@ -373,6 +350,7 @@ extension GameSettingsSheetView {
         viewModel.gameForSettingsSheet = nil
         dismiss()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            viewModel.confirmDialogFocusIndex = 1
             viewModel.gameToTrash = target
             viewModel.showTrashConfirm = true
         }

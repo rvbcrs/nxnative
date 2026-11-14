@@ -81,7 +81,7 @@ public final class GamePresetService: ObservableObject {
             presetName: preset.name,
             titleId: preset.titleId ?? (game != nil ? resolvedTitleId(for: game!) : nil),
             gameName: game?.name,
-            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.3",
+            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.4",
             createdAt: preset.createdAt,
             notes: preset.notes
         )
@@ -159,66 +159,68 @@ public final class GamePresetService: ObservableObject {
         let tid = resolvedTitleId(for: game)
 
         if isOot {
-            // Zelda OoT Special Presets
+            // Zelda OoT Special Presets (tuned around user-verified smooth-60FPS MetalFX + FrameGen profile)
             let oot720p60 = GameRuntimeConfig(
-                enable60FPS: true,
+                enable60FPS: false, // 30 FPS native base + 2x FrameGen reaches ~60 FPS smoothly without CPU/GPU stalls
                 enableMetalHUD: false,
                 isDockedMode: false, // Handheld 720p
                 renderScale: 1.0,
                 enableMetalFXUpscale: false,
                 enableGameMode: true,
                 enableGamepadProfile: true,
-                ootUpscalerMode: "off", // Ultra Boost
-                ootSharpen: 0.35,
-                ootFixedResolution: false,
+                ootUpscalerMode: "metalfx",
+                ootSharpen: 1.0,
+                ootFixedResolution: true,
                 ootFixedScale: 1.0,
+                ootGfxScaleTier: 2,
                 ootMicrophone: true,
                 oot16GBRamMode: true,
                 ootResolutionPreset: "normal",
-                ootExperimentalFrameGen: false,
+                ootExperimentalFrameGen: true,
                 ootFrameGenMaxK: 2
             )
 
             let oot1080p60 = GameRuntimeConfig(
-                enable60FPS: true,
+                enable60FPS: false, // 30 FPS native base + 2x FrameGen reaches ~60 FPS smoothly at 1080p
                 enableMetalHUD: false,
                 isDockedMode: true, // Docked 1080p
-                renderScale: 0.80, // Optimized internal scale for 1080p on 16GB
+                renderScale: 1.0,
                 enableMetalFXUpscale: false,
                 enableGameMode: true,
                 enableGamepadProfile: true,
-                ootUpscalerMode: "off", // Ultra Boost
-                ootSharpen: 0.35,
-                ootFixedResolution: false,
+                ootUpscalerMode: "metalfx",
+                ootSharpen: 1.0,
+                ootFixedResolution: true,
                 ootFixedScale: 1.0,
+                ootGfxScaleTier: 2,
                 ootMicrophone: true,
                 oot16GBRamMode: true,
-                ootResolutionPreset: "potato", // 2x lighter RomFS overlay to avoid memory pressure at 1080p
-                ootExperimentalFrameGen: false,
+                ootResolutionPreset: "normal",
+                ootExperimentalFrameGen: true,
                 ootFrameGenMaxK: 2
             )
 
             return [
                 GamePreset(
-                    name: "720p/60fps (16gb Macs)",
+                    name: "720p/60fps (Smooth 60)",
                     titleId: tid,
                     isBuiltIn: true,
                     config: oot720p60,
-                    notes: "Recommended for 16GB Macs: 720p Handheld, 60 FPS, Ultra Boost CAS 35%, 16GB RAM mode."
+                    notes: "Handheld 720p + MetalFX (Sharpen 1.0) + 2x FrameGen (30 FPS base), Tier 2 GFX Scale, Glitch-Free Low-RAM Mode."
                 ),
                 GamePreset(
-                    name: "1080p/60fps (16gb Macs)",
+                    name: "1080p/60fps (Smooth 60)",
                     titleId: tid,
                     isBuiltIn: true,
                     config: oot1080p60,
-                    notes: "Recommended for 16GB Macs: 1080p Docked, 60 FPS, Scale 0.80, Potato RomFS overlay, 16GB RAM mode."
+                    notes: "Docked 1080p + MetalFX (Sharpen 1.0) + 2x FrameGen (30 FPS base), Tier 2 GFX Scale, Glitch-Free Low-RAM Mode."
                 ),
                 GamePreset(
                     name: "Default Recommended",
                     titleId: tid,
                     isBuiltIn: true,
                     config: GameRuntimeConfig.defaultOotConfig(),
-                    notes: "Factory default enhanced OoT profile."
+                    notes: "Factory default native 1:1 enhanced OoT profile."
                 )
             ]
         }

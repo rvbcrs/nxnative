@@ -22,6 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 OOT_INC_PATH = REPO_ROOT / "dm/gfx/nvn/oot_enhancements.inc"
 NVN_MTL_PATH = REPO_ROOT / "dm/gfx/nvn/nvn_mtl.m"
+NVN_GEOMETRY_PATH = REPO_ROOT / "dm/gfx/nvn/nvn_geometry.inc"
 PRESENT_METAL_PATH = REPO_ROOT / "dm/gfx/msl/present.metal"
 COPY_METAL_PATH = REPO_ROOT / "dm/gfx/msl/copy.metal"
 GAME_TSV_PATH = REPO_ROOT / "dm/games/0400486024DEC000/game.tsv"
@@ -54,6 +55,8 @@ def check_oot_inc() -> list[str]:
         "fg_handle_held(",
         "fg_take_or_hold(",
         "fg_drop_held(",
+        "g_fg_args",
+        "k_nxnative_compat_chains",
     ]
     missing = [tok for tok in required if tok not in text]
     return [f"dm/gfx/nvn/oot_enhancements.inc missing token: {tok}" for tok in missing]
@@ -235,6 +238,14 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
         '#include "game_profile.h"   // game profile constants (profile id, the profile\'s switches)',
         '#include "game_profile.h"   // game profile constants (profile id, the profile\'s switches)\n'
         '#define OOT_ENH_TOP\n#include "oot_enhancements.inc"',
+    ),
+    (
+        "present_args_tex2",
+        "pad.maxTextureBindCount = 2;",
+        "    MTL4ArgumentTableDescriptor *pad = [MTL4ArgumentTableDescriptor new];\n"
+        "    pad.maxTextureBindCount = 1; pad.maxSamplerStateBindCount = 1; pad.maxBufferBindCount = 1;",
+        "    MTL4ArgumentTableDescriptor *pad = [MTL4ArgumentTableDescriptor new];\n"
+        "    pad.maxTextureBindCount = 2; pad.maxSamplerStateBindCount = 1; pad.maxBufferBindCount = 1;",
     ),
     (
         "mtl_pool_del",
@@ -1042,7 +1053,7 @@ def patch_build_ipa_from_nsp(apply: bool) -> list[str]:
     if not BUILD_IPA_PY_PATH.is_file():
         return ["missing scripts/build_ipa_from_nsp.py"]
     text = BUILD_IPA_PY_PATH.read_text(encoding="utf-8", errors="replace")
-    required = ("--shell-framework", "shell_fw =", "DM_FRAMEWORK_ONLY")
+    required = ("--shell-framework", "shell_fw =", "DM_FRAMEWORK_ONLY", "DMSH_CAS=str(cas)")
     if all(tok in text for tok in required):
         return []
     if not apply:
@@ -1092,6 +1103,19 @@ def patch_build_ipa_from_nsp(apply: bool) -> list[str]:
             "        report_profile_status(g, reg, pkg_ver, derived, provisional, 'game framework', patched)\n"
             "        return\n"
             "    watch = IpaWatch(repo, work / 'ipa', out_ipa)",
+        ),
+        (
+            "dmsh_cas_always",
+            "DMSH_CAS=str(cas)",
+            "    benv = dict(env, XLATE=str(xlate), IOSOUT=str(ios), DMSH_TARGETS='mac' if mac else 'mac,ios' if keep_mac else 'ios')\n"
+            "    if ALLOW_OTHER_METAL: benv['DM_ALLOW_OTHER_METAL'] = '1'\n"
+            "    if mac: del benv['IOSOUT']   # dmsh_build.py builds the iOS libraries only with IOSOUT\n"
+            "    elif pull is False: benv['DMSH_IOS_PULL'] = '0'   # nothing in this app reads them\n"
+            "    if seen: benv['DMSH_CAS'] = str(cas)",
+            "    benv = dict(env, XLATE=str(xlate), IOSOUT=str(ios), DMSH_TARGETS='mac' if mac else 'mac,ios' if keep_mac else 'ios', DMSH_CAS=str(cas))\n"
+            "    if ALLOW_OTHER_METAL: benv['DM_ALLOW_OTHER_METAL'] = '1'\n"
+            "    if mac: del benv['IOSOUT']   # dmsh_build.py builds the iOS libraries only with IOSOUT\n"
+            "    elif pull is False: benv['DMSH_IOS_PULL'] = '0'   # nothing in this app reads them",
         ),
     ]
 
@@ -1173,6 +1197,18 @@ def main() -> int:
     nvn_errs, nvn_warns = patch_nvn_mtl(apply, soft=soft)
     errors.extend(nvn_errs)
     warnings.extend(nvn_warns)
+
+    if NVN_GEOMETRY_PATH.is_file():
+        geo_text = NVN_GEOMETRY_PATH.read_text(encoding="utf-8", errors="replace")
+        if "g_mtk_legacy_first" not in geo_text:
+            msg = "dm/gfx/nvn/nvn_geometry.inc missing g_mtk_legacy_first multi-chain support"
+            (warnings if soft else errors).append(msg)
+    if NVN_MTL_PATH.is_file():
+        mtl_text = NVN_MTL_PATH.read_text(encoding="utf-8", errors="replace")
+        for tok in ("g_active_chain", "g_mtk_legacy_first", "bmap_bytes"):
+            if tok not in mtl_text:
+                msg = f"dm/gfx/nvn/nvn_mtl.m missing multi-chain token: {tok}"
+                (warnings if soft else errors).append(msg)
 
     if errors:
         for err in errors:

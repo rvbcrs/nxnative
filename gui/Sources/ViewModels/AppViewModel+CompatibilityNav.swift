@@ -61,25 +61,33 @@ extension AppViewModel {
     
     public func handleCompatibilityNavigateLeft() {
         if compatibilityFocusArea == .filters {
-            cycleCompatibilityFilter(forward: false)
-            SoundEffectService.shared.play(.focus)
-        } else {
-            if compatibilityDisplayMode == .list {
-                focusedCompatibilityButtonIndex = .notes
+            if compatibilityToolbarFocusIndex > 0 {
+                compatibilityToolbarFocusIndex -= 1
                 SoundEffectService.shared.play(.focus)
             } else {
-                if focusedCompatibilityIndex > 0 {
+                enterLeftRailFocus()
+            }
+        } else {
+            if compatibilityDisplayMode == .list {
+                enterLeftRailFocus()
+            } else {
+                let columns = max(1, compatibilityGridColumnCount)
+                if focusedCompatibilityIndex % columns == 0 {
+                    enterLeftRailFocus()
+                } else if focusedCompatibilityIndex > 0 {
                     focusedCompatibilityIndex -= 1
                     SoundEffectService.shared.play(.focus)
                 }
             }
         }
     }
-    
+
     public func handleCompatibilityNavigateRight() {
         if compatibilityFocusArea == .filters {
-            cycleCompatibilityFilter(forward: true)
-            SoundEffectService.shared.play(.focus)
+            if compatibilityToolbarFocusIndex < 4 {
+                compatibilityToolbarFocusIndex += 1
+                SoundEffectService.shared.play(.focus)
+            }
         } else {
             let games = currentFilteredCompatibleGames()
             if focusedCompatibilityIndex < games.count - 1 {
@@ -88,30 +96,32 @@ extension AppViewModel {
             }
         }
     }
-    
+
     public func handleCompatibilityNavigateUp() {
-        if compatibilityFocusArea == .games {
-            if compatibilityDisplayMode == .list {
-                if focusedCompatibilityIndex > 0 {
-                    focusedCompatibilityIndex -= 1
-                    SoundEffectService.shared.play(.focus)
-                } else {
-                    compatibilityFocusArea = .filters
-                    SoundEffectService.shared.play(.focus)
-                }
+        if compatibilityFocusArea == .filters {
+            _ = enterTopHeaderFocus(preferred: .search)
+            return
+        }
+        if compatibilityDisplayMode == .list {
+            if focusedCompatibilityIndex > 0 {
+                focusedCompatibilityIndex -= 1
+                SoundEffectService.shared.play(.focus)
             } else {
-                let columns = max(1, compatibilityGridColumnCount)
-                let currentRow = focusedCompatibilityIndex / columns
-                let currentCol = focusedCompatibilityIndex % columns
-                if currentRow > 0 {
-                    let targetIndex = (currentRow - 1) * columns + currentCol
-                    let games = currentFilteredCompatibleGames()
-                    focusedCompatibilityIndex = min(targetIndex, games.count - 1)
-                    SoundEffectService.shared.play(.focus)
-                } else {
-                    compatibilityFocusArea = .filters
-                    SoundEffectService.shared.play(.focus)
-                }
+                compatibilityFocusArea = .filters
+                SoundEffectService.shared.play(.focus)
+            }
+        } else {
+            let columns = max(1, compatibilityGridColumnCount)
+            let currentRow = focusedCompatibilityIndex / columns
+            let currentCol = focusedCompatibilityIndex % columns
+            if currentRow > 0 {
+                let targetIndex = (currentRow - 1) * columns + currentCol
+                let games = currentFilteredCompatibleGames()
+                focusedCompatibilityIndex = min(targetIndex, games.count - 1)
+                SoundEffectService.shared.play(.focus)
+            } else {
+                compatibilityFocusArea = .filters
+                SoundEffectService.shared.play(.focus)
             }
         }
     }
@@ -199,15 +209,36 @@ extension AppViewModel {
     public func handleCompatibilityConfirm() {
         let games = currentFilteredCompatibleGames()
         if compatibilityFocusArea == .filters {
-            if !games.isEmpty {
-                compatibilityFocusArea = .games
+            SoundEffectService.shared.play(.click)
+            switch compatibilityToolbarFocusIndex {
+            case 0:
+                compatibilityNameFilter = (compatibilityNameFilter == "New") ? "All" : "New"
                 focusedCompatibilityIndex = 0
-                SoundEffectService.shared.play(.click)
+            case 1:
+                let order: [SwitchGenerationFilter] = [.all, .switch1, .switch2]
+                let idx = order.firstIndex(of: compatibilityGenerationFilter) ?? 0
+                compatibilityGenerationFilter = order[(idx + 1) % order.count]
+                compatibilityNameFilter = "All"
+                focusedCompatibilityIndex = 0
+            case 2:
+                let rams: [Int?] = [nil, 4, 6, 8, 16]
+                let idx = rams.firstIndex(where: { $0 == compatibilityRamFilter }) ?? 0
+                compatibilityRamFilter = rams[(idx + 1) % rams.count]
+                focusedCompatibilityIndex = 0
+            case 3:
+                compatibilityDisplayMode = (compatibilityDisplayMode == .list) ? .grid : .list
+            case 4:
+                loadCompatibleGames(forceRefresh: true)
+            default:
+                if !games.isEmpty {
+                    compatibilityFocusArea = .games
+                    focusedCompatibilityIndex = 0
+                }
             }
         } else {
             guard focusedCompatibilityIndex >= 0 && focusedCompatibilityIndex < games.count else { return }
             let targetGame = games[focusedCompatibilityIndex]
-            
+
             SoundEffectService.shared.play(.click)
             if let url = targetGame.githubUrl {
                 NSWorkspace.shared.open(url)

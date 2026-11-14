@@ -27,13 +27,32 @@ extension AppViewModel {
             return
         }
         
+        // Sub-tab switching (ZL / ZR or [ / ]): switch Gamepad <-> Keyboard mapping view
+        if action == .subTabPrevious || action == .subTabNext {
+            SoundEffectService.shared.play(.tabSwitch)
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                controlsSelectedDeviceIndex = (controlsSelectedDeviceIndex == 0) ? 1 : 0
+                isInsideControlsCard = false
+                if controlsSelectedDeviceIndex == 1 && controlsCardIndex > 1 {
+                    controlsCardIndex = 1
+                }
+            }
+            return
+        }
+
         // Level 1: Outer Card Selection Mode
         if !isInsideControlsCard {
             switch action {
             case .navigateUp:
+                if controlsCardIndex == 0 {
+                    _ = enterTopHeaderFocus(preferred: .provisioningPill)
+                    return
+                }
                 SoundEffectService.shared.play(.focus)
                 withAnimation(.easeInOut(duration: 0.16)) {
-                    if controlsCardIndex == 2 || controlsCardIndex == 3 {
+                    if controlsSelectedDeviceIndex == 1 {
+                        controlsCardIndex = 0
+                    } else if controlsCardIndex == 2 || controlsCardIndex == 3 {
                         controlsCardIndex = 1
                     } else if controlsCardIndex == 1 {
                         controlsCardIndex = 0
@@ -44,7 +63,9 @@ extension AppViewModel {
             case .navigateDown:
                 SoundEffectService.shared.play(.focus)
                 withAnimation(.easeInOut(duration: 0.16)) {
-                    if controlsCardIndex == 0 {
+                    if controlsSelectedDeviceIndex == 1 {
+                        controlsCardIndex = (controlsCardIndex == 0) ? 1 : 0
+                    } else if controlsCardIndex == 0 {
                         controlsCardIndex = 1
                     } else if controlsCardIndex == 1 {
                         controlsCardIndex = 2
@@ -53,20 +74,26 @@ extension AppViewModel {
                     }
                 }
             case .navigateLeft:
-                if controlsCardIndex == 3 {
+                if controlsCardIndex == 3 && controlsSelectedDeviceIndex == 0 {
                     SoundEffectService.shared.play(.focus)
                     withAnimation(.easeInOut(duration: 0.16)) {
                         controlsCardIndex = 2
                     }
+                } else {
+                    enterLeftRailFocus()
                 }
             case .navigateRight:
-                if controlsCardIndex == 2 {
+                if controlsCardIndex == 2 && controlsSelectedDeviceIndex == 0 {
                     SoundEffectService.shared.play(.focus)
                     withAnimation(.easeInOut(duration: 0.16)) {
                         controlsCardIndex = 3
                     }
                 }
             case .confirm:
+                if controlsSelectedDeviceIndex == 1 && controlsCardIndex == 1 {
+                    // Keyboard mapping card does not have gamepad sub-focus; apply WASD preset on A or leave click-to-rebind
+                    return
+                }
                 SoundEffectService.shared.play(.click)
                 withAnimation(.easeInOut(duration: 0.16)) {
                     isInsideControlsCard = true

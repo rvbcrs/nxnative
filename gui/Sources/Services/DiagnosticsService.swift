@@ -9,7 +9,7 @@ public final class DiagnosticsService {
     public func generateAndCopyReport(lastLogLines: [String] = []) -> String {
         var sections: [String] = []
 
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.3"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.4"
         sections.append("### NxNative Launcher Diagnostic Report")
         sections.append("- **App Version:** \(version) (Native Apple Silicon)")
         sections.append("- **macOS Version:** \(ProcessInfo.processInfo.operatingSystemVersionString)")
@@ -70,7 +70,7 @@ public final class DiagnosticsService {
     }
 
     private func getGitInfo() -> (branch: String, commit: String) {
-        let repoDir = "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative"
+        let repoDir = SystemDetector.shared.detectNxnativeDirectory().path
         let branch = runProcess(executable: "/usr/bin/git", args: ["-C", repoDir, "rev-parse", "--abbrev-ref", "HEAD"]).trimmingCharacters(in: .whitespacesAndNewlines)
         let commit = runProcess(executable: "/usr/bin/git", args: ["-C", repoDir, "rev-parse", "--short", "HEAD"]).trimmingCharacters(in: .whitespacesAndNewlines)
         return (branch.isEmpty ? "main" : branch, commit.isEmpty ? "unknown" : commit)

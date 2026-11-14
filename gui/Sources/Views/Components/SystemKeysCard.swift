@@ -49,15 +49,22 @@ public struct SystemKeysCard: View {
                             .stroke(NXTheme.specularRim, lineWidth: 0.8)
                     )
                     
+                    let isKeysCardInside = viewModel.focusZone == .content &&
+                        viewModel.activeSettingsCategory == .toolchain &&
+                        viewModel.settingsItemFocusIndex == 0 &&
+                        viewModel.isInsideSystemCard
+
                     Button(viewModel.tr("common.choose_file")) {
                         viewModel.selectProdKeysFile()
                     }
                     .buttonStyle(NXSecondaryButtonStyle())
-                    
+                    .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 8, style: .continuous), isFocused: isKeysCardInside && viewModel.systemSubItemFocusIndex == 0)
+
                     Button(viewModel.tr("system.find_ryujinx")) {
                         viewModel.findInRyujinx()
                     }
                     .buttonStyle(NXSecondaryButtonStyle())
+                    .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 8, style: .continuous), isFocused: isKeysCardInside && viewModel.systemSubItemFocusIndex == 1)
                 }
             }
         }

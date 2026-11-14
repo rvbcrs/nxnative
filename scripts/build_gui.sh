@@ -5,30 +5,49 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 GUI_DIR="$REPO_ROOT/gui"
 WORKSPACE_DIR="$(cd "$REPO_ROOT/.." && pwd)"
+BUILD_COMMIT="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo "unknown")"
 
-if [ ! -d "$GUI_DIR/Resources/python" ] || [ ! -d "$GUI_DIR/Resources/tools" ] || ! "$GUI_DIR/Resources/python/bin/python3" -c "import zbic" 2>/dev/null; then
+TOOLS_READY=0
+if [ -x "$GUI_DIR/Resources/python/bin/python3" ] \
+    && [ -x "$GUI_DIR/Resources/tools/bin/glslangValidator" ] \
+    && [ -x "$GUI_DIR/Resources/tools/bin/spirv-cross" ] \
+    && "$GUI_DIR/Resources/python/bin/python3" -c "import zbic" 2>/dev/null; then
+    TOOLS_READY=1
+fi
+
+if [ "$TOOLS_READY" -ne 1 ]; then
+    RUNNING_RES=""
+    if [ -n "${NXNATIVE_RUNNING_APP:-}" ]; then
+        RUNNING_RES="$NXNATIVE_RUNNING_APP/Contents/Resources"
+    fi
     for CAND_RES in \
         "${EXISTING_APP_RESOURCES:-}" \
+        "$RUNNING_RES" \
         "$WORKSPACE_DIR/NxNative_Launcher.app/Contents/Resources" \
         "/Applications/NxNative_Launcher.app/Contents/Resources" \
-        "$HOME/Applications/NxNative_Launcher.app/Contents/Resources"; do
+        "$HOME/Applications/NxNative_Launcher.app/Contents/Resources" \
+        "$REPO_ROOT/NxNative_Launcher.app/Contents/Resources"; do
         if [ -n "$CAND_RES" ] && [ -x "$CAND_RES/python/bin/python3" ] && [ -d "$CAND_RES/tools/bin" ] && "$CAND_RES/python/bin/python3" -c "import zbic" 2>/dev/null; then
-            echo "==> Reutilizando runtime Python e ferramentas de bundle existente: $CAND_RES"
+            echo "==> Reusing standalone Python runtime and tools from existing bundle: $CAND_RES"
             mkdir -p "$GUI_DIR/Resources"
-            if [ ! -d "$GUI_DIR/Resources/python" ] || ! "$GUI_DIR/Resources/python/bin/python3" -c "import zbic" 2>/dev/null; then
+            if [ ! -x "$GUI_DIR/Resources/python/bin/python3" ] || ! "$GUI_DIR/Resources/python/bin/python3" -c "import zbic" 2>/dev/null; then
                 rm -rf "$GUI_DIR/Resources/python"
-                cp -R "$CAND_RES/python" "$GUI_DIR/Resources/python"
+                ditto "$CAND_RES/python" "$GUI_DIR/Resources/python"
+                chmod +x "$GUI_DIR/Resources/python/bin/"* 2>/dev/null || true
             fi
-            if [ ! -d "$GUI_DIR/Resources/tools" ]; then
-                cp -R "$CAND_RES/tools" "$GUI_DIR/Resources/tools"
+            if [ ! -x "$GUI_DIR/Resources/tools/bin/glslangValidator" ] || [ ! -x "$GUI_DIR/Resources/tools/bin/spirv-cross" ]; then
+                rm -rf "$GUI_DIR/Resources/tools"
+                ditto "$CAND_RES/tools" "$GUI_DIR/Resources/tools"
+                chmod +x "$GUI_DIR/Resources/tools/bin/"* 2>/dev/null || true
             fi
+            TOOLS_READY=1
             break
         fi
     done
 fi
 
-if [ ! -d "$GUI_DIR/Resources/python" ] || [ ! -d "$GUI_DIR/Resources/tools" ] || ! "$GUI_DIR/Resources/python/bin/python3" -c "import zbic" 2>/dev/null; then
-    echo "==> Recursos standalone de Python e ferramentas ausentes ou incompletos (zbic). Executando bundle_tools.sh..."
+if [ "$TOOLS_READY" -ne 1 ]; then
+    echo "==> Standalone Python or tools resources missing/incomplete. Running bundle_tools.sh..."
     "$SCRIPT_DIR/bundle_tools.sh" "$GUI_DIR/Resources"
 fi
 
@@ -149,9 +168,11 @@ build_app_bundle() {
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.2.3</string>
+    <string>2.2.5</string>
     <key>CFBundleVersion</key>
-    <string>49</string>
+    <string>51</string>
+    <key>NXBuildCommit</key>
+    <string>$BUILD_COMMIT</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
     <key>NSHighResolutionCapable</key>
@@ -217,12 +238,14 @@ build_app_bundle() {
 </plist>
 EOF
 
-    # Remove any stale bytecode caches to preserve code signing integrity
+    # Remove stale caches and Finder/resource-fork detritus to preserve strict codesign verification
     find "$APP_BUNDLE" -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
-    find "$APP_BUNDLE" -name "*.pyc" -delete 2>/dev/null || true
+    find "$APP_BUNDLE" \( -name "*.pyc" -o -name ".DS_Store" -o -name "._*" -o -name $'Icon\r' \) -delete 2>/dev/null || true
+    xattr -cr "$APP_BUNDLE" 2>/dev/null || true
 
     echo "==> Assinando bundle ad-hoc..."
     codesign --force --deep --sign - "$APP_BUNDLE"
+    xattr -d com.apple.FinderInfo "$APP_BUNDLE" 2>/dev/null || true
     touch "$APP_BUNDLE/Contents/Info.plist" "$APP_BUNDLE"
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_BUNDLE" 2>/dev/null || true
 }

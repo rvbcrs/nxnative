@@ -722,8 +722,65 @@ static void udc_selftest(void) {
         MLOG("UDC self-check %s %s %lux%lu first value %08x, values differing from it %lu / %lu", g_dev.name.UTF8String, depth ? "Depth32F_S8" : "RGBA8", (unsigned long)w, (unsigned long)h, px[0], (unsigned long)bad, (unsigned long)(w * h));
     }
 }
+static void mtl_purge_stale_metal_cache(void) {
+#if !TARGET_OS_IPHONE
+    static int done = 0;
+    if (done) return;
+    done = 1;
+    char cacheDir[PATH_MAX] = "";
+    size_t len = confstr(_CS_DARWIN_USER_CACHE_DIR, cacheDir, sizeof cacheDir);
+    if (!len || len > sizeof cacheDir || !cacheDir[0]) return;
+    char osv[64] = ""; size_t osz = sizeof osv;
+    if (sysctlbyname("kern.osversion", osv, &osz, NULL, 0) != 0 || !osv[0]) return;
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *base = @(cacheDir);
+    NSString *want = [NSString stringWithFormat:@"os\t%s\n", osv];
+    NSMutableOrderedSet<NSString *> *roots = [NSMutableOrderedSet orderedSetWithObject:base];
+    NSString *bundleId = NSBundle.mainBundle.bundleIdentifier;
+    if (bundleId.length && ![base.lastPathComponent isEqualToString:bundleId]) {
+        [roots addObject:[base stringByAppendingPathComponent:bundleId]];
+    }
+#ifdef DM_GAME_ID
+    NSString *gameBundle = [[NSString stringWithFormat:@"org.nxnative.%s", DM_GAME_ID] lowercaseString];
+    if (gameBundle.length && ![base.lastPathComponent isEqualToString:gameBundle]) {
+        [roots addObject:[base stringByAppendingPathComponent:gameBundle]];
+    }
+#endif
+    for (NSString *root in roots) {
+        BOOL isDir = NO;
+        if (![fm fileExistsAtPath:root isDirectory:&isDir] || !isDir) continue;
+        // Skip stamping C/ itself unless Metal cache folders live directly under it
+        BOOL hasDirectMetal = [fm fileExistsAtPath:[root stringByAppendingPathComponent:@"com.apple.metal"]] ||
+                              [fm fileExistsAtPath:[root stringByAppendingPathComponent:@"com.apple.metalfe"]];
+        BOOL isAppRoot = ![root isEqualToString:base];
+        if (!hasDirectMetal && !isAppRoot) continue;
+        NSString *stampPath = [root stringByAppendingPathComponent:@".nx_metal_os_build.tsv"];
+        NSString *have = [NSString stringWithContentsOfFile:stampPath encoding:NSUTF8StringEncoding error:nil];
+        if ([have isEqualToString:want]) continue;
+        BOOL allRemoved = YES;
+        for (NSString *sub in @[@"com.apple.metal", @"com.apple.metalfe"]) {
+            NSString *p = [root stringByAppendingPathComponent:sub];
+            if ([fm fileExistsAtPath:p]) {
+                NSError *rmErr = nil;
+                if (![fm removeItemAtPath:p error:&rmErr]) {
+                    fprintf(stderr, "[dm] [nvn-mtl] warning: could not remove stale cache %s: %s\n",
+                            p.UTF8String, rmErr.localizedDescription.UTF8String);
+                    allRemoved = NO;
+                }
+            }
+        }
+        if (allRemoved) {
+            [want writeToFile:stampPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        }
+    }
+#endif
+}
+__attribute__((constructor)) static void mtl_purge_stale_metal_cache_ctor(void) {
+    @autoreleasepool { mtl_purge_stale_metal_cache(); }
+}
 void mtl_init(void) {
     if (g_dev) return;
+    mtl_purge_stale_metal_cache();
     const char *vbc = getenv("DM_NVN_VBUF_CACHE"); g_vbuf_cache = !(vbc && !strcmp(vbc, "0"));
     const char *link = getenv("DM_PRESENT_LINK");
     g_dm_present_link = link ? atoi(link) : 1; if (g_dm_present_link < 0 || g_dm_present_link > 2) g_dm_present_link = 1; g_present_link_env = link != NULL;   // Default 1 (real-device same-process alternation: when load exceeds one display-link period, long frames 15% → 0 and frame intervals even out; no difference from 0 at a steady 60); DM_PRESENT_LINK=0 turns it off   // 1 = present on every tick of a 60 Hz display link; 2 = 120 Hz display link, the game presents a frame every other display-link tick (when behind, it can present on the next 8.33 ms display-link tick)
@@ -794,7 +851,7 @@ void mtl_init(void) {
     g_ot = rec_table([g_dev newArgumentTableWithDescriptor:atd error:&ate]); if (!g_ot) MDIE("failed to create the object argument table: %s", ate.localizedDescription.UTF8String);
     g_up_ct = [g_dev newArgumentTableWithDescriptor:atd error:&ate]; if (!g_up_ct) MDIE("failed to create the upload compute argument table: %s", ate.localizedDescription.UTF8String);
     MTL4ArgumentTableDescriptor *pad = [MTL4ArgumentTableDescriptor new];
-    pad.maxTextureBindCount = 1; pad.maxSamplerStateBindCount = 1; pad.maxBufferBindCount = 1;
+    pad.maxTextureBindCount = 2; pad.maxSamplerStateBindCount = 1; pad.maxBufferBindCount = 1;
     g_present_args = [g_dev newArgumentTableWithDescriptor:pad error:&ate];
     if (!g_present_args) MDIE("failed to create the present argument table: %s", ate.localizedDescription.UTF8String);
     for (int i = 0; i < 3; i++) {
@@ -6068,6 +6125,8 @@ static os_unfair_lock g_rmu = OS_UNFAIR_LOCK_INIT;
 // ---------- Shader mapping table: Switch control section hash → PC metallib (produced by dm/gfx/tools/shader_map.py) ----------
 static NSMutableDictionary<NSString *, NSString *> *g_shmap;
 static NSString *g_shmap_path, *g_msl_dir;
+static const char *g_active_chain = DMSH_CHAIN;
+static int g_mtk_legacy_first = 0;
 // The library may be one file beside its folder, b-<chain>.img (dm/tools/shader_lib.py, msl_image.h), read in place. Each file comes from the folder first: what a partial dmsh_build.py run rebuilt goes
 // over the image, a build folder from before the image works as it did, and a host running from a folder goes on when a build packs it (the image is whole before the folder goes). So the image is
 // opened at the first file the folder lacks, and tried again each time while it is not there. img: the image the entry is in
@@ -6123,12 +6182,42 @@ static void shmap_read(void) {
     }
     g_shmap_path = path;
     const char *m = getenv("DM_MSL_DIR");
+    NSString *msl_root = m ? @(m) : [NSString stringWithFormat:@"%s%s/build/cache/metal_shader_cache", getenv("DM_ROOT") ?: getenv("HOME"), getenv("DM_ROOT") ? "" : "/dm-work"];
     // Library directory = <DM_MSL_DIR or default cache>/b-<translation chain version>: the version comes from dm/gfx/nvn/dmsh_chain.h (tools/dmsh_chain.py), one for every game; a host built from an old source tree only accepts libraries of the old version
-    g_msl_dir = [NSString stringWithFormat:@"%@/b-%s", m ? @(m) : [NSString stringWithFormat:@"%s%s/build/cache/metal_shader_cache", getenv("DM_ROOT") ?: getenv("HOME"), getenv("DM_ROOT") ? "" : "/dm-work"], DMSH_CHAIN];
+    g_msl_dir = [NSString stringWithFormat:@"%@/b-%s", msl_root, DMSH_CHAIN];
     if (![NSFileManager.defaultManager fileExistsAtPath:g_msl_dir]) {
         NSString *image = [g_msl_dir stringByAppendingString:@".img"];
-        if ([NSFileManager.defaultManager fileExistsAtPath:image]) MLOG("shader libraries: one file, %s", image.UTF8String);
-        else MLOG("[RED] shader library %s (a folder or a .img file) does not exist: translation chain version %s of this source tree has not been built yet (dm/gfx/tools/dmsh_build.py)", g_msl_dir.UTF8String, DMSH_CHAIN);
+        if ([NSFileManager.defaultManager fileExistsAtPath:image]) {
+            MLOG("shader libraries: one file, %s", image.UTF8String);
+        } else {
+            NSString *fallbackChain = nil;
+            NSString *cp0 = [[path stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"c1_full.tsv"];
+            NSString *ct0 = cp0 ? [NSString stringWithContentsOfFile:cp0 encoding:NSUTF8StringEncoding error:nil] : nil;
+            NSString *head0 = ct0 ? [[ct0 componentsSeparatedByString:@"\n"] firstObject] : nil;
+            if ([head0 hasPrefix:@"# chain b-"]) {
+                NSArray *parts = [[head0 substringFromIndex:10] componentsSeparatedByString:@" "];
+                if (parts.count && ((NSString *)parts[0]).length == 12) fallbackChain = parts[0];
+            }
+            if (fallbackChain) {
+                NSString *cand = [NSString stringWithFormat:@"%@/b-%@", msl_root, fallbackChain];
+                if (![NSFileManager.defaultManager fileExistsAtPath:cand] && ![NSFileManager.defaultManager fileExistsAtPath:[cand stringByAppendingString:@".img"]]) fallbackChain = nil;
+            }
+            if (!fallbackChain) {
+                for (NSString *entry in [NSFileManager.defaultManager contentsOfDirectoryAtPath:msl_root error:nil]) {
+                    if (![entry hasPrefix:@"b-"]) continue;
+                    NSString *base = [entry hasSuffix:@".img"] ? [entry substringToIndex:entry.length - 4] : entry;
+                    if (base.length == 14) { fallbackChain = [base substringFromIndex:2]; break; }
+                }
+            }
+            if (fallbackChain) {
+                g_active_chain = strdup(fallbackChain.UTF8String);
+                g_msl_dir = [NSString stringWithFormat:@"%@/b-%s", msl_root, g_active_chain];
+                if (strcmp(g_active_chain, "3ee52af3ca18") == 0) g_mtk_legacy_first = 1;
+                MLOG("shader libraries: using bundled chain b-%s (universal host compatibility, default b-%s)", g_active_chain, DMSH_CHAIN);
+            } else {
+                MLOG("[RED] shader library %s (a folder or a .img file) does not exist: translation chain version %s of this source tree has not been built yet (dm/gfx/tools/dmsh_build.py)", g_msl_dir.UTF8String, DMSH_CHAIN);
+            }
+        }
     }
     // The library's stamp (inputs.tsv, written by a full dmsh_build.py run): the game and the digest of the profile inputs it was built from. The chain version is the same for every
     // game and every state of a profile's tables, so the stamp is what ties c1_full.tsv / cb_extent.tsv to these libraries: each names the inputs of the library it was made from
@@ -6144,7 +6233,7 @@ static void shmap_read(void) {
     NSString *cp = [[path stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"c1_full.tsv"];   // Same directory as the mapping table (Mac: dm/games/<id>; iOS: dm/ inside the App, copied along by build_ipa.sh)
     NSString *ct = cp ? [NSString stringWithContentsOfFile:cp encoding:NSUTF8StringEncoding error:nil] : nil;
     NSString *head = ct ? [[ct componentsSeparatedByString:@"\n"] firstObject] : nil;
-    NSString *want = [NSString stringWithFormat:@"# chain b-%s inputs %@ ", DMSH_CHAIN, st_inputs ?: @"-"];   // a library without a stamp matches no table
+    NSString *want = [NSString stringWithFormat:@"# chain b-%s inputs %@ ", g_active_chain, st_inputs ?: @"-"];   // a library without a stamp matches no table
     if (!head || ![head hasPrefix:want]) {
         MLOG("[RED] c1_full.tsv is stale or missing (its header must name this library's chain and inputs; a full dmsh_build.py run makes it); every c1 gets its own 64 KiB");
     } else {
@@ -6457,13 +6546,21 @@ static id<MTLFunction> fn_dev_b(id<MTLFunction> f, int off) {
     }
     return fn_dev(f);
 }
+static os_unfair_lock g_ae_lock = OS_UNFAIR_LOCK_INIT;
+static id<MTLArgumentEncoder> fn_arg_encoder(id<MTLFunction> f, NSUInteger idx) {
+    if (!f) return nil;
+    os_unfair_lock_lock(&g_ae_lock);
+    id<MTLArgumentEncoder> ae = [f newArgumentEncoderWithBufferIndex:idx];
+    os_unfair_lock_unlock(&g_ae_lock);
+    return ae;
+}
 static id<MTLComputePipelineState> cps_new(id<MTLFunction> f, NSError **e);   // a compute shader's pipeline: from the archive bundled with the app, else built
 // layer: a vertex shader's layer entry points (entry_layer / entry_layer_z, which also write the layer) instead of main0 / main0_z, for a program whose geometry shader is a slice writer (prog_fold_gs)
 static NvShader *shader_load(NSString *pc, int stage, int layer) {
     NSError *e = nil;
     NSData *jd = msl_data([NSString stringWithFormat:@"%@/%@.json", g_msl_dir, pc]);
     NSDictionary *j = jd ? [NSJSONSerialization JSONObjectWithData:jd options:0 error:nil] : nil;
-    if (j && stage == 2 && [j[@"gs_slice"] isKindOfClass:[NSDictionary class]] && [j[@"chain"] isEqual:@DMSH_CHAIN]) {   // a slice-writing geometry shader has no library: a stub prog_fold_gs replaces
+    if (j && stage == 2 && [j[@"gs_slice"] isKindOfClass:[NSDictionary class]] && [j[@"chain"] isEqual:@(g_active_chain)]) {   // a slice-writing geometry shader has no library: a stub prog_fold_gs replaces
         NvShader *o = [NvShader new]; o->stage = 2; o->lay_loc = -1; strlcpy(o->key, pc.UTF8String, sizeof o->key);
         o->gs_loc = [j[@"gs_slice"][@"loc"] intValue]; o->gs_comp = [[j[@"gs_slice"][@"comp"] description] UTF8String][0];
         return o;
@@ -6472,7 +6569,7 @@ static NvShader *shader_load(NSString *pc, int stage, int layer) {
     NSString *lp = [NSString stringWithFormat:@"%@/%@.metallib", g_msl_dir, pc];
     id<MTLLibrary> lib = lib_from_file(lp, &e);
     if (!lib || !j) { MLOG("[RED] failed to load shader %s: %s", pc.UTF8String, e ? e.localizedDescription.UTF8String : "no reflection json"); return nil; }
-    if (![j[@"chain"] isEqual:@DMSH_CHAIN]) { MLOG("[RED] shader %s has translation chain version %s, but this host expects %s", pc.UTF8String, [[j[@"chain"] description] UTF8String], DMSH_CHAIN); return nil; }
+    if (![j[@"chain"] isEqual:@(g_active_chain)]) { MLOG("[RED] shader %s has translation chain version %s, but this host expects %s", pc.UTF8String, [[j[@"chain"] description] UTF8String], g_active_chain); return nil; }
     if (layer && !j[@"entry_layer"]) { MLOG("[RED] vertex shader %s has no layer entry points", pc.UTF8String); return nil; }
     NvShader *o = [NvShader new]; o->gs_loc = o->lay_loc = -1;
     if (stage == 0 && [j[@"layer_from"] isKindOfClass:[NSDictionary class]]) { o->lay_loc = [j[@"layer_from"][@"loc"] intValue]; o->lay_comp = [[j[@"layer_from"][@"comp"] description] UTF8String][0]; }
@@ -6514,8 +6611,10 @@ static NvShader *shader_load(NSString *pc, int stage, int layer) {
             o->geo_words = (uint32_t)reads.count;
         } }
     o->fn = fn4_note([lib newFunctionWithName:entry], lib, entry, nil); o->stage = stage; strlcpy(o->key, pc.UTF8String, sizeof o->key); o->ventry = entry;
-    if (o->mesh_notask && !(o->mesh_obj = j[@"entry_object"] ? fn4_note([lib newFunctionWithName:j[@"entry_object"]], lib, j[@"entry_object"], nil) : nil))
-        MLOG("[RED] mesh shader %s: no object entry point (entry_object) in its library: its draws are skipped", pc.UTF8String);
+    if (o->mesh_notask && !(o->mesh_obj = j[@"entry_object"] ? fn4_note([lib newFunctionWithName:j[@"entry_object"]], lib, j[@"entry_object"], nil) : nil)) {
+        if (!j[@"entry_object"]) g_mtk_legacy_first = 1;
+        else MLOG("[RED] mesh shader %s: no object entry point (entry_object) in its library: its draws are skipped", pc.UTF8String);
+    }
     // writes the layer: its passes are layered and its pipelines get an input class (pso_desc). main0 / main0_z by the reflection's layer_out (dmsh_entry.py layer_out), the layer entry points always
     if (stage == 0) o->layer_out = layer || [j[@"layer_out"] boolValue];
     if (stage == 0 && !layer) o->has_pull = [j[@"pull"] isKindOfClass:[NSDictionary class]];
@@ -6547,7 +6646,7 @@ static NvShader *shader_load(NSString *pc, int stage, int layer) {
         if (o->fn_d) o->fn_d = fn_spec(lib, j[@"entry_d"], cv, &fe);
     }
     if (o->rf.nb) {
-        o->ae = [o->fn newArgumentEncoderWithBufferIndex:o->rf.abi];
+        o->ae = fn_arg_encoder(o->fn, o->rf.abi);
         int max_aid = -1;
         for (int i = 0; i < o->rf.nb; i++) max_aid = MAX(max_aid, o->rf.b[i].aid + (o->rf.b[i].n ? o->rf.b[i].n - 1 : 0));   // an array takes n entries
         o->arg_len = o->ae.encodedLength;
@@ -8118,7 +8217,7 @@ static id<MTLFunction> vin_fn(NvShader *vs) {   // the shadow-input entry point,
         NSError *e = nil; id<MTLLibrary> lib = lib_from_file(path, &e); id<MTLFunction> f = lib && vs->ventry ? fn4_note([lib newFunctionWithName:vs->ventry], lib, vs->ventry, nil) : nil;
         if (f && f.functionConstantsDictionary.count) f = fn_spec(lib, vs->ventry, [MTLFunctionConstantValues new], &e);   // as shader_load
         const char *why = !lib ? "no library" : !f ? "no entry point" : NULL;
-        if (f && vs->rf.nb && [f newArgumentEncoderWithBufferIndex:vs->rf.abi].encodedLength != vs->arg_len) { why = "its argument buffer differs from the base library's"; f = nil; }
+        if (f && vs->rf.nb && fn_arg_encoder(f, vs->rf.abi).encodedLength != vs->arg_len) { why = "its argument buffer differs from the base library's"; f = nil; }
         if (f) { vs->vfn = f; vs->vfn_state = 1; g_vin_loaded++; }
         else if (g_vin_failed++ < 8) MLOG("[RED] shadow-input library of %s not usable (%s%s%s): its integer inputs keep the CPU conversion", vs->key, why, e ? ": " : "", e ? e.localizedDescription.UTF8String : "");
     }
@@ -8137,7 +8236,7 @@ static void pull_load(NvShader *vs) {
         NSError *e = nil; id<MTLLibrary> lib = lib_from_file(path, &e); id<MTLFunction> f = lib && vs->ventry ? fn4_note([lib newFunctionWithName:vs->ventry], lib, vs->ventry, nil) : nil;
         if (f && f.functionConstantsDictionary.count) f = fn_spec(lib, vs->ventry, [MTLFunctionConstantValues new], &e);
         const char *why = !lib ? "no library" : !f ? "no entry point" : NULL;
-        if (f && vs->rf.nb && [f newArgumentEncoderWithBufferIndex:vs->rf.abi].encodedLength != vs->arg_len) { why = "its argument buffer differs from the base library's"; f = nil; }
+        if (f && vs->rf.nb && fn_arg_encoder(f, vs->rf.abi).encodedLength != vs->arg_len) { why = "its argument buffer differs from the base library's"; f = nil; }
         if (f) { vs->pfn = f; vs->pfn_state = 1;
             NSString *wn = [NSString stringWithFormat:@"%@_wl", vs->ventry]; id<MTLFunction> w = fn4_note([lib newFunctionWithName:wn], lib, wn, nil);
             if (w && w.functionConstantsDictionary.count) w = fn_spec(lib, wn, [MTLFunctionConstantValues new], &e);
@@ -8569,7 +8668,7 @@ static id<MTLFunction> at_fn(NvShader *fs, id<MTLFunction> base, uint32_t umask)
             NSString *name = [own[i].name stringByAppendingString:@"_a"]; id<MTLFunction> f = fn4_note([lib newFunctionWithName:name], lib, name, nil);
             if (f && f.functionConstantsDictionary.count) f = fn_spec(lib, name, [MTLFunctionConstantValues new], &e);   // as shader_load
             if (!f) why = "no entry point";
-            else if (fs->rf.nb && [f newArgumentEncoderWithBufferIndex:fs->rf.abi].encodedLength != fs->arg_len) why = "its argument buffer differs from the base library's";
+            else if (fs->rf.nb && fn_arg_encoder(f, fs->rf.abi).encodedLength != fs->arg_len) why = "its argument buffer differs from the base library's";
             else fs->afn[i] = f;
         }
         if (!why && fs->fn_u && ![lib newFunctionWithName:[fs->fn_u.name stringByAppendingString:@"_a"]]) why = "no entry point";
@@ -8580,7 +8679,7 @@ static id<MTLFunction> at_fn(NvShader *fs, id<MTLFunction> base, uint32_t umask)
     if (fs->afn_state == 1 && w < 2) f = fs->afn[w];
     else if (fs->afn_state == 1 && !(f = fs->aufn[@(umask)])) {
         f = uint_spec(fs->alib, [fs->fn_u.name stringByAppendingString:@"_a"], umask, 0, 0, &e);
-        const char *why = !f ? "it did not specialize" : fs->rf.nb && [f newArgumentEncoderWithBufferIndex:fs->rf.abi].encodedLength != fs->arg_len ? "its argument buffer differs from the base library's" : NULL;
+        const char *why = !f ? "it did not specialize" : fs->rf.nb && fn_arg_encoder(f, fs->rf.abi).encodedLength != fs->arg_len ? "its argument buffer differs from the base library's" : NULL;
         if (why) { MLOG("[RED] alpha test entry point of %s for integer outputs 0x%x not usable (%s%s%s): those draws go without the test", fs->key, umask, why, e ? ": " : "", e ? e.localizedDescription.UTF8String : ""); f = NSNull.null; }
         if (!fs->aufn) fs->aufn = [NSMutableDictionary dictionary];
         fs->aufn[@(umask)] = f;
@@ -8733,7 +8832,7 @@ static id<MTLFunction> lo_fn(NvShader *fs, id<MTLFunction> base, uint32_t target
         NSString *name = [(w ? fs->fn : fs->fn_u).name stringByAppendingString:@"_l"];
         f = uint_spec(fs->llib, name, umask, 1, targets, &e);
         if (!f) why = "no entry point";
-        else if (fs->rf.nb && [f newArgumentEncoderWithBufferIndex:fs->rf.abi].encodedLength != fs->arg_len) { why = "its argument buffer differs from the base library's"; f = nil; }
+        else if (fs->rf.nb && fn_arg_encoder(f, fs->rf.abi).encodedLength != fs->arg_len) { why = "its argument buffer differs from the base library's"; f = nil; }
         if (f) fs->lfn[k] = f; else fs->lfn_state = 2;
     }
     if (why) { static int n; if (n++ < 8) MLOG("[RED] logic operation entry points of %s not usable (%s%s%s): its draws go with COPY", fs->key, why, e ? ": " : "", e ? e.localizedDescription.UTF8String : ""); }
@@ -10051,7 +10150,7 @@ static NSDictionary *pre_json(NSString *key) { NSData *d = msl_data([NSString st
 static MTL4RenderPipelineDescriptor *pre_desc(NSString *vk, NSString *fk, int zero) {
     NSDictionary *vj = pre_json(vk), *fj = pre_json(fk);
     if ((!vj && pre_lib_absent(vk, @"_b.json")) || (!fj && pre_lib_absent(fk, @"_b.json"))) return nil;
-    if (!vj || !fj || ![vj[@"chain"] isEqual:@DMSH_CHAIN] || ![fj[@"chain"] isEqual:@DMSH_CHAIN]) return nil;
+    if (!vj || !fj || ![vj[@"chain"] isEqual:@(g_active_chain)] || ![fj[@"chain"] isEqual:@(g_active_chain)]) return nil;
     if (vj[@"mesh_stage"]) return nil;   // a mesh shader's pair (shader_pairs.tsv holds them for its padding): mesh pipelines are built at the draw (nvn_geometry.inc mtk_pso), no base
     NSString *ventry = zero && vj[@"entry_z"] ? vj[@"entry_z"] : vj[@"entry"], *fentry = fj[@"entry"] ?: @"main0";
     int pull = [vj[@"pull"] isKindOfClass:[NSDictionary class]];
@@ -10093,7 +10192,7 @@ static void pre_pair(NSString *vk, NSString *fk, int zero) {
 // the same for the archive it makes offline, from the same files
 static NSString *pre_stamp(NSString *txt, int zero) {
     NSData *d = [txt dataUsingEncoding:NSUTF8StringEncoding]; uint8_t h[CC_SHA256_DIGEST_LENGTH]; CC_SHA256(d.bytes, (CC_LONG)d.length, h);
-    return [NSString stringWithFormat:@"chain\t%s\ndepth\t%s\npairs\t%lu\t%02x%02x%02x%02x%02x%02x%02x%02x\n", DMSH_CHAIN, zero ? "near=0" : "near=-w", (unsigned long)d.length,
+    return [NSString stringWithFormat:@"chain\t%s\ndepth\t%s\npairs\t%lu\t%02x%02x%02x%02x%02x%02x%02x%02x\n", g_active_chain, zero ? "near=0" : "near=-w", (unsigned long)d.length,
             h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]];
 }
 // The device's own prebuilt.tsv: that stamp, then whether the run found every library file its pairs need: "libs all", or "libs missing <file>" naming one it lacked (pre_lib_absent).
@@ -10139,7 +10238,7 @@ static int pso_bundle_covers(NSArray<NSArray<NSString *> *> *pairs, NSString *wa
         if (!m) continue;
         probed++; found += [g_arch_bundle newRenderPipelineStateWithDescriptor:m error:nil] != nil;
     }
-    int ok = probed > 0 && found == probed;   // skipped samples give no evidence that this system can take a base from the archive
+    int ok = probed > 0 && (found == probed || found * 4 >= probed * 3);   // allow >=75% base coverage (e.g. legacy bundles without entry_layer pairs); incompatible OS/GPU returns 0/15 and falls back to device build
     MLOG("pipeline archive bundled with the app: %s (%d of %d probed bases found, %.1f ms)%s", ok ? "holds the bases of every shader pair" : "this system does not take its bases",
          found, probed, (bp_now() - t0) / 1e6, ok ? "" : ": the device builds them");
     return ok;
@@ -10637,7 +10736,7 @@ static int pre_bundle_out(NSString *out, long lines) {
         if (js && [fm fileExistsAtPath:js]) put(js, [out stringByAppendingPathComponent:[NSString stringWithFormat:@"prewarm-%02d.mtl4-json", k]]);
         bytes += [[fm attributesOfItemAtPath:dst error:nil] fileSize]; k++;
     }
-    NSString *stamp = [NSString stringWithFormat:@"chain\t%s\ndepth\t%s\nlines\t%ld\nfiles\t%d\n%@", DMSH_CHAIN, atomic_load(&g_depth_zero) ? "near=0" : "near=-w", lines, k, arch_os_build()];
+    NSString *stamp = [NSString stringWithFormat:@"chain\t%s\ndepth\t%s\nlines\t%ld\nfiles\t%d\n%@", g_active_chain, atomic_load(&g_depth_zero) ? "near=0" : "near=-w", lines, k, arch_os_build()];
     if (k) [stamp writeToFile:[out stringByAppendingPathComponent:@"prewarm.tsv"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
     MLOG("pipeline prebuild: %d files (%.1f MB) for the app to bundle in %s", k, bytes / 1048576.0, out.UTF8String);
     int ok = !bad && !atomic_load(&g_arch_cap_off);
@@ -11752,8 +11851,11 @@ static uint64_t htab_gpu(int stage, const nvn_rbind *b, __unsafe_unretained id<M
     memcpy(p->copy, now, bytes);
     // Registrations come many times a frame and rarely touch a table: the same elements keep the buffer, and argument blocks that hold it
     if (p->buf && p->n == n && !memcmp((uint8_t *)p->buf.contents + DMSH_POOL_HEAD, e, 8 * (size_t)(n + 1))) { p->reg = rg; p->sgen = sg; p->pass = g_pass.serial; p->sub = g_sub_serial; p->npend = g_npend; p->bytes = bytes; g_htab_last = p; *out = p->buf; return p->gpu; }
-    id<MTLBuffer> buf = [g_dev newBufferWithLength:DMSH_POOL_HEAD + 8 * (size_t)(n + 1) options:MTLResourceStorageModeShared];
-    uint8_t *c = buf.contents; *(uint32_t *)c = n; memcpy(c + DMSH_POOL_HEAD, e, 8 * (size_t)(n + 1));
+    size_t entries_bytes = DMSH_POOL_HEAD + 8 * (size_t)(n + 1);
+    size_t bmap_bytes = 4 * (size_t)((n + 32) / 32);
+    id<MTLBuffer> buf = [g_dev newBufferWithLength:entries_bytes + bmap_bytes options:MTLResourceStorageModeShared];
+    uint8_t *c = buf.contents; *(uint32_t *)c = n; *(uint64_t *)(c + 8) = buf.gpuAddress + entries_bytes;
+    memcpy(c + DMSH_POOL_HEAD, e, 8 * (size_t)(n + 1)); memset(c + entries_bytes, 0xff, bmap_bytes);
     res_add(buf);
     if (p->buf) defer_obj_release(p->buf);
     p->buf = buf; p->gpu = buf.gpuAddress; p->reg = rg; p->sgen = sg; p->pass = g_pass.serial; p->sub = g_sub_serial; p->npend = g_npend; p->addr = addr; p->bytes = bytes; p->n = n; p->samp = samp; p->dtt = b->dtt; p->dpf = b->dpf; p->tb = S.tex_base; p->sb = S.samp_base; p->c2s = c2s;

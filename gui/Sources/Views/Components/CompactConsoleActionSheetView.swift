@@ -263,6 +263,7 @@ public struct CompactConsoleActionSheetView: View {
                             if let onHide = onHideFromLibrary {
                                 onHide(game)
                             } else {
+                                viewModel.confirmDialogFocusIndex = 1
                                 viewModel.gameToHide = game
                                 viewModel.showHideConfirm = true
                             }
@@ -280,6 +281,7 @@ public struct CompactConsoleActionSheetView: View {
                             if let onRemove = onRemoveFromLibrary {
                                 onRemove(game)
                             } else {
+                                viewModel.confirmDialogFocusIndex = 1
                                 viewModel.gameToRemove = game
                                 viewModel.showRemoveConfirm = true
                             }

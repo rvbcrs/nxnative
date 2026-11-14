@@ -108,6 +108,9 @@ public struct MainView: View {
 
                             BuildErrorBannerView(viewModel: viewModel)
                                 .zIndex(100)
+                            
+                            NXConfirmationOverlayView(viewModel: viewModel)
+                                .zIndex(110)
                         }
 
                         if isWindowDropTargeted && !viewModel.isShowingOnboarding {

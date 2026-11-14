@@ -585,6 +585,169 @@ public final class DeviceDeploymentService: ObservableObject {
         }
     }
     
+    // MARK: - Direct iOS Config Sync (Documents/env.txt & NxN Launcher)
+
+    internal func pushSingleFileToIosContainer(
+        localURL: URL,
+        bundleId: String,
+        destinationSubpath: String,
+        device: ConnectedAppleDevice
+    ) -> Bool {
+        let fm = FileManager.default
+        let resolvedSource = localURL.resolvingSymlinksInPath()
+        guard fm.fileExists(atPath: resolvedSource.path) else { return false }
+        let expectedSize = (try? fm.attributesOfItem(atPath: resolvedSource.path)[.size] as? Int64) ?? 0
+        guard expectedSize > 0 else { return false }
+
+        if let afc = AppleAfcTransferService.resolveAfcClientTool(),
+           let udid = AppleAfcTransferService.resolveHardwareUDID(for: device) {
+            if AppleAfcTransferService.transferFileViaAfcClient(
+                afcPath: afc,
+                udid: udid,
+                domainId: bundleId,
+                resolvedSourceURL: resolvedSource,
+                destinationSubpath: destinationSubpath,
+                expectedSize: expectedSize,
+                device: device
+            ) {
+                return true
+            }
+        }
+
+        let res = BoundedProcess.run(
+            "/usr/bin/xcrun",
+            [
+                "devicectl", "device", "copy", "to",
+                "--device", device.id,
+                "--domain-type", "appDataContainer",
+                "--domain-identifier", bundleId,
+                "--source", resolvedSource.path,
+                "--destination", destinationSubpath
+            ],
+            timeout: 8.0
+        )
+        return res.success
+    }
+
+    /// Pushes per-game runtime configuration (`env.txt`, presets, OoT FPS/FrameGen/MetalFX, language)
+    /// directly to an installed iOS game container (Standalone `.ipa` and/or `NxN Launcher`) without re-porting.
+    public func syncConfigToIosDevice(
+        game: PortedGame,
+        config: GameRuntimeConfig,
+        device: ConnectedAppleDevice,
+        completion: @escaping (Bool, String) -> Void
+    ) {
+        guard device.isAvailable else {
+            DispatchQueue.main.async {
+                completion(false, "Selected iOS device is not currently available.")
+            }
+            return
+        }
+
+        let syncToken = String(Int64(Date().timeIntervalSince1970 * 1000))
+        let envText = config.iosEnvFileContent(for: game, syncToken: syncToken)
+        let titleId = (game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name) ?? "").uppercased()
+        let deployableURL = resolveDeployableURL(for: game)
+        let extractedBid = extractBundleIdentifier(from: deployableURL)
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else {
+                DispatchQueue.main.async {
+                    completion(false, "Deployment service unavailable.")
+                }
+                return
+            }
+
+            let tempEnvURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("nxnative_env_\(UUID().uuidString).txt")
+            do {
+                try envText.write(to: tempEnvURL, atomically: true, encoding: .utf8)
+            } catch {
+                DispatchQueue.main.async {
+                    completion(false, "Could not stage temporary env.txt: \(error.localizedDescription)")
+                }
+                return
+            }
+            defer { try? FileManager.default.removeItem(at: tempEnvURL) }
+
+            let apps = self.fetchInstalledAppsList(on: device)
+            let hubService = NxHubDeploymentService.shared
+            var targets: [(bundleId: String, dest: String, label: String)] = []
+
+            if !titleId.isEmpty {
+                if let installedHubId = hubService.matchHubBundleId(in: apps) {
+                    DispatchQueue.main.async { hubService.detectedHubBundleId = installedHubId }
+                    targets.append((installedHubId, "Documents/games/\(titleId)/env.txt", "NxN Launcher"))
+                } else if apps.isEmpty && hubService.deploymentMode == .consoleHub {
+                    let fallbackHub = hubService.resolveHubBundleId(for: game, on: device)
+                    targets.append((fallbackHub, "Documents/games/\(titleId)/env.txt", "NxN Launcher"))
+                }
+            }
+
+            let tidLower = titleId.lowercased()
+            let normGame = String(game.name.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+            let matchedHubBids = Set(targets.map { $0.bundleId.lowercased() })
+            var standaloneBid: String? = nil
+
+            for app in apps {
+                guard let bid = app["bundleIdentifier"] as? String else { continue }
+                let bidLower = bid.lowercased()
+                if matchedHubBids.contains(bidLower) { continue }
+                if let ex = extractedBid, bidLower == ex.lowercased() {
+                    standaloneBid = bid
+                    break
+                }
+                if !tidLower.isEmpty && bidLower.contains(tidLower) {
+                    standaloneBid = bid
+                    break
+                }
+                if let name = app["name"] as? String {
+                    let normApp = String(name.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+                    if !normGame.isEmpty && !normApp.isEmpty && (normApp == normGame || normApp.contains(normGame) || normGame.contains(normApp)) {
+                        standaloneBid = bid
+                        break
+                    }
+                }
+            }
+            if standaloneBid == nil && (apps.isEmpty || hubService.deploymentMode == .standalone) {
+                if let ex = extractedBid, !matchedHubBids.contains(ex.lowercased()) {
+                    standaloneBid = ex
+                }
+            }
+
+            if let sBid = standaloneBid, !sBid.isEmpty {
+                targets.append((sBid, "Documents/env.txt", "Standalone App"))
+            }
+
+            guard !targets.isEmpty else {
+                DispatchQueue.main.async {
+                    completion(false, "Game or NxN Launcher app not found installed on \(device.name).")
+                }
+                return
+            }
+
+            var syncedLabels: [String] = []
+            for t in targets {
+                if self.pushSingleFileToIosContainer(
+                    localURL: tempEnvURL,
+                    bundleId: t.bundleId,
+                    destinationSubpath: t.dest,
+                    device: device
+                ) {
+                    syncedLabels.append(t.label)
+                }
+            }
+
+            DispatchQueue.main.async {
+                if syncedLabels.isEmpty {
+                    completion(false, "Failed to transfer env.txt to \(device.name). Unlock device and retry.")
+                } else {
+                    completion(true, "Synced config to \(device.name) (\(syncedLabels.joined(separator: " + "))).")
+                }
+            }
+        }
+    }
+
     // MARK: - Direct RomFS Push (without full app reinstall)
     public func pushRomfsDirectly(
         gameURL: URL,

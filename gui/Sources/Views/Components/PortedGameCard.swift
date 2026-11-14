@@ -158,12 +158,14 @@ public struct PortedGameCard: View {
                         }
                         Divider()
                         Button {
+                            viewModel.confirmDialogFocusIndex = 1
                             viewModel.gameToHide = game
                             viewModel.showHideConfirm = true
                         } label: {
                             Label(viewModel.tr("actions.hide_from_library"), systemImage: "eye.slash")
                         }
                         Button {
+                            viewModel.confirmDialogFocusIndex = 1
                             viewModel.gameToRemove = game
                             viewModel.showRemoveConfirm = true
                         } label: {

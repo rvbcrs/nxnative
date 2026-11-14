@@ -5,18 +5,21 @@ public struct LogsView: View {
     @ObservedObject public var viewModel: AppViewModel
     @Environment(\.nxLiquidGlass) private var glassEnv
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var autoScroll: Bool = true
-    
+
     public init(viewModel: AppViewModel) {
         self.viewModel = viewModel
     }
-    
+
     private var filteredLogs: [LogEntry] {
         viewModel.logs
     }
-    
+
     private var useFloatingGlass: Bool {
         glassEnv.isSupportedAndEnabled && !reduceTransparency
+    }
+
+    private var isLogsFocused: Bool {
+        viewModel.focusZone == .content && !viewModel.isAnyModalPresented
     }
     
     public var body: some View {
@@ -74,28 +77,42 @@ public struct LogsView: View {
                 }
             )
             .onChange(of: viewModel.logs.count) { _ in
-                if autoScroll, let last = filteredLogs.last {
+                if viewModel.logsAutoScroll, let last = filteredLogs.last {
                     proxy.scrollTo(last.id, anchor: .bottom)
+                }
+            }
+            .onChange(of: viewModel.logsScrollTrigger) { trigger in
+                guard !filteredLogs.isEmpty else { return }
+                withAnimation(.easeOut(duration: 0.2)) {
+                    if trigger > 0, let last = filteredLogs.last {
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    } else if trigger < 0, let first = filteredLogs.first {
+                        proxy.scrollTo(first.id, anchor: .top)
+                    }
                 }
             }
         }
     }
-    
+
     private var logsToolbar: some View {
         NXGlassContainer(spacing: 10) {
             HStack(spacing: 12) {
                 Spacer()
-                
-                Toggle(viewModel.tr("logs.auto_scroll"), isOn: $autoScroll)
+
+                Toggle(viewModel.tr("logs.auto_scroll"), isOn: $viewModel.logsAutoScroll)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundColor(NXTheme.textSecondary)
-                
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .nxConsoleFocusRing(in: Capsule(), isFocused: isLogsFocused && viewModel.logsFocusIndex == 0)
+
                 Button(action: copyLogsToClipboard) {
                     Label(viewModel.tr("logs.copy"), systemImage: "doc.on.doc")
                 }
                 .buttonStyle(NXSecondaryButtonStyle())
                 .controlSize(.small)
-                
+                .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 8, style: .continuous), isFocused: isLogsFocused && viewModel.logsFocusIndex == 1)
+
                 Button(action: {
                     SoundEffectService.shared.play(.click)
                     viewModel.logs.removeAll()
@@ -104,6 +121,7 @@ public struct LogsView: View {
                 }
                 .buttonStyle(NXSecondaryButtonStyle())
                 .controlSize(.small)
+                .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 8, style: .continuous), isFocused: isLogsFocused && viewModel.logsFocusIndex == 2)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 9)

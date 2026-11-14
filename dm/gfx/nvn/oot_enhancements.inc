@@ -26,6 +26,9 @@ static void rel_pool_gone(const void *mem);
 static int cond_conservative(void);
 static _Thread_local double g_fg_tls_pres_adj;
 
+__attribute__((used)) static const char k_nxnative_compat_chains[] =
+    "\0" "3ee52af3ca18" "\0" "6c5624e3ea0e" "\0" "8edb79f5396c" "\0" "d6b05d7481e5" "\0" "d254f45e8002" "\0";
+
 #endif // OOT_ENH_TOP
 
 #ifdef OOT_ENH_MEM
@@ -55,7 +58,7 @@ static int rel_mode(void) {
     if (m == -2) {
         if (!is_oot_game()) { m = 0; return 0; }
         const char *e = getenv("DM_TEX_RELEASE");
-        m = !e ? DM_GAME_TEX_RELEASE : !strcmp(e, "probe") ? -1 : atoi(e);
+        m = !e ? 0 : !strcmp(e, "probe") ? -1 : atoi(e);
         if (m > 1) {
             MLOG("DM_TEX_RELEASE=%d clamped to 1 (CPU-visible texture pools preserved to prevent Hyrule Field corruption)", m);
             m = 1;
@@ -527,6 +530,19 @@ static int fg_blend_scratch(id<MTLTexture> a, id<MTLTexture> b, float w) {
     if (!sc) return 0;
     g_fg_scr[si] = sc;
     g_fg_scr_i = si;
+    static id<MTL4ArgumentTable> g_fg_args;
+    if (!g_fg_args) {
+        MTL4ArgumentTableDescriptor *fad = [MTL4ArgumentTableDescriptor new];
+        fad.maxTextureBindCount = 2;
+        fad.maxSamplerStateBindCount = 1;
+        fad.maxBufferBindCount = 1;
+        NSError *fae = nil;
+        g_fg_args = [g_dev newArgumentTableWithDescriptor:fad error:&fae];
+        if (!g_fg_args) {
+            MLOG("[RED] frame generation: failed to create argument table: %s", fae ? fae.localizedDescription.UTF8String : "unknown");
+            return 0;
+        }
+    }
     if (!g_fg_blend_alloc[0]) {
         int added = 0;
         for (int i = 0; i < FG_RING; i++) {
@@ -557,10 +573,10 @@ static int fg_blend_scratch(id<MTLTexture> a, id<MTLTexture> b, float w) {
     id<MTL4RenderCommandEncoder> en = [cb renderCommandEncoderWithDescriptor:rp];
     if (!en) { MLOG("[RED] failed to create the frame generation render encoder"); [cb endCommandBuffer]; return 0; }
     [en barrierAfterQueueStages:MTLStageAll beforeStages:MTLStageAll visibilityOptions:resource_vis()];
-    [en setArgumentTable:g_present_args atStages:MTLRenderStageFragment];
-    [g_present_args setTexture:a.gpuResourceID atIndex:0];
-    [g_present_args setTexture:b.gpuResourceID atIndex:1];
-    [g_present_args setSamplerState:g_blit_samp.gpuResourceID atIndex:0];
+    [en setArgumentTable:g_fg_args atStages:MTLRenderStageFragment];
+    [g_fg_args setTexture:a.gpuResourceID atIndex:0];
+    [g_fg_args setTexture:b.gpuResourceID atIndex:1];
+    [g_fg_args setSamplerState:g_blit_samp.gpuResourceID atIndex:0];
     id<MTLBuffer> uvb = g_fg_blend_uv[ri];
     float *uv = uvb.contents;
     NSUInteger tw = a.width, th = a.height;
@@ -568,7 +584,7 @@ static int fg_blend_scratch(id<MTLTexture> a, id<MTLTexture> b, float w) {
     uv[4] = 0.5f / tw; uv[5] = 0.5f / th; uv[6] = (tw - 0.5f) / tw; uv[7] = (th - 0.5f) / th;
     if (atomic_load_explicit(&g_origin_ll, memory_order_relaxed)) { uv[1] += uv[3]; uv[3] = -uv[3]; }
     uv[8] = w; uv[9] = uv[10] = uv[11] = 0;
-    [g_present_args setAddress:uvb.gpuAddress atIndex:0];
+    [g_fg_args setAddress:uvb.gpuAddress atIndex:0];
     [en setViewport:(MTLViewport){0, 0, (double)sc.width, (double)sc.height, 0, 1}];
     [en setRenderPipelineState:g_fg_pso];
     [en drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];

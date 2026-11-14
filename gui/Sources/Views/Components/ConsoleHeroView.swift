@@ -255,7 +255,7 @@ public struct ConsoleGameDetailView: View {
 
     @ViewBuilder
     private func portedActionBar(for g: PortedGame) -> some View {
-        let isPlayFocused = viewModel.isFocusOnHeroBar && viewModel.heroActionFocusIndex == 0
+        let isPlayFocused = viewModel.focusZone == .content && viewModel.isFocusOnHeroBar && viewModel.heroActionFocusIndex == 0
         if g.isPlayableLocally {
             HeroPrimaryPlayButton(
                 isLaunching: isLaunching,
@@ -337,7 +337,7 @@ public struct ConsoleGameDetailView: View {
 
     @ViewBuilder
     private func unportedActionBar(for u: SelectableGame) -> some View {
-        let isPortFocused = viewModel.isFocusOnHeroBar && viewModel.heroActionFocusIndex == 0
+        let isPortFocused = viewModel.focusZone == .content && viewModel.isFocusOnHeroBar && viewModel.heroActionFocusIndex == 0
         HeroPortNowButton(
             isBuilding: isUnportedBuilding,
             progressFraction: viewModel.progressFraction,
@@ -358,7 +358,7 @@ public struct ConsoleGameDetailView: View {
     }
 
     private func heroSecondaryButton(icon: String, title: String, index: Int, action: @escaping () -> Void) -> some View {
-        let isFocused = viewModel.isFocusOnHeroBar && viewModel.heroActionFocusIndex == index
+        let isFocused = viewModel.focusZone == .content && viewModel.isFocusOnHeroBar && viewModel.heroActionFocusIndex == index
         return HeroHoverSecondaryButton(
             icon: icon,
             title: title,
@@ -368,7 +368,7 @@ public struct ConsoleGameDetailView: View {
     }
 
     private func heroIconButton(icon: String, index: Int, helpText: String, action: @escaping () -> Void) -> some View {
-        let isFocused = viewModel.isFocusOnHeroBar && viewModel.heroActionFocusIndex == index
+        let isFocused = viewModel.focusZone == .content && viewModel.isFocusOnHeroBar && viewModel.heroActionFocusIndex == index
         return HeroHoverIconButton(
             icon: icon,
             isFocused: isFocused,

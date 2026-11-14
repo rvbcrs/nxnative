@@ -186,7 +186,7 @@ def synthesize_profile_tsv(out_tsv, title_id, name, modules, dm_dir, sections_da
     if total_img == 0:
         for sec_info, _ in sections_data:
             total_img += sec_info['size']
-    mem_used = max(0x4000000, ((total_img + 0x1FFFFF) & ~0x1FFFFF) + 0x400000)
+    mem_used = 0x4000000
 
     lines = [
         f'# Synthesized runtime game profile for {title_id} ({name}) from IPA',
@@ -364,6 +364,8 @@ def convert_ipa(ipa_path, out_dir, explicit_tid=None, explicit_name=None):
             for extra in ('msl', 'pso'):
                 if not (fw_stage / extra).is_dir() and (app_dir / extra).is_dir():
                     os.rename(app_dir / extra, fw_stage / extra)
+            if (app_dir / 'control.nacp').is_file() and (fw_stage / 'dm').is_dir() and not (fw_stage / 'dm' / 'control.nacp').is_file():
+                shutil.copy2(app_dir / 'control.nacp', fw_stage / 'dm' / 'control.nacp')
             if not (fw_stage / 'icon.png').is_file():
                 pick_and_copy_icon(app_dir, tid, fw_stage / 'icon.png')
             man['title_id'] = tid
@@ -476,6 +478,8 @@ def convert_ipa(ipa_path, out_dir, explicit_tid=None, explicit_name=None):
         if (dm_src / 'env.txt').exists():
             (dm_src / 'env.txt').unlink()
         os.rename(dm_src, fw_stage / 'dm')
+        if (app_dir / 'control.nacp').is_file() and not (fw_stage / 'dm' / 'control.nacp').is_file():
+            shutil.copy2(app_dir / 'control.nacp', fw_stage / 'dm' / 'control.nacp')
 
         if (app_dir / 'msl').is_dir():
             os.rename(app_dir / 'msl', fw_stage / 'msl')

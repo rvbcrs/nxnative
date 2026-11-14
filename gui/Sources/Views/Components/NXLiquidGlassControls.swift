@@ -305,15 +305,26 @@ public struct NXLiquidGlassSlider: View {
 
 // MARK: - Search & Text Input Fields with Crisp White Placeholders
 
-/// Search input row with guaranteed high-contrast white placeholder text and clear button.
+/// Search input row with guaranteed high-contrast white placeholder text, optional programmatic focus, and clear button.
 public struct NXLiquidGlassSearchField: View {
     public let placeholder: String
     @Binding public var text: String
+    public var externalFocus: Binding<Bool>?
+    public var isHighlighted: Bool
     public var onClear: (() -> Void)?
+    @FocusState private var isFieldFocused: Bool
 
-    public init(_ placeholder: String, text: Binding<String>, onClear: (() -> Void)? = nil) {
+    public init(
+        _ placeholder: String,
+        text: Binding<String>,
+        externalFocus: Binding<Bool>? = nil,
+        isHighlighted: Bool = false,
+        onClear: (() -> Void)? = nil
+    ) {
         self.placeholder = placeholder
         self._text = text
+        self.externalFocus = externalFocus
+        self.isHighlighted = isHighlighted
         self.onClear = onClear
     }
 
@@ -321,7 +332,7 @@ public struct NXLiquidGlassSearchField: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white.opacity(0.92))
+                .foregroundColor(isHighlighted || isFieldFocused ? NXTheme.secondary : .white.opacity(0.92))
 
             ZStack(alignment: .leading) {
                 if text.isEmpty {
@@ -336,6 +347,17 @@ public struct NXLiquidGlassSearchField: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundColor(.white)
+                    .focused($isFieldFocused)
+                    .onChange(of: externalFocus?.wrappedValue ?? false) { wanted in
+                        if isFieldFocused != wanted {
+                            isFieldFocused = wanted
+                        }
+                    }
+                    .onChange(of: isFieldFocused) { active in
+                        if let binding = externalFocus, binding.wrappedValue != active {
+                            binding.wrappedValue = active
+                        }
+                    }
             }
 
             if !text.isEmpty {

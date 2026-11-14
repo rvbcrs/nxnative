@@ -36,15 +36,31 @@ public final class CoreRepoAutoUpdater {
             .output.trimmingCharacters(in: .whitespacesAndNewlines)
         guard branch == "main" else { return .skipped("branch '\(branch)' is not main") }
 
-        let originURL = BoundedProcess.run(git, ["config", "--get", "remote.origin.url"], cwd: repoPath, timeout: 5)
+        var extraEnv: [String: String] = [:]
+        if (ProcessInfo.processInfo.environment["HOME"] ?? "").isEmpty {
+            extraEnv["HOME"] = FileManager.default.homeDirectoryForCurrentUser.path
+        }
+        if ProcessInfo.processInfo.environment["GIT_AUTHOR_NAME"] == nil {
+            extraEnv["GIT_AUTHOR_NAME"] = "NxNative Updater"
+            extraEnv["GIT_AUTHOR_EMAIL"] = "updater@nxnative.local"
+            extraEnv["GIT_COMMITTER_NAME"] = "NxNative Updater"
+            extraEnv["GIT_COMMITTER_EMAIL"] = "updater@nxnative.local"
+        }
+
+        let originURL = BoundedProcess.run(git, ["config", "--get", "remote.origin.url"], cwd: repoPath, extraEnv: extraEnv, timeout: 5)
             .output.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // Fetch from origin; only fall back to mirror when it points to a distinct host/repo and origin wasn't rate-limited.
-        var fetched = BoundedProcess.run(git, ["fetch", "--quiet", "origin", "main"], cwd: repoPath, timeout: 60)
+        // Ensure wildcard refspec so single-branch clones still update origin/main on fetch
+        _ = BoundedProcess.run(git, ["config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"], cwd: repoPath, extraEnv: extraEnv, timeout: 5)
+
+        // Fetch from origin with explicit refspec and forced tags; only fall back to mirror when it points to a distinct host/repo and origin wasn't rate-limited.
+        var usedMirror = false
+        var fetched = BoundedProcess.run(git, ["fetch", "--quiet", "--tags", "--force", "origin", "+refs/heads/main:refs/remotes/origin/main"], cwd: repoPath, extraEnv: extraEnv, timeout: 60)
         if !fetched.success && !isRateLimitError(fetched.output) {
             let mirrorURL = SystemDetector.mirrorRepoURL
             if Self.normalizedRepoIdentity(originURL) != Self.normalizedRepoIdentity(mirrorURL) {
-                fetched = BoundedProcess.run(git, ["fetch", "--quiet", mirrorURL, "main"], cwd: repoPath, timeout: 60)
+                usedMirror = true
+                fetched = BoundedProcess.run(git, ["fetch", "--quiet", "--tags", "--force", mirrorURL, "main"], cwd: repoPath, extraEnv: extraEnv, timeout: 60)
             }
         }
         guard fetched.success else {
@@ -57,17 +73,18 @@ public final class CoreRepoAutoUpdater {
         nextAllowed = Date().addingTimeInterval(Self.successCooldown)
         stateLock.unlock()
 
-        let behind = Int(BoundedProcess.run(git, ["rev-list", "--count", "HEAD..FETCH_HEAD"], cwd: repoPath, timeout: 5)
+        let targetRef = usedMirror ? "FETCH_HEAD" : "origin/main"
+        let behind = Int(BoundedProcess.run(git, ["rev-list", "--count", "HEAD..\(targetRef)"], cwd: repoPath, extraEnv: extraEnv, timeout: 5)
             .output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
         if behind == 0 { return .upToDate }
-        let ahead = Int(BoundedProcess.run(git, ["rev-list", "--count", "FETCH_HEAD..HEAD"], cwd: repoPath, timeout: 5)
+        let ahead = Int(BoundedProcess.run(git, ["rev-list", "--count", "\(targetRef)..HEAD"], cwd: repoPath, extraEnv: extraEnv, timeout: 5)
             .output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
         if ahead > 0 { return .skipped("local commits ahead of remote") }
 
         // ff-only never overwrites uncommitted work: it aborts if files conflict.
-        let merge = BoundedProcess.run(git, ["merge", "--ff-only", "FETCH_HEAD"], cwd: repoPath, timeout: 60)
+        let merge = BoundedProcess.run(git, ["merge", "--ff-only", targetRef], cwd: repoPath, extraEnv: extraEnv, timeout: 60)
         guard merge.success else { return .skipped("fast-forward blocked by local changes") }
-        let head = BoundedProcess.run(git, ["rev-parse", "--short", "HEAD"], cwd: repoPath, timeout: 5)
+        let head = BoundedProcess.run(git, ["rev-parse", "--short", "HEAD"], cwd: repoPath, extraEnv: extraEnv, timeout: 5)
             .output.trimmingCharacters(in: .whitespacesAndNewlines)
         return .updated(head)
     }

@@ -23,11 +23,13 @@ public struct GameSettingsStore {
     public let profile: LauncherProfile
     private let defaults: UserDefaults
     private let shell: [String: String]
+    private let synced: [String: String]
 
-    public init(profile: LauncherProfile, defaults: UserDefaults, shell: [String: String] = [:]) {
+    public init(profile: LauncherProfile, defaults: UserDefaults, shell: [String: String] = [:], synced: [String: String] = [:]) {
         self.profile = profile
         self.defaults = defaults
         self.shell = shell
+        self.synced = synced
     }
 
     /// The saved value as a string, as launcher.c reads it (not `string(forKey:)`, which turns a number into one).
@@ -35,16 +37,18 @@ public struct GameSettingsStore {
         (defaults.object(forKey: setting.defaultsKey) as? String).flatMap { setting.accepts($0) ? $0 : nil }
     }
 
-    /// What the game does without a saved choice: the shell's default when the game offers it, else its own.
+    /// What the game does without a saved choice: synced Mac env.txt, else the shell's default when the game offers it, else its own.
     private func fallback(_ setting: LauncherSetting) -> String {
-        shell[setting.env].flatMap { setting.accepts($0) ? $0 : nil } ?? setting.def
+        synced[setting.env].flatMap { setting.accepts($0) ? $0 : nil }
+            ?? shell[setting.env].flatMap { setting.accepts($0) ? $0 : nil }
+            ?? setting.def
     }
 
     public func value(of setting: LauncherSetting) -> String { saved(setting) ?? fallback(setting) }
 
-    /// True when the row shows the shell's choice: the game has none saved and the shell asks for a value the game offers.
+    /// True when the row shows the shell's choice: the game has none saved, no synced override, and the shell asks for a value the game offers.
     public func isFromShell(_ setting: LauncherSetting) -> Bool {
-        saved(setting) == nil && shell[setting.env].map(setting.accepts) == true
+        saved(setting) == nil && synced[setting.env].map(setting.accepts) != true && shell[setting.env].map(setting.accepts) == true
     }
 
     public func values() -> [String: String] {
@@ -52,11 +56,13 @@ public struct GameSettingsStore {
     }
 
     /// Saves a choice. False when the game has no such setting or does not offer the value. A choice equal to what the
-    /// game does anyway is forgotten, so it follows a later default. The game's own default is still saved when the shell
-    /// asks for something else, or the shell's value would win again.
+    /// game does anyway is forgotten, so it follows a later default. The game's own default is still saved when the synced
+    /// env or shell asks for something else, or that value would win again.
     @discardableResult public func set(_ env: String, to value: String) -> Bool {
         guard let setting = profile.settings.first(where: { $0.env == env }), setting.accepts(value) else { return false }
-        let follows = shell[setting.env].flatMap { setting.accepts($0) ? $0 : nil }.map { $0 == value } ?? setting.isDefault(value)
+        let inherited = synced[setting.env].flatMap { setting.accepts($0) ? $0 : nil }
+            ?? shell[setting.env].flatMap { setting.accepts($0) ? $0 : nil }
+        let follows = inherited.map { $0 == value } ?? setting.isDefault(value)
         if follows { defaults.removeObject(forKey: setting.defaultsKey) } else { defaults.set(value, forKey: setting.defaultsKey) }
         return true
     }

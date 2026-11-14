@@ -100,79 +100,122 @@ public struct KeyboardNavBridge: NSViewRepresentable {
                     self.viewModel?.isTextInputActive = textActive
                 }
 
+                let modalActive = (self.viewModel?.isAnyModalPresented == true) ||
+                                  (self.window?.attachedSheet != nil) ||
+                                  (NSApp.modalWindow != nil)
+
                 if textActive {
                     let target = self.window?.attachedSheet ?? self.window ?? NSApp.keyWindow
-                    
+
                     // Smart Escape: unfocuses text input and immediately re-enables hotkeys
                     if event.keyCode == 53 {
                         target?.makeFirstResponder(nil)
                         self.viewModel?.isTextInputActive = false
+                        self.viewModel?.isSearchFieldProgrammaticallyFocused = false
+                        self.viewModel?.isNewProfileTextFocused = false
                         return nil
                     }
-                    
-                    // Down Arrow or Return: immediately unfocus text field and interact with games
-                    if event.keyCode == 125 { // Down Arrow
+
+                    // Down Arrow: unfocus text field (when not typing inside modal forms)
+                    if !modalActive && event.keyCode == 125 { // Down Arrow
                         target?.makeFirstResponder(nil)
                         self.viewModel?.isTextInputActive = false
-                        self.viewModel?.handleNavigateDown()
+                        self.viewModel?.isSearchFieldProgrammaticallyFocused = false
+                        self.viewModel?.handleUnifiedNavigation(.navigateDown)
                         return nil
                     }
                     if event.keyCode == 36 || event.keyCode == 76 { // Return / Enter
                         target?.makeFirstResponder(nil)
                         self.viewModel?.isTextInputActive = false
-                        self.viewModel?.handleConfirm()
+                        self.viewModel?.isSearchFieldProgrammaticallyFocused = false
+                        self.viewModel?.isNewProfileTextFocused = false
+                        if modalActive {
+                            if self.viewModel?.showNewControllerProfileModal == true {
+                                self.onKey?("return")
+                            }
+                        } else {
+                            self.viewModel?.handleUnifiedNavigation(.confirm)
+                        }
                         return nil
                     }
-                    
-                    // When search input is empty, any arrow key immediately unfocuses and navigates
-                    let isSearchEmpty = self.viewModel?.librarySearchText.isEmpty ?? true
-                    if isSearchEmpty {
-                        switch event.keyCode {
-                        case 123: // Left
-                            target?.makeFirstResponder(nil)
-                            self.viewModel?.isTextInputActive = false
-                            self.onKey?("left")
-                            return nil
-                        case 124: // Right
-                            target?.makeFirstResponder(nil)
-                            self.viewModel?.isTextInputActive = false
-                            self.onKey?("right")
-                            return nil
-                        case 126: // Up
-                            target?.makeFirstResponder(nil)
-                            self.viewModel?.isTextInputActive = false
-                            self.onKey?("up")
-                            return nil
-                        default:
-                            break
+
+                    // When header search input is empty, Left/Right/Up unfocus and navigate
+                    if !modalActive {
+                        let isSearchEmpty: Bool = {
+                            guard let vm = self.viewModel else { return true }
+                            if vm.selectedTab == 1 { return vm.compatibilitySearchText.isEmpty }
+                            return vm.librarySearchText.isEmpty
+                        }()
+                        if isSearchEmpty {
+                            switch event.keyCode {
+                            case 123: // Left
+                                target?.makeFirstResponder(nil)
+                                self.viewModel?.isTextInputActive = false
+                                self.viewModel?.isSearchFieldProgrammaticallyFocused = false
+                                self.onKey?("left")
+                                return nil
+                            case 124: // Right
+                                target?.makeFirstResponder(nil)
+                                self.viewModel?.isTextInputActive = false
+                                self.viewModel?.isSearchFieldProgrammaticallyFocused = false
+                                self.onKey?("right")
+                                return nil
+                            case 126: // Up
+                                target?.makeFirstResponder(nil)
+                                self.viewModel?.isTextInputActive = false
+                                self.viewModel?.isSearchFieldProgrammaticallyFocused = false
+                                self.onKey?("up")
+                                return nil
+                            default:
+                                break
+                            }
                         }
                     }
-                    
+
                     // Pass keystrokes directly to the text field without hotkey interception
                     return event
                 }
 
-                // 2. Modal guard: disable launcher navigation hotkeys while any modal is open
-                let modalActive = (self.viewModel?.isAnyModalPresented == true) ||
-                                  (self.window?.attachedSheet != nil) ||
-                                  (NSApp.modalWindow != nil)
-
+                // 2. Modal guard: forward modal navigation keys while trapping background hotkeys
                 if modalActive {
-                    if self.viewModel?.isGameActionMenuPresented == true {
-                        switch event.keyCode {
-                        case 126: self.onKey?("up"); return nil
-                        case 125: self.onKey?("down"); return nil
-                        case 36, 76: self.onKey?("return"); return nil
-                        case 53: self.onKey?("escape"); return nil
+                    // Never intercept native file open/save panels or OS alerts
+                    if let modalWin = NSApp.modalWindow,
+                       modalWin is NSSavePanel || modalWin.className.contains("Alert") {
+                        return event
+                    }
+                    if event.modifierFlags.contains(.command) || event.modifierFlags.contains(.control) {
+                        return event
+                    }
+
+                    switch event.keyCode {
+                    case 48: // Tab / Shift+Tab
+                        let isShift = event.modifierFlags.contains(.shift)
+                        self.onKey?(isShift ? "shifttab" : "tab")
+                        return nil
+                    case 33: self.onKey?("["); return nil
+                    case 30: self.onKey?("]"); return nil
+                    case 123: self.onKey?("left"); return nil
+                    case 124: self.onKey?("right"); return nil
+                    case 126: self.onKey?("up"); return nil
+                    case 125: self.onKey?("down"); return nil
+                    case 36, 76: self.onKey?("return"); return nil
+                    case 53: self.onKey?("escape"); return nil
+                    case 49: self.onKey?("space"); return nil
+                    case 51: self.onKey?("backspace"); return nil
+                    case 116: self.onKey?("pageup"); return nil
+                    case 121: self.onKey?("pagedown"); return nil
+                    case 115: self.onKey?("home"); return nil
+                    case 119: self.onKey?("end"); return nil
+                    default: break
+                    }
+
+                    if let chars = event.charactersIgnoringModifiers, let first = chars.first {
+                        let str = String(first).lowercased()
+                        switch str {
+                        case "q": self.onKey?("["); return nil
+                        case "e": self.onKey?("]"); return nil
+                        case "x", "y", "o": self.onKey?(str); return nil
                         default: break
-                        }
-                    } else if (self.viewModel?.showDeleteConfirm == true ||
-                               self.viewModel?.showRemoveConfirm == true ||
-                               self.viewModel?.showTrashConfirm == true ||
-                               self.viewModel?.showUninstallConfirm == true) {
-                        if event.keyCode == 53 {
-                            self.onKey?("escape")
-                            return nil
                         }
                     }
                     return event
@@ -216,6 +259,9 @@ public struct KeyboardNavBridge: NSViewRepresentable {
                 case 49: // Spacebar
                     self.onKey?("space")
                     return nil
+                case 51: // Backspace / Delete
+                    self.onKey?("backspace")
+                    return nil
                 case 116: // Page Up
                     self.onKey?("pageup")
                     return nil
@@ -235,7 +281,15 @@ public struct KeyboardNavBridge: NSViewRepresentable {
                 // Layout-independent character keys (numbers, letters, symbols)
                 if let chars = event.charactersIgnoringModifiers, let first = chars.first {
                     let str = String(first).lowercased()
-                    if ("1"..."7").contains(str) || ["o", ",", "r", "c", "k", "i", "u", "q", "e"].contains(str) {
+                    if str == "=" || str == "+" {
+                        self.onKey?("zoomin")
+                        return nil
+                    }
+                    if str == "-" {
+                        self.onKey?("zoomout")
+                        return nil
+                    }
+                    if ("1"..."7").contains(str) || ["o", ",", "r", "c", "k", "i", "u", "q", "e", "x", "y", "g", "m", "/"].contains(str) {
                         if str == "q" {
                             self.onKey?("[")
                             return nil

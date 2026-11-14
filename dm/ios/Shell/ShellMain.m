@@ -51,6 +51,13 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
         setenv(keys[i], values[i], 1);
         fprintf(stderr, "boot: %s=%s\n", keys[i], values[i]);   // every one: a report then shows which of the game's settings reached the engine
     }
+    if (!getenv("DM_CONTROL_NACP") && argc > 1 && argv[1]) {
+        NSString *control = [@(argv[1]) stringByAppendingPathComponent:@"control.nacp"];
+        if ([NSFileManager.defaultManager fileExistsAtPath:control]) {
+            setenv("DM_CONTROL_NACP", control.fileSystemRepresentation, 0);
+            fprintf(stderr, "boot: DM_CONTROL_NACP=%s\n", control.UTF8String);
+        }
+    }
     if (cwd && *cwd) chdir(cwd);
     front_hud_env();   // before the early loading below can make a device (main.m's order)
     // dlopen + dlsym + dladdr hand the framework's mach header to the loader, after the environment and before loading starts

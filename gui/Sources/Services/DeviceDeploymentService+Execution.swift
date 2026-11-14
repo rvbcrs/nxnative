@@ -152,6 +152,59 @@ extension DeviceDeploymentService {
         cb?(true, activeDeployment.statusMessage)
     }
 
+    /// Best-effort bounded config sync (`Documents/env.txt`) after standalone `.ipa` installation.
+    /// Runs on a background queue and never fails deployment if the device container cannot be updated.
+    internal func finalizeDeploymentWithConfigSync(
+        device: ConnectedAppleDevice,
+        targetAppURL: URL,
+        bundleId: String? = nil
+    ) {
+        let gameSnapshot = self.currentDeployingGame
+        let deployURL = self.currentDeployingAppURL ?? targetAppURL
+        let resolvedBid = bundleId
+            ?? extractBundleIdentifier(from: targetAppURL)
+            ?? extractBundleIdentifier(from: deployURL)
+            ?? gameSnapshot?.bundleId
+
+        guard let gameSnapshot, let resolvedBid, !resolvedBid.isEmpty else {
+            DispatchQueue.main.async {
+                self.completeDeploymentSuccess(device: device, targetAppURL: targetAppURL)
+            }
+            return
+        }
+
+        let cfg = GameRuntimeConfig.load(for: gameSnapshot)
+        let syncToken = String(Int64(Date().timeIntervalSince1970 * 1000))
+        let envText = cfg.iosEnvFileContent(for: gameSnapshot, syncToken: syncToken)
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else {
+                DispatchQueue.main.async {
+                    DeviceDeploymentService.shared.completeDeploymentSuccess(device: device, targetAppURL: targetAppURL)
+                }
+                return
+            }
+            let tempEnv = FileManager.default.temporaryDirectory
+                .appendingPathComponent("nxnative_install_env_\(UUID().uuidString).txt")
+            var didPush = false
+            if (try? envText.write(to: tempEnv, atomically: true, encoding: .utf8)) != nil {
+                defer { try? FileManager.default.removeItem(at: tempEnv) }
+                didPush = self.pushSingleFileToIosContainer(
+                    localURL: tempEnv,
+                    bundleId: resolvedBid,
+                    destinationSubpath: "Documents/env.txt",
+                    device: device
+                )
+            }
+            DispatchQueue.main.async {
+                if didPush {
+                    self.activeDeployment.logLines.append("[OK] Synced game configuration (Documents/env.txt) to \(device.name).")
+                }
+                self.completeDeploymentSuccess(device: device, targetAppURL: targetAppURL)
+            }
+        }
+    }
+
     /// Checks whether romfs.img is already present in the target app's Documents folder on the device.
     /// Runs with bounded timeout (max 3.5s) to guarantee zero UI hang.
     internal func checkDeviceRomfsSize(bundleId: String, device: ConnectedAppleDevice) -> Int64? {
@@ -193,7 +246,7 @@ extension DeviceDeploymentService {
                        (expectedRomfsBytes > 0 ? devRomfsSize == expectedRomfsBytes : devRomfsSize > 0) {
                         DispatchQueue.main.async {
                             self.activeDeployment.logLines.append("[OK] Game data (romfs.img) already verified on \(device.name) (\(self.formatByteSize(devRomfsSize))). Skipping re-transfer.")
-                            self.completeDeploymentSuccess(device: device, targetAppURL: targetAppURL)
+                            self.finalizeDeploymentWithConfigSync(device: device, targetAppURL: targetAppURL, bundleId: bundleId)
                         }
                         return
                     }
@@ -205,7 +258,7 @@ extension DeviceDeploymentService {
                 return
             }
 
-            completeDeploymentSuccess(device: device, targetAppURL: targetAppURL)
+            finalizeDeploymentWithConfigSync(device: device, targetAppURL: targetAppURL)
             return
         }
 
@@ -324,7 +377,7 @@ extension DeviceDeploymentService {
                         self.currentRunningProcess = nil
                         self.activeDeployment.isRunning = false
                         self.activeDeployment.logLines.append("[SUCCESS] Game data (romfs.img) streamed via USB (afcclient) and verified on \(device.name) (\(self.formatByteSize(expectedBytes))).")
-                        self.completeDeploymentSuccess(device: device, targetAppURL: self.currentDeployingAppURL ?? resolvedRomfsURL)
+                        self.finalizeDeploymentWithConfigSync(device: device, targetAppURL: self.currentDeployingAppURL ?? resolvedRomfsURL, bundleId: bundleId)
                     }
                     return
                 }
@@ -437,7 +490,7 @@ extension DeviceDeploymentService {
                         if verifiedMatch {
                             let labelSize = devRomfsSize ?? expectedBytes
                             self.activeDeployment.logLines.append("[SUCCESS] Game data (romfs.img) verified on \(device.name) (\(self.formatByteSize(labelSize))).")
-                            self.completeDeploymentSuccess(device: device, targetAppURL: self.currentDeployingAppURL ?? romfsURL)
+                            self.finalizeDeploymentWithConfigSync(device: device, targetAppURL: self.currentDeployingAppURL ?? romfsURL, bundleId: bundleId)
                         } else {
                             var detailMsg = "Could not verify romfs.img on \(device.name) (device size: \(devRomfsSize.map { self.formatByteSize($0) } ?? "missing"), expected: \(self.formatByteSize(expectedBytes)))."
                             if !output.isEmpty {

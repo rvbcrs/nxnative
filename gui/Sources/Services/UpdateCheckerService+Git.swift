@@ -13,23 +13,25 @@ extension UpdateCheckerService {
         } else if !currentUpstream.localizedCaseInsensitiveContains("seedds/nxnative") {
             _ = runGitWithStatus(["remote", "set-url", "upstream", Self.upstreamRepoURL], in: nxnativePath)
         }
+        _ = runGitWithStatus(["config", "remote.upstream.fetch", "+refs/heads/*:refs/remotes/upstream/*"], in: nxnativePath)
         
         // 2. Ensure origin points to official GitLab repository
         let currentOrigin = runGit(["remote", "get-url", "origin"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
         if currentOrigin.isEmpty {
             _ = runGitWithStatus(["remote", "add", "origin", Self.launcherRepoURL], in: nxnativePath)
+            _ = runGitWithStatus(["config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"], in: nxnativePath)
             return Self.launcherRepoURL
         }
         
-        // If origin already points to official GitLab (with or without oauth token/SSH), keep it intact
-        if currentOrigin.localizedCaseInsensitiveContains("gitlab.com/rennan-group2/nxnative_Launcher") {
-            return currentOrigin
+        if !currentOrigin.localizedCaseInsensitiveContains("gitlab.com/rennan-group2/nxnative_Launcher") {
+            // Migrate old GitHub/seedds origin remote to official GitLab
+            reportProgress?("==> Migrating origin remote from GitHub to official GitLab (\(Self.launcherRepoURL))...")
+            _ = runGitWithStatus(["remote", "set-url", "origin", Self.launcherRepoURL], in: nxnativePath)
         }
-        
-        // If origin points to the suspended GitHub repository or old seedds fork, migrate to GitLab
-        reportProgress?("==> Migrating origin remote from GitHub to official GitLab (\(Self.launcherRepoURL))...")
-        _ = runGitWithStatus(["remote", "set-url", "origin", Self.launcherRepoURL], in: nxnativePath)
-        return Self.launcherRepoURL
+        _ = runGitWithStatus(["config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"], in: nxnativePath)
+        return currentOrigin.localizedCaseInsensitiveContains("gitlab.com/rennan-group2/nxnative_Launcher")
+            ? currentOrigin
+            : Self.launcherRepoURL
     }
     
     internal func syncUpdatedBundleToRunningAppIfNeeded(nxnativePath: String, reportProgress: (String) -> Void) {
@@ -47,20 +49,43 @@ extension UpdateCheckerService {
         }
     }
     
-    internal func runShellScript(_ scriptPath: String, workingDir: String, onLine: @escaping (String) -> Void) -> Int32 {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = [scriptPath]
-        process.currentDirectoryURL = URL(fileURLWithPath: workingDir)
+    /// Builds a subprocess environment that inherits the system environment, ensures `HOME` and fallback Git
+    /// author/committer identities exist, and prepends standard Homebrew/system/Xcode toolchain paths.
+    private func enrichedProcessEnvironment(extraPaths: String, extra: [String: String] = [:]) -> [String: String] {
         var env = ProcessInfo.processInfo.environment
-        let extraPaths = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin"
         if let existingPath = env["PATH"], !existingPath.isEmpty {
             env["PATH"] = "\(extraPaths):\(existingPath)"
         } else {
             env["PATH"] = extraPaths
         }
-        env["EXISTING_APP_RESOURCES"] = Bundle.main.resourceURL?.path ?? ""
-        process.environment = env
+        if (env["HOME"] ?? "").isEmpty {
+            env["HOME"] = FileManager.default.homeDirectoryForCurrentUser.path
+        }
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["GIT_ASKPASS"] = "/usr/bin/true"
+        env["GIT_AUTHOR_NAME"] = env["GIT_AUTHOR_NAME"] ?? "NxNative Updater"
+        env["GIT_AUTHOR_EMAIL"] = env["GIT_AUTHOR_EMAIL"] ?? "updater@nxnative.local"
+        env["GIT_COMMITTER_NAME"] = env["GIT_COMMITTER_NAME"] ?? "NxNative Updater"
+        env["GIT_COMMITTER_EMAIL"] = env["GIT_COMMITTER_EMAIL"] ?? "updater@nxnative.local"
+        for (k, v) in extra {
+            env[k] = v
+        }
+        return env
+    }
+
+    internal func runShellScript(_ scriptPath: String, workingDir: String, onLine: @escaping (String) -> Void) -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = [scriptPath]
+        process.currentDirectoryURL = URL(fileURLWithPath: workingDir)
+        let extraPaths = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin"
+        process.environment = enrichedProcessEnvironment(
+            extraPaths: extraPaths,
+            extra: [
+                "EXISTING_APP_RESOURCES": Bundle.main.resourceURL?.path ?? "",
+                "NXNATIVE_RUNNING_APP": Bundle.main.bundleURL.path
+            ]
+        )
         
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -95,16 +120,8 @@ extension UpdateCheckerService {
         process.executableURL = URL(fileURLWithPath: gitPath)
         process.arguments = args
         process.currentDirectoryURL = URL(fileURLWithPath: dir)
-        var env = ProcessInfo.processInfo.environment
-        let gitExtraPaths = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-        if let existingPath = env["PATH"], !existingPath.isEmpty {
-            env["PATH"] = "\(gitExtraPaths):\(existingPath)"
-        } else {
-            env["PATH"] = gitExtraPaths
-        }
-        env["GIT_TERMINAL_PROMPT"] = "0"
-        env["GIT_ASKPASS"] = "/usr/bin/true"
-        process.environment = env
+        let gitExtraPaths = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        process.environment = enrichedProcessEnvironment(extraPaths: gitExtraPaths)
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

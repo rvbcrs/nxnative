@@ -75,6 +75,7 @@ public struct RyujinxKeyMissingSheet: View {
                     viewModel.showRyujinxNotFoundSheet = false
                 }
                 .buttonStyle(NXSecondaryButtonStyle())
+                .nxConsoleFocusRing(in: Capsule(), isFocused: viewModel.ryujinxSheetFocusIndex == 0)
                 
                 Spacer()
                 
@@ -86,6 +87,7 @@ public struct RyujinxKeyMissingSheet: View {
                     }
                 }
                 .buttonStyle(NXSecondaryButtonStyle())
+                .nxConsoleFocusRing(in: Capsule(), isFocused: viewModel.ryujinxSheetFocusIndex == 1)
                 
                 Button(viewModel.tr("system.select_prod_keys")) {
                     SoundEffectService.shared.play(.click)
@@ -95,6 +97,7 @@ public struct RyujinxKeyMissingSheet: View {
                     }
                 }
                 .buttonStyle(NXPrimaryButtonStyle())
+                .nxConsoleFocusRing(in: Capsule(), isFocused: viewModel.ryujinxSheetFocusIndex == 2)
             }
             .padding(.top, 4)
         }
@@ -106,6 +109,9 @@ public struct RyujinxKeyMissingSheet: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(NXTheme.specularRim, lineWidth: 1)
         )
+        .onAppear {
+            viewModel.ryujinxSheetFocusIndex = 2
+        }
     }
     
     private func handleDroppedKey(providers: [NSItemProvider]) -> Bool {

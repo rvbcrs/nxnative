@@ -636,7 +636,7 @@ extension DeviceDeploymentService {
         }
 
         let path = appURL.path
-        let regex = try? NSRegularExpression(pattern: "(0100[0-9A-Fa-f]{12})", options: [])
+        let regex = try? NSRegularExpression(pattern: "(0[14]00[0-9A-Fa-f]{12})", options: [])
         if let match = regex?.firstMatch(in: path, options: [], range: NSRange(location: 0, length: path.utf16.count)),
            let range = Range(match.range(at: 1), in: path) {
             return String(path[range]).uppercased()

@@ -341,6 +341,7 @@ public struct PortAdvancedSettingsView: View {
             }
             .buttonStyle(PlainButtonStyle())
             .nxNoFocusRing()
+            .id("port_row_4")
             
             if viewModel.isPortAdvancedExpanded {
                 VStack(alignment: .leading, spacing: 10) {
@@ -373,6 +374,7 @@ public struct PortAdvancedSettingsView: View {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .strokeBorder(isSliderFocused ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
                         )
+                        .id("port_row_5")
                     }
                     
                     Divider().opacity(0.15)
@@ -469,6 +471,7 @@ public struct PortAdvancedSettingsView: View {
             .onTapGesture {
                 viewModel.portModalFocusIndex = index
             }
+            .id("port_row_\(index)")
     }
 
     private func metalStatusColor(metal: MetalToolchainInfo) -> Color {

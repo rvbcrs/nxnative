@@ -669,6 +669,13 @@ extension NxHubDeploymentService {
             try? data.write(to: manifestFile)
         }
 
+        // Write per-game iOS runtime configuration (OoT presets, FPS, FrameGen, Upscaler, Language)
+        let syncToken = String(Int64(Date().timeIntervalSince1970 * 1000))
+        let runtimeConfig = GameRuntimeConfig.load(for: game)
+        let stagedEnvURL = thisGameFolder.appendingPathComponent("env.txt")
+        let envText = runtimeConfig.iosEnvFileContent(for: game, syncToken: syncToken)
+        try? envText.write(to: stagedEnvURL, atomically: true, encoding: .utf8)
+
         // Copy existing save into staged folder if found
         var didStageSaveInFolder = false
         if let saveSource = SaveSyncService.shared.locateExistingSave(titleId: titleId, gameName: game.name) {
@@ -976,17 +983,31 @@ extension NxHubDeploymentService {
                     finish(false, errDetail)
                     return
                 }
-                if fm.fileExists(atPath: stagedSaveURL.path) {
+                let finishAfterOptionalSave: () -> Void = {
+                    if fm.fileExists(atPath: stagedSaveURL.path) {
+                        self.copyFileToHub(
+                            sourceURL: stagedSaveURL,
+                            destinationSubpath: "Documents/games/\(titleId)/save",
+                            device: device,
+                            game: nil
+                        ) { _, _ in
+                            continueAfterManifest()
+                        }
+                    } else {
+                        continueAfterManifest()
+                    }
+                }
+                if fm.fileExists(atPath: stagedEnvURL.path) {
                     self.copyFileToHub(
-                        sourceURL: stagedSaveURL,
-                        destinationSubpath: "Documents/games/\(titleId)/save",
+                        sourceURL: stagedEnvURL,
+                        destinationSubpath: "Documents/games/\(titleId)/env.txt",
                         device: device,
                         game: nil
                     ) { _, _ in
-                        continueAfterManifest()
+                        finishAfterOptionalSave()
                     }
                 } else {
-                    continueAfterManifest()
+                    finishAfterOptionalSave()
                 }
             }
         }

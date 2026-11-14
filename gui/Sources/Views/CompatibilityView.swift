@@ -27,7 +27,7 @@ public struct CompatibilityView: View {
                     if viewModel.compatibilityDisplayMode == .list {
                         LazyVStack(spacing: 8) {
                             ForEach(Array(filteredGames.enumerated()), id: \.element.id) { index, game in
-                                let isFocused = viewModel.compatibilityFocusArea == .games && viewModel.focusedCompatibilityIndex == index
+                                let isFocused = viewModel.focusZone == .content && viewModel.compatibilityFocusArea == .games && viewModel.focusedCompatibilityIndex == index
                                 CompatibleGameRow(
                                     game: game,
                                     isRowFocused: isFocused,
@@ -52,7 +52,7 @@ public struct CompatibilityView: View {
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 230), spacing: 12, alignment: .top)], spacing: 14) {
                             ForEach(Array(filteredGames.enumerated()), id: \.element.id) { index, game in
-                                let isFocused = viewModel.compatibilityFocusArea == .games && viewModel.focusedCompatibilityIndex == index
+                                let isFocused = viewModel.focusZone == .content && viewModel.compatibilityFocusArea == .games && viewModel.focusedCompatibilityIndex == index
                                 CompatibleGameGridCard(
                                     item: game,
                                     isCardFocused: isFocused,

@@ -4,7 +4,8 @@ import AppKit
 
 extension AppViewModel {
     public func executeFocusedHeroBarAction() {
-        if let g = currentFocusedGame {
+        let target = currentHeroTarget
+        if let g = target.ported {
             switch heroActionFocusIndex {
             case 0:
                 if g.isPlayableLocally {
@@ -33,7 +34,7 @@ extension AppViewModel {
             default:
                 break
             }
-        } else if let u = focusedUnportedGame ?? unportedGames.first {
+        } else if let u = target.unported ?? focusedUnportedGame ?? unportedGames.first {
             switch heroActionFocusIndex {
             case 0:
                 selectedGame = u
@@ -52,6 +53,14 @@ extension AppViewModel {
         if gameForSettingsSheet != nil {
             gameForSettingsSheet = nil
             SoundEffectService.shared.play(.click)
+            return
+        }
+        if focusZone != .content {
+            SoundEffectService.shared.play(.click)
+            isSearchFieldProgrammaticallyFocused = false
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                focusZone = .content
+            }
             return
         }
         switch selectedTab {
@@ -74,6 +83,13 @@ extension AppViewModel {
             }
         case 1:
             handleCompatibilityCancel()
+        case 4:
+            if isInsideSystemCard {
+                SoundEffectService.shared.play(.click)
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                    isInsideSystemCard = false
+                }
+            }
         default:
             break
         }

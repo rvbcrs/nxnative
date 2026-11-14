@@ -79,6 +79,54 @@ TOOLS_BIN="$DEST_RES/tools/bin"
 TOOLS_SHARE="$DEST_RES/tools/share"
 mkdir -p "$TOOLS_BIN" "$TOOLS_SHARE"
 
+copy_prebuilt_tool_if_available() {
+    local name="$1"
+    local allow_dynamic="${2:-0}"
+    local running_res=""
+    if [ -n "${NXNATIVE_RUNNING_APP:-}" ]; then
+        running_res="$NXNATIVE_RUNNING_APP/Contents/Resources"
+    fi
+    local workspace_res
+    workspace_res="$(cd "$REPO_ROOT/.." && pwd)/NxNative_Launcher.app/Contents/Resources"
+
+    # Prefer static/bundled binaries from existing launcher app bundles first
+    for base_res in \
+        "${EXISTING_APP_RESOURCES:-}" \
+        "$running_res" \
+        "$workspace_res" \
+        "/Applications/NxNative_Launcher.app/Contents/Resources" \
+        "$HOME/Applications/NxNative_Launcher.app/Contents/Resources"; do
+        if [ -n "$base_res" ] && [ -x "$base_res/tools/bin/$name" ]; then
+            echo "--> Copying bundled $name from $base_res/tools/bin/$name"
+            cp -f "$base_res/tools/bin/$name" "$TOOLS_BIN/$name"
+            chmod +x "$TOOLS_BIN/$name"
+            if [ "$name" = "xcodegen" ] && [ -d "$base_res/tools/share/xcodegen" ]; then
+                rm -rf "$TOOLS_SHARE/xcodegen"
+                cp -R "$base_res/tools/share/xcodegen" "$TOOLS_SHARE/"
+            fi
+            return 0
+        fi
+    done
+
+    # Check Homebrew / PATH prebuilt binaries
+    local sys_bin=""
+    for cand in "/opt/homebrew/bin/$name" "/usr/local/bin/$name" "$(command -v "$name" 2>/dev/null || true)"; do
+        if [ -n "$cand" ] && [ -x "$cand" ]; then
+            sys_bin="$cand"
+            break
+        fi
+    done
+    if [ -n "$sys_bin" ]; then
+        if [ "$allow_dynamic" = "1" ] || ! (otool -L "$sys_bin" 2>/dev/null | grep -v -E "libc\+\+|libSystem|libobjc|CoreFoundation|Foundation|Security" | grep -q "dylib"); then
+            echo "--> Copying prebuilt $name from $sys_bin"
+            cp -f "$sys_bin" "$TOOLS_BIN/$name"
+            chmod +x "$TOOLS_BIN/$name"
+            return 0
+        fi
+    fi
+    return 1
+}
+
 # 1. Standalone CPython Runtime
 echo "==> Configuring Standalone CPython $PYTHON_VERSION"
 if [ ! -x "$DEST_RES/python/bin/python3" ]; then
@@ -122,20 +170,22 @@ fi
 # 2. XcodeGen
 echo "==> Preparing XcodeGen $XCODEGEN_VERSION"
 if [ ! -x "$TOOLS_BIN/xcodegen" ]; then
-    XCG_ZIP=$(fetch "$XCODEGEN_URL" "$XCODEGEN_SHA256")
-    rm -rf "$WORK_DIR/xcodegen-extract"
-    mkdir -p "$WORK_DIR/xcodegen-extract"
-    ditto -x -k "$XCG_ZIP" "$WORK_DIR/xcodegen-extract"
-    XCG_BIN=$(find "$WORK_DIR/xcodegen-extract" -name xcodegen -type f -perm -u+x -path '*/bin/*' | head -1)
-    if [ -n "$XCG_BIN" ]; then
-        XCG_ROOT=$(dirname "$(dirname "$XCG_BIN")")
-        cp "$XCG_BIN" "$TOOLS_BIN/xcodegen"
-        chmod +x "$TOOLS_BIN/xcodegen"
-        if [ -d "$XCG_ROOT/share/xcodegen" ]; then
-            cp -R "$XCG_ROOT/share/xcodegen" "$TOOLS_SHARE/"
+    if ! copy_prebuilt_tool_if_available "xcodegen"; then
+        XCG_ZIP=$(fetch "$XCODEGEN_URL" "$XCODEGEN_SHA256")
+        rm -rf "$WORK_DIR/xcodegen-extract"
+        mkdir -p "$WORK_DIR/xcodegen-extract"
+        ditto -x -k "$XCG_ZIP" "$WORK_DIR/xcodegen-extract"
+        XCG_BIN=$(find "$WORK_DIR/xcodegen-extract" -name xcodegen -type f -perm -u+x -path '*/bin/*' | head -1)
+        if [ -n "$XCG_BIN" ]; then
+            XCG_ROOT=$(dirname "$(dirname "$XCG_BIN")")
+            cp "$XCG_BIN" "$TOOLS_BIN/xcodegen"
+            chmod +x "$TOOLS_BIN/xcodegen"
+            if [ -d "$XCG_ROOT/share/xcodegen" ]; then
+                cp -R "$XCG_ROOT/share/xcodegen" "$TOOLS_SHARE/"
+            fi
         fi
+        rm -rf "$WORK_DIR/xcodegen-extract"
     fi
-    rm -rf "$WORK_DIR/xcodegen-extract"
 fi
 
 # 3. zstd (Static binary)
@@ -143,7 +193,7 @@ echo "==> Preparing zstd $ZSTD_VERSION"
 if [ ! -x "$TOOLS_BIN/zstd" ]; then
     if [ -f "$WORK_DIR/zstd-bin/zstd" ]; then
         cp "$WORK_DIR/zstd-bin/zstd" "$TOOLS_BIN/zstd"
-    else
+    elif ! copy_prebuilt_tool_if_available "zstd"; then
         ZSTD_TAR=$(fetch "$ZSTD_URL" "$ZSTD_SHA256")
         unpack "$ZSTD_TAR" "$WORK_DIR/zstd-src"
         make -C "$WORK_DIR/zstd-src/programs" -j "$JOBS" zstd HAVE_ZLIB=0 HAVE_LZMA=0 HAVE_LZ4=0 >/dev/null 2>&1
@@ -157,7 +207,9 @@ fi
 # 4. SPIRV-Cross (Static binary)
 echo "==> Preparing SPIRV-Cross $SPIRV_CROSS_TAG"
 if [ ! -x "$TOOLS_BIN/spirv-cross" ]; then
-    if [ -x "/opt/homebrew/bin/spirv-cross" ] && otool -L "/opt/homebrew/bin/spirv-cross" | grep -v -E "libc\+\+|libSystem" | grep -q "dylib" || [ ! -x "/opt/homebrew/bin/spirv-cross" ]; then
+    if copy_prebuilt_tool_if_available "spirv-cross" 0; then
+        :
+    elif command -v cmake >/dev/null 2>&1; then
         SPIRV_TAR=$(fetch "$SPIRV_CROSS_URL" "$SPIRV_CROSS_SHA256")
         unpack "$SPIRV_TAR" "$WORK_DIR/spirv-cross-src"
         cmake -S "$WORK_DIR/spirv-cross-src" -B "$WORK_DIR/spirv-cross-build" -DCMAKE_BUILD_TYPE=Release \
@@ -166,8 +218,11 @@ if [ ! -x "$TOOLS_BIN/spirv-cross" ]; then
             -DCMAKE_EXE_LINKER_FLAGS='-Wl,-S,-x' >/dev/null 2>&1
         cmake --build "$WORK_DIR/spirv-cross-build" --target spirv-cross -j "$JOBS" >/dev/null 2>&1
         cp "$WORK_DIR/spirv-cross-build/spirv-cross" "$TOOLS_BIN/spirv-cross"
+    elif copy_prebuilt_tool_if_available "spirv-cross" 1; then
+        :
     else
-        cp "/opt/homebrew/bin/spirv-cross" "$TOOLS_BIN/spirv-cross"
+        echo "[ERROR] Cannot prepare spirv-cross: no prebuilt binary found and cmake is not installed." >&2
+        exit 1
     fi
     chmod +x "$TOOLS_BIN/spirv-cross"
 fi
@@ -177,7 +232,9 @@ echo "==> Preparing glslangValidator $GLSLANG_VERSION"
 if [ ! -x "$TOOLS_BIN/glslangValidator" ]; then
     if [ -f "$WORK_DIR/glslang-bin/glslangValidator" ]; then
         cp "$WORK_DIR/glslang-bin/glslangValidator" "$TOOLS_BIN/glslangValidator"
-    else
+    elif copy_prebuilt_tool_if_available "glslangValidator" 0; then
+        :
+    elif command -v cmake >/dev/null 2>&1; then
         GLSLANG_TAR=$(fetch "$GLSLANG_URL" "$GLSLANG_SHA256")
         unpack "$GLSLANG_TAR" "$WORK_DIR/glslang-src"
         cmake -S "$WORK_DIR/glslang-src" -B "$WORK_DIR/glslang-build" -DCMAKE_BUILD_TYPE=Release \
@@ -188,6 +245,11 @@ if [ ! -x "$TOOLS_BIN/glslangValidator" ]; then
         mkdir -p "$WORK_DIR/glslang-bin"
         cp -L "$WORK_DIR/glslang-build/StandAlone/glslang" "$WORK_DIR/glslang-bin/glslangValidator"
         cp "$WORK_DIR/glslang-bin/glslangValidator" "$TOOLS_BIN/glslangValidator"
+    elif copy_prebuilt_tool_if_available "glslangValidator" 1; then
+        :
+    else
+        echo "[ERROR] Cannot prepare glslangValidator: no prebuilt binary found and cmake is not installed." >&2
+        exit 1
     fi
     chmod +x "$TOOLS_BIN/glslangValidator"
 fi

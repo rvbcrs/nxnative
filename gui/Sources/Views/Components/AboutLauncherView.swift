@@ -11,7 +11,7 @@ public struct AboutLauncherView: View {
     }
     
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.4"
     }
     
     private var currentCommit: String {
@@ -154,6 +154,7 @@ public struct AboutLauncherView: View {
                         .foregroundColor(.white)
                     }
                     .buttonStyle(NXSecondaryButtonStyle())
+                    .nxConsoleFocusRing(in: Capsule(), isFocused: viewModel.aboutModalFocusIndex == 0)
                     
                     Spacer()
                     
@@ -162,6 +163,7 @@ public struct AboutLauncherView: View {
                         dismiss()
                     }
                     .buttonStyle(NXPrimaryButtonStyle())
+                    .nxConsoleFocusRing(in: Capsule(), isFocused: viewModel.aboutModalFocusIndex == 1)
                     .keyboardShortcut(.defaultAction)
                 }
             }
@@ -170,6 +172,9 @@ public struct AboutLauncherView: View {
         .nxSheetSurface()
         .frame(width: 470)
         .fixedSize(horizontal: false, vertical: true)
+        .onAppear {
+            viewModel.aboutModalFocusIndex = 1
+        }
     }
     
     private func creditPill(title: String, role: String, url: String) -> some View {

@@ -10,7 +10,7 @@ public struct SystemUpdatesCard: View {
     }
     
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.4"
     }
     
     private var currentCommit: String {
@@ -203,7 +203,7 @@ public struct SystemUpdatesCard: View {
                             .disabled(viewModel.isApplyingUpdate)
                         }
                         
-                        if viewModel.isDeveloperMode, let info = viewModel.updateInfo, info.upstreamBehindCount > 0 {
+                        if let info = viewModel.updateInfo, info.upstreamBehindCount > 0 {
                             Button(action: {
                                 SoundEffectService.shared.play(.click)
                                 viewModel.syncUpstreamEngine()

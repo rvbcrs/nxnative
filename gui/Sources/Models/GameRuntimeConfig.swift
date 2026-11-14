@@ -14,12 +14,13 @@ public struct GameRuntimeConfig: Codable, Equatable {
     public var gameLanguage: String? // nil = Game's default DMLanguage; non-nil = DM_LANG override
     
     // Zelda OoT Enhanced Mode optimizations
-    public var ootUpscalerMode: String // "off" = Ultra Boost (Bypass NDSR + AMD CAS), "metalfx" = MetalFX, "game" = Original NDSR
-    public var ootSharpen: Double // 0.0 to 1.0 (default 0.35)
-    public var ootFixedResolution: Bool // default true (lock internal render scale to 100% native)
+    public var ootUpscalerMode: String // "off" = Native Direct (Bypass NDSR + optional CAS), "metalfx" = MetalFX, "game" = Original NDSR
+    public var ootSharpen: Double // 0.0 to 1.0 (default 0.25)
+    public var ootFixedResolution: Bool // default true (lock internal render scale to 100% native, DM_DYNAMIC_RESOLUTION=0)
     public var ootFixedScale: Double // default 1.0
+    public var ootGfxScaleTier: Int // 0 = Native 100%, 1 = Low-RAM (0.8x), 2 = Ultra Low-RAM (0.67x)
     public var ootMicrophone: Bool // default true (microphone audio support)
-    public var oot16GBRamMode: Bool // auto-enabled on <= 16 GB RAM Macs (guarded DM_GUEST_FILE; never DM_TEX_RELEASE=2)
+    public var oot16GBRamMode: Bool // auto-enabled on <= 16 GB RAM Macs (guarded DM_GUEST_FILE + DM_NVN_RT_LOSSY; always DM_TEX_RELEASE=0)
     public var ootResolutionPreset: String // "normal" (DM_RES_PRESET=0) or "potato" (DM_RES_PRESET=1)
     public var ootExperimentalFrameGen: Bool // default false (Stage-1 Frame Blend 120 Hz DM_FRAMEGEN)
     public var ootFrameGenMaxK: Int // 2 = fixed 2x cadence, 4 = adaptive 2x-4x cadence
@@ -51,6 +52,63 @@ public struct GameRuntimeConfig: Codable, Equatable {
     public static var tempHasSpaceForGuestFile: Bool {
         return availableTempDiskBytes() >= minTempBytesForGuestFile
     }
+
+    private static let suppressInputExportThreadKey = "nxnative.GameRuntimeConfig.suppressInputExport"
+
+    public static var isInputProfileExportSuppressed: Bool {
+        return (Thread.current.threadDictionary[suppressInputExportThreadKey] as? Bool) == true
+    }
+
+    @discardableResult
+    public static func withSuppressedInputProfileExport<T>(_ body: () -> T) -> T {
+        let dict = Thread.current.threadDictionary
+        let previous = dict[suppressInputExportThreadKey]
+        dict[suppressInputExportThreadKey] = true
+        defer {
+            if let previous {
+                dict[suppressInputExportThreadKey] = previous
+            } else {
+                dict.removeObject(forKey: suppressInputExportThreadKey)
+            }
+        }
+        return body()
+    }
+
+    private static func preservedMetalHUDState(for game: PortedGame, storageKey: String) -> Bool {
+        let bundleId = game.bundleId ?? Bundle(url: game.url)?.bundleIdentifier
+        if let bundleId, !bundleId.isEmpty,
+           let suite = UserDefaults(suiteName: bundleId),
+           let raw = suite.object(forKey: "launcher.DM_METAL_HUD") {
+            if let str = raw as? String, str == "1" || str.lowercased() == "true" {
+                return true
+            }
+            if let flag = raw as? Bool, flag {
+                return true
+            }
+            if let str = raw as? String, str == "0" || str.lowercased() == "false" {
+                // Only fall through if suite explicitly holds a default "0" while UserDefaults had true
+                if let data = UserDefaults.standard.data(forKey: storageKey),
+                   let prior = try? JSONDecoder().decode(GameRuntimeConfig.self, from: data),
+                   prior.enableMetalHUD {
+                    return true
+                }
+                return false
+            }
+        }
+        if let data = UserDefaults.standard.data(forKey: storageKey),
+           let prior = try? JSONDecoder().decode(GameRuntimeConfig.self, from: data) {
+            return prior.enableMetalHUD
+        }
+        let envUrl = game.url.appendingPathComponent("Contents/Resources/dm/env.txt")
+        if let content = try? String(contentsOf: envUrl, encoding: .utf8) {
+            for line in content.components(separatedBy: .newlines) {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed == "DM_METAL_HUD=1" { return true }
+                if trimmed == "DM_METAL_HUD=0" { return false }
+            }
+        }
+        return false
+    }
     
     public init(
         enable60FPS: Bool = true,
@@ -64,9 +122,10 @@ public struct GameRuntimeConfig: Codable, Equatable {
         playerProfileIds: [String: String]? = nil,
         gameLanguage: String? = nil,
         ootUpscalerMode: String = "off",
-        ootSharpen: Double = 0.35,
+        ootSharpen: Double = 0.25,
         ootFixedResolution: Bool = true,
         ootFixedScale: Double = 1.0,
+        ootGfxScaleTier: Int = 0,
         ootMicrophone: Bool = true,
         oot16GBRamMode: Bool = GameRuntimeConfig.default16GBRamMode,
         ootResolutionPreset: String = "normal",
@@ -87,6 +146,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.ootSharpen = ootSharpen
         self.ootFixedResolution = ootFixedResolution
         self.ootFixedScale = ootFixedScale
+        self.ootGfxScaleTier = ootGfxScaleTier
         self.ootMicrophone = ootMicrophone
         self.oot16GBRamMode = oot16GBRamMode
         self.ootResolutionPreset = ootResolutionPreset
@@ -107,9 +167,10 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.playerProfileIds = try container.decodeIfPresent([String: String].self, forKey: .playerProfileIds)
         self.gameLanguage = try container.decodeIfPresent(String.self, forKey: .gameLanguage)
         self.ootUpscalerMode = try container.decodeIfPresent(String.self, forKey: .ootUpscalerMode) ?? "off"
-        self.ootSharpen = try container.decodeIfPresent(Double.self, forKey: .ootSharpen) ?? 0.35
+        self.ootSharpen = try container.decodeIfPresent(Double.self, forKey: .ootSharpen) ?? 0.25
         self.ootFixedResolution = try container.decodeIfPresent(Bool.self, forKey: .ootFixedResolution) ?? true
         self.ootFixedScale = try container.decodeIfPresent(Double.self, forKey: .ootFixedScale) ?? 1.0
+        self.ootGfxScaleTier = try container.decodeIfPresent(Int.self, forKey: .ootGfxScaleTier) ?? 0
         self.ootMicrophone = try container.decodeIfPresent(Bool.self, forKey: .ootMicrophone) ?? true
         self.oot16GBRamMode = try container.decodeIfPresent(Bool.self, forKey: .oot16GBRamMode) ?? Self.default16GBRamMode
         self.ootResolutionPreset = try container.decodeIfPresent(String.self, forKey: .ootResolutionPreset) ?? "normal"
@@ -150,6 +211,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
             if ootUpscalerMode != other.ootUpscalerMode { return false }
             if abs(ootSharpen - other.ootSharpen) > 0.01 { return false }
             if ootFixedResolution != other.ootFixedResolution { return false }
+            if ootGfxScaleTier != other.ootGfxScaleTier { return false }
             if oot16GBRamMode != other.oot16GBRamMode { return false }
             if ootResolutionPreset != other.ootResolutionPreset { return false }
         }
@@ -169,6 +231,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
             self.ootSharpen = other.ootSharpen
             self.ootFixedResolution = other.ootFixedResolution
             self.ootFixedScale = other.ootFixedScale
+            self.ootGfxScaleTier = other.ootGfxScaleTier
             self.ootMicrophone = other.ootMicrophone
             self.oot16GBRamMode = other.oot16GBRamMode
             self.ootResolutionPreset = other.ootResolutionPreset
@@ -179,7 +242,9 @@ public struct GameRuntimeConfig: Codable, Equatable {
         "DM_UPSCALER",
         "DM_SHARPEN",
         "DM_FIXED_RESOLUTION",
+        "DM_DYNAMIC_RESOLUTION",
         "DM_FIXED_SCALE",
+        "DM_GFX_SCALE",
         "DM_MIC",
         "DM_NVN_COND_CONSERVATIVE",
         "DM_TEX_RELEASE",
@@ -189,6 +254,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         "DM_NVN_RT_LOSSY",
         "DM_NVN_POOL_SKIP_RETIRED",
         "DM_GUEST_FILE",
+        "DM_GUEST_FILE_CHUNK",
         "DM_RES_PRESET",
         "DM_FRAMEGEN",
         "DM_FRAMEGEN_MAXK",
@@ -202,17 +268,20 @@ public struct GameRuntimeConfig: Codable, Equatable {
         return maxHz >= 120
     }
 
-    private func ootEnvironmentEntries() -> [(String, String)] {
+    private func ootEnvironmentEntries(includeGuestFile: Bool = true) -> [(String, String)] {
         let posixLocale = Locale(identifier: "en_US_POSIX")
         let usePotatoPreset = (ootResolutionPreset.lowercased() == "potato")
         let useGuestFile = oot16GBRamMode && Self.tempHasSpaceForGuestFile
         let clampedMaxK = min(max(ootFrameGenMaxK, 2), 4)
+        let clampedScaleTier = min(max(ootGfxScaleTier, 0), 2)
         let use120HzLink = enable60FPS && Self.mainScreenSupports120Hz
         var entries: [(String, String)] = [
             ("DM_UPSCALER", ootUpscalerMode),
             ("DM_SHARPEN", String(format: "%.2f", locale: posixLocale, ootSharpen)),
             ("DM_FIXED_RESOLUTION", ootFixedResolution ? "1" : "0"),
+            ("DM_DYNAMIC_RESOLUTION", ootFixedResolution ? "0" : "1"),
             ("DM_FIXED_SCALE", String(format: "%.2f", locale: posixLocale, ootFixedScale)),
+            ("DM_GFX_SCALE", "\(clampedScaleTier)"),
             ("DM_MIC", ootMicrophone ? "1" : "0"),
             ("DM_NVN_COND_CONSERVATIVE", "1"),
             ("DM_FPS_HOLD", "off"),
@@ -220,10 +289,18 @@ public struct GameRuntimeConfig: Codable, Equatable {
             ("DM_RT", "0"),
             ("DM_NVN_RT_LOSSY", "1"),
             ("DM_NVN_POOL_SKIP_RETIRED", "1"),
-            ("DM_TEX_RELEASE", oot16GBRamMode ? "0" : "1"),
-            ("DM_GUEST_FILE", useGuestFile ? "1" : "0"),
-            ("DM_RES_PRESET", usePotatoPreset ? "1" : "0")
+            ("DM_TEX_RELEASE", "0")
         ]
+        if includeGuestFile {
+            entries.append(("DM_GUEST_FILE", useGuestFile ? "1" : "0"))
+            if useGuestFile {
+                entries.append(("DM_GUEST_FILE_CHUNK", "1G"))
+            }
+        } else if !oot16GBRamMode {
+            // On iOS, omitting DM_GUEST_FILE lets hle_svc.c auto-enable sparse guest files via os_proc_available_memory().
+            entries.append(("DM_GUEST_FILE", "0"))
+        }
+        entries.append(("DM_RES_PRESET", usePotatoPreset ? "1" : "0"))
         if ootExperimentalFrameGen {
             entries.append(("DM_FRAMEGEN", "1"))
             entries.append(("DM_SLOWFRAME", "1"))
@@ -281,7 +358,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         }
         
         if let g = game, Self.isOotGame(g) {
-            for (key, value) in ootEnvironmentEntries() {
+            for (key, value) in ootEnvironmentEntries() where !value.isEmpty {
                 dict[key] = value
             }
         }
@@ -310,24 +387,58 @@ public struct GameRuntimeConfig: Codable, Equatable {
         }
         return text
     }
+
+    /// Generates an `env.txt` tailored for iOS Standalone `.ipa` (`Documents/env.txt`) and `NxN Launcher` (`Documents/games/<TID>/env.txt`).
+    /// Omits macOS-only keys (`DM_FULLSCREEN`, gamepad profile UUIDs) and does not clamp iOS guest memory using the Mac's disk space.
+    public func iosEnvFileContent(for game: PortedGame? = nil, syncToken: String? = nil) -> String {
+        let posixLocale = Locale(identifier: "en_US_POSIX")
+        var lines: [String] = ["# nxnative runtime configuration"]
+        if let token = syncToken, !token.isEmpty {
+            lines.append("# nxnative-sync=\(token)")
+        }
+        lines.append("DM_FPS_TARGET=\(enable60FPS ? "60" : "30")")
+        lines.append("DM_METAL_HUD=\(enableMetalHUD ? "1" : "0")")
+        lines.append("DM_OPMODE=\(isDockedMode ? "1" : "0")")
+        lines.append("DM_RENDER_SCALE=\(String(format: "%.2f", locale: posixLocale, renderScale))")
+        lines.append("DM_PRESENT_UPSCALE=\(enableMetalFXUpscale ? "metalfx" : "off")")
+        lines.append("DM_LAUNCHER=0")
+        if let lang = gameLanguage?.trimmingCharacters(in: .whitespacesAndNewlines), !lang.isEmpty {
+            lines.append("DM_LANG=\(lang)")
+        }
+        let isOot = game.map(Self.isOotGame) ?? false
+        if isOot {
+            for (key, value) in ootEnvironmentEntries(includeGuestFile: false) where !value.isEmpty {
+                lines.append("\(key)=\(value)")
+            }
+        } else if ootExperimentalFrameGen {
+            let clampedMaxK = min(max(ootFrameGenMaxK, 2), 4)
+            lines.append("DM_FRAMEGEN=1")
+            lines.append("DM_SLOWFRAME=1")
+            lines.append("DM_FRAMEGEN_MAXK=\(clampedMaxK)")
+            lines.append("DM_PRESENT_LINK=1")
+            lines.append("DM_SCREEN_MATCH=1")
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
     
     public static func defaultOotConfig() -> GameRuntimeConfig {
         return GameRuntimeConfig(
             enable60FPS: true,
             enableMetalHUD: false,
-            isDockedMode: false, // Handheld portable 720p
+            isDockedMode: true, // Native 1080p Docked output (avoids 720p -> 1080p upscale)
             renderScale: 1.0,
-            enableMetalFXUpscale: false,
+            enableMetalFXUpscale: false, // No present spatial upscale (avoids 1080p -> 2560x1440 upscale)
             enableGameMode: true, // Game Mode on (fullscreen)
             enableGamepadProfile: true,
             controllerProfileId: nil,
             playerProfileIds: nil,
-            ootUpscalerMode: "off", // Ultra Boost (Bypass NDSR + AMD FidelityFX CAS 35%)
-            ootSharpen: 0.35, // 35% CAS Sharpening
-            ootFixedResolution: false, // Fixed native resolution toggle off
+            ootUpscalerMode: "off", // Direct native output (bypass NDSR without downscale/upscale passes)
+            ootSharpen: 0.25, // Subtle CAS Sharpening when active
+            ootFixedResolution: true, // Lock internal render scale to 100% native (DM_DYNAMIC_RESOLUTION=0)
             ootFixedScale: 1.0,
+            ootGfxScaleTier: 0, // Tier 0 = 100% Native (avoids 1536x864 -> 1080p Switch 2 scale)
             ootMicrophone: true, // Microphone support (ocarina on)
-            oot16GBRamMode: default16GBRamMode, // Auto-enable on <= 16 GB RAM Macs
+            oot16GBRamMode: default16GBRamMode, // Auto-enable guarded DM_GUEST_FILE on <= 16 GB RAM Macs (DM_TEX_RELEASE=0)
             ootResolutionPreset: "normal",
             ootExperimentalFrameGen: false,
             ootFrameGenMaxK: 4
@@ -366,11 +477,14 @@ public struct GameRuntimeConfig: Codable, Equatable {
         let key = storageKey(for: game)
         let isOot = isOotGame(game)
         
-        let migrationKey = "nxnative_oot_v201_defaults_applied_" + game.uniqueKey
+        let migrationKey = "nxnative_oot_v203_glitchfree_native_" + game.uniqueKey
         if isOot && !UserDefaults.standard.bool(forKey: migrationKey) {
             UserDefaults.standard.set(true, forKey: migrationKey)
-            let defOot = resolvedLanguageConfig(defaultOotConfig(), for: game)
-            defOot.save(for: game)
+            var defOot = resolvedLanguageConfig(defaultOotConfig(), for: game)
+            defOot.enableMetalHUD = preservedMetalHUDState(for: game, storageKey: key)
+            withSuppressedInputProfileExport {
+                defOot.save(for: game)
+            }
             return defOot
         }
 
@@ -409,7 +523,9 @@ public struct GameRuntimeConfig: Codable, Equatable {
                 let envHasLegacyTexRelease2 = envFilesContainLegacyTexRelease2(for: game, titleId: cleanId)
                 if !UserDefaults.standard.bool(forKey: ootHyruleFieldFixKey) || envHasLegacyTexRelease2 {
                     UserDefaults.standard.set(true, forKey: ootHyruleFieldFixKey)
-                    resolved.save(for: game)
+                    withSuppressedInputProfileExport {
+                        resolved.save(for: game)
+                    }
                 }
             }
             return resolved
@@ -496,25 +612,29 @@ public struct GameRuntimeConfig: Codable, Equatable {
             try? content.write(to: bundleEnv, atomically: true, encoding: .utf8)
         }
         
-        // 3. Export resolved controller/keyboard mapping to the game bundle
-        InputProfileManager.shared.exportMapping(for: game, config: self)
+        // 3. Export resolved controller/keyboard mapping to the macOS game bundle
+        if game.platform != .ios && !Self.isInputProfileExportSuppressed {
+            InputProfileManager.shared.exportMapping(for: game, config: self)
+        }
 
         // 4. Synchronize macOS Game Mode (LSSupportsGameMode) & Game Language (DMLanguage / CFPreferences)
-        var langToSync: String? = nil
-        if game.platform == .macApp {
-            let trimmedLang = self.gameLanguage?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let resolvedLang = (trimmedLang.flatMap { $0.isEmpty ? nil : $0 }) ?? LibraryScanner.shared.defaultGameLanguage(at: game.url)
-            langToSync = resolvedLang
+        if game.platform != .ios {
+            var langToSync: String? = nil
+            if game.platform == .macApp {
+                let trimmedLang = self.gameLanguage?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let resolvedLang = (trimmedLang.flatMap { $0.isEmpty ? nil : $0 }) ?? LibraryScanner.shared.defaultGameLanguage(at: game.url)
+                langToSync = resolvedLang
 
-            let plistURL = game.url.appendingPathComponent("Contents/Info.plist")
-            if let data = try? Data(contentsOf: plistURL),
-               let plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any],
-               let bundleId = plist["CFBundleIdentifier"] as? String, !bundleId.isEmpty {
-                CFPreferencesSetAppValue("launcher.DM_LANG" as CFString, resolvedLang as CFString, bundleId as CFString)
-                CFPreferencesAppSynchronize(bundleId as CFString)
+                let plistURL = game.url.appendingPathComponent("Contents/Info.plist")
+                if let data = try? Data(contentsOf: plistURL),
+                   let plist = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any],
+                   let bundleId = plist["CFBundleIdentifier"] as? String, !bundleId.isEmpty {
+                    CFPreferencesSetAppValue("launcher.DM_LANG" as CFString, resolvedLang as CFString, bundleId as CFString)
+                    CFPreferencesAppSynchronize(bundleId as CFString)
+                }
             }
+            LibraryScanner.shared.synchronizeGameModeInfoPlist(at: game.url, enableGameMode: self.enableGameMode, gameLanguage: langToSync)
         }
-        LibraryScanner.shared.synchronizeGameModeInfoPlist(at: game.url, enableGameMode: self.enableGameMode, gameLanguage: langToSync)
     }
 
     private func mergedEnvContent(existing: String?, isOot: Bool = false) -> String {
@@ -537,7 +657,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         }
         var outputLines = envFileContent().components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         if isOot {
-            for (key, value) in ootEnvironmentEntries() {
+            for (key, value) in ootEnvironmentEntries() where !value.isEmpty {
                 outputLines.append("\(key)=\(value)")
             }
         }
@@ -589,22 +709,30 @@ public struct GameRuntimeConfig: Codable, Equatable {
                 }
             case "DM_FIXED_RESOLUTION":
                 config.ootFixedResolution = (val == "1")
+            case "DM_DYNAMIC_RESOLUTION":
+                config.ootFixedResolution = (val == "0")
             case "DM_FIXED_SCALE":
                 if let s = Double(val), s >= 0.5 && s <= 1.0 {
                     config.ootFixedScale = s
+                }
+            case "DM_GFX_SCALE":
+                if let tier = Int(val), tier >= 0 && tier <= 2 {
+                    config.ootGfxScaleTier = tier
                 }
             case "DM_MIC":
                 config.ootMicrophone = (val == "1")
             case "DM_RES_PRESET":
                 config.ootResolutionPreset = (val == "1") ? "potato" : "normal"
             case "DM_TEX_RELEASE":
-                if val == "2" {
+                if val == "0" || val == "2" {
                     config.oot16GBRamMode = true
                 } else if val == "1" {
                     config.oot16GBRamMode = false
                 }
             case "DM_GUEST_FILE":
-                config.oot16GBRamMode = (val == "1")
+                if val == "1" {
+                    config.oot16GBRamMode = true
+                }
             case "DM_FRAMEGEN":
                 config.ootExperimentalFrameGen = (val == "1")
             case "DM_FRAMEGEN_MAXK":

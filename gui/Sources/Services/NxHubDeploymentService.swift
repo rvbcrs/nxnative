@@ -34,6 +34,26 @@ public final class NxHubDeploymentService: ObservableObject {
         UserDefaults.standard.set(mode.rawValue, forKey: "NXNative_SavedDeploymentMode")
     }
 
+    /// Matches the installed NxN Launcher (DmShell) bundle identifier from a `devicectl device info apps` result list.
+    internal func matchHubBundleId(in apps: [[String: Any]], configuredId: String? = nil) -> String? {
+        let targetConfigId = (configuredId ?? loadShellLibrary().bundleID).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        for app in apps {
+            let bid = ((app["bundleIdentifier"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let bidLower = bid.lowercased()
+            let appName = ((app["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if (!targetConfigId.isEmpty && bidLower == targetConfigId)
+                || bidLower == "org.nxnative.launcher"
+                || bidLower.hasSuffix(".org.nxnative.launcher")
+                || bidLower.contains("org.nxnative.launcher")
+                || bidLower.contains("nxnative.hub")
+                || bidLower == "org.nxnative.shell"
+                || appName == "nxn launcher" {
+                return bid
+            }
+        }
+        return nil
+    }
+
     /// Resolves the concrete bundle identifier deployed on the device for this Hub container.
     public func resolveHubBundleId(for game: PortedGame, on device: ConnectedAppleDevice) -> String {
         if let detected = self.detectedHubBundleId, !detected.isEmpty {
@@ -66,22 +86,7 @@ public final class NxHubDeploymentService: ObservableObject {
             }
 
             let configuredId = self?.loadShellLibrary().bundleID.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            var matchedId: String? = nil
-            for app in apps {
-                let bid = ((app["bundleIdentifier"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                let bidLower = bid.lowercased()
-                let appName = ((app["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                if (!configuredId.isEmpty && bidLower == configuredId.lowercased())
-                    || bidLower == "org.nxnative.launcher"
-                    || bidLower.hasSuffix(".org.nxnative.launcher")
-                    || bidLower.contains("org.nxnative.launcher")
-                    || bidLower.contains("nxnative.hub")
-                    || bidLower == "org.nxnative.shell"
-                    || appName == "nxn launcher" {
-                    matchedId = bid
-                    break
-                }
-            }
+            let matchedId = self?.matchHubBundleId(in: apps, configuredId: configuredId)
 
             DispatchQueue.main.async {
                 if let found = matchedId {

@@ -9,6 +9,21 @@ public final class UpdateCheckerService {
     public weak var delegate: UpdateCheckerDelegate?
     private var isChecking = false
     private var isUpdating = false
+
+    private let stagedLock = NSLock()
+    private var _stagedUpdateAppPath: String? = nil
+    public var stagedUpdateAppPath: String? {
+        get {
+            stagedLock.lock()
+            defer { stagedLock.unlock() }
+            return _stagedUpdateAppPath
+        }
+        set {
+            stagedLock.lock()
+            _stagedUpdateAppPath = newValue
+            stagedLock.unlock()
+        }
+    }
     
     // In-memory cache & throttle to prevent GitLab IP rate-limiting (unauthenticated_traffic_per_ip)
     private let cacheLock = NSLock()
@@ -62,7 +77,7 @@ public final class UpdateCheckerService {
             
             let fm = FileManager.default
             let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
-            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.3"
+            let currentAppVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.4"
             guard fm.fileExists(atPath: gitDir) else {
                 self.checkGitLabApiDirectly(currentVersion: currentAppVer, nxnativePath: nxnativePath, force: force) { info in
                     self.finishCheck(info: info, completion: completion)
@@ -74,75 +89,120 @@ public final class UpdateCheckerService {
             let remoteURL = self.ensureOfficialRemote(in: nxnativePath)
             
             // 1. git fetch origin main and tags (GitLab Launcher)
-            let fetchRes = self.runGitWithStatus(["fetch", "origin", "main", "--tags", "--quiet"], in: nxnativePath, timeout: 30.0)
+            var fetchRes = self.runGitWithStatus(
+                ["fetch", "origin", "+refs/heads/main:refs/remotes/origin/main", "--tags", "--force", "--quiet"],
+                in: nxnativePath,
+                timeout: 30.0
+            )
+            if fetchRes.exitCode != 0 {
+                fetchRes = self.runGitWithStatus(["fetch", "origin", "--force", "--quiet"], in: nxnativePath, timeout: 30.0)
+            }
             
             // 2. git fetch upstream main (seedds/nxnative GitHub Core Engine)
-            let upstreamFetchRes = self.runGitWithStatus(["fetch", "upstream", "main", "--quiet"], in: nxnativePath, timeout: 45.0)
+            let upstreamFetchRes = self.runGitWithStatus(
+                ["fetch", "upstream", "+refs/heads/main:refs/remotes/upstream/main", "--force", "--quiet"],
+                in: nxnativePath,
+                timeout: 45.0
+            )
             
             if fetchRes.exitCode != 0 && upstreamFetchRes.exitCode != 0 {
-                // If git fetch failed (offline or network), return cached info without hammering the REST API
-                self.finishCheck(info: self.cachedUpdateInfo, completion: completion)
+                // Git transport unavailable: fall back to GitLab REST API before returning cached info
+                self.checkGitLabApiDirectly(currentVersion: currentAppVer, nxnativePath: nxnativePath, force: force) { apiInfo in
+                    self.finishCheck(info: apiInfo ?? self.cachedUpdateInfo, completion: completion)
+                }
                 return
             }
             
-            // 3. Local & Remote HEAD commits
+            // 3. Determine running app baseline commit (NXBuildCommit / version tag / HEAD) vs remote HEAD
             var localHead = self.runGit(["rev-parse", "--short", "HEAD"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
             let remoteHead = self.runGit(["rev-parse", "--short", "origin/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
             
-            // 4. Count commits that origin/main (GitLab) has ahead of HEAD
-            let countStr = self.runGit(["rev-list", "--count", "HEAD..origin/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
-            var aheadCount = Int(countStr) ?? 0
+            let builtCommit = (Bundle.main.infoDictionary?["NXBuildCommit"] as? String ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let hasValidBuiltCommit = !builtCommit.isEmpty && builtCommit != "unknown"
+                && self.runGitWithStatus(["cat-file", "-e", "\(builtCommit)^{commit}"], in: nxnativePath).exitCode == 0
+            let currentVerTag = "v\(currentAppVer.trimmingCharacters(in: CharacterSet(charactersIn: "vV")))"
+            let hasCurrentVerTag = !currentVerTag.isEmpty
+                && self.runGitWithStatus(["rev-parse", "-q", "--verify", "refs/tags/\(currentVerTag)"], in: nxnativePath).exitCode == 0
+            let appBaseRef = hasValidBuiltCommit ? builtCommit : (hasCurrentVerTag ? currentVerTag : "HEAD")
+            let appBaseShort = appBaseRef == "HEAD"
+                ? localHead
+                : self.runGit(["rev-parse", "--short", appBaseRef], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
             
-            // 5. Log of incoming commits from GitLab
-            let logOutput = self.runGit(["log", "HEAD..origin/main", "--oneline"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
-            var commits = logOutput.isEmpty ? [] : logOutput.components(separatedBy: .newlines).filter { !$0.isEmpty }
-            
-            // 6. Version Tag Comparison
-            let latestRemoteTag = self.runGit(["describe", "--tags", "--abbrev=0", "origin/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
-            let isNewerTag: Bool = {
-                guard !latestRemoteTag.isEmpty else { return false }
-                let cleanRemote = latestRemoteTag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
-                let cleanLocal = currentAppVer.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
-                return cleanRemote.compare(cleanLocal, options: .numeric) == .orderedDescending
-            }()
-            let commitsAfterTag: Int = {
-                guard !latestRemoteTag.isEmpty else { return aheadCount }
-                let str = self.runGit(["rev-list", "--count", "\(latestRemoteTag)..origin/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
-                return Int(str) ?? 0
-            }()
-            
-            // When the running .app is already at (or newer than) the latest release tag and origin/main
-            // has no commits past that tag, only the local nxnativePath checkout fell behind (e.g. DMG update).
-            // Silently sync the checkout so users aren't prompted with a false-positive update.
-            if aheadCount > 0 && !latestRemoteTag.isEmpty && !isNewerTag && commitsAfterTag == 0 {
-                if !self.isBuildActive && !self.isUpdating {
-                    _ = self.runGitWithStatus(["checkout", "--", "."], in: nxnativePath)
-                    let syncMerge = self.runGitWithStatus(["merge", "-X", "theirs", "--no-edit", "origin/main"], in: nxnativePath)
-                    if syncMerge.exitCode != 0 {
-                        _ = self.runGitWithStatus(["merge", "--abort"], in: nxnativePath)
-                        _ = self.runGitWithStatus(["reset", "--hard", "origin/main"], in: nxnativePath)
-                    }
-                    _ = PatchService.shared.applyPatchesIfNeeded(nxnativePath: nxnativePath)
-                    localHead = self.runGit(["rev-parse", "--short", "HEAD"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
-                }
-                aheadCount = 0
-                commits = []
-            }
-            
-            // 7. Upstream checks (seedds/nxnative from GitHub)
+            // 4. Upstream checks (seedds/nxnative from GitHub)
             let upstreamCountStr = self.runGit(["rev-list", "--count", "HEAD..upstream/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
             let upstreamAheadCount = Int(upstreamCountStr) ?? 0
             
             let upstreamLogOutput = self.runGit(["log", "HEAD..upstream/main", "--oneline", "-n", "10"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
             let upstreamCommits = upstreamLogOutput.isEmpty ? [] : upstreamLogOutput.components(separatedBy: .newlines).filter { !$0.isEmpty }
             
-            let hasUnreleasedRemoteCommits = commitsAfterTag > 0 && aheadCount > 0 && !commits.isEmpty && localHead != remoteHead
-            let hasLauncherUpdate = isNewerTag || (latestRemoteTag.isEmpty && aheadCount > 0 && !commits.isEmpty && localHead != remoteHead) || hasUnreleasedRemoteCommits
+            // 5. Fetch GitLab Release API + compare against Git tags and running app baseline
             let token = self.extractGitLabToken(in: nxnativePath)
             GitLabReleaseNotesService.shared.fetchLatestRelease(token: token, force: force) { releasePayload in
+                let gitRemoteTag = self.runGit(["describe", "--tags", "--abbrev=0", "origin/main"], in: nxnativePath)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let apiRemoteTag = (releasePayload?.tagName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                
+                let latestRemoteTag: String = {
+                    if !gitRemoteTag.isEmpty && !apiRemoteTag.isEmpty {
+                        return Self.isVersion(apiRemoteTag, newerThan: gitRemoteTag) ? apiRemoteTag : gitRemoteTag
+                    }
+                    return !apiRemoteTag.isEmpty ? apiRemoteTag : gitRemoteTag
+                }()
+                
+                let isNewerTag = !latestRemoteTag.isEmpty && Self.isVersion(latestRemoteTag, newerThan: currentAppVer)
+                let commitsAfterTag: Int = {
+                    guard !gitRemoteTag.isEmpty else {
+                        let s = self.runGit(["rev-list", "--count", "HEAD..origin/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+                        return Int(s) ?? 0
+                    }
+                    let str = self.runGit(["rev-list", "--count", "\(gitRemoteTag)..origin/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+                    return Int(str) ?? 0
+                }()
+                
+                // If CoreRepoAutoUpdater already fast-forwarded HEAD to origin/main while the running .app
+                // is from an older commit/tag, diff against appBaseRef so commit logs still reflect what's new.
+                let useAppBaseRange = (localHead == remoteHead && appBaseRef != "HEAD" && !appBaseShort.isEmpty && appBaseShort != remoteHead)
+                let diffBase = useAppBaseRange ? appBaseRef : "HEAD"
+                
+                let countStr = self.runGit(["rev-list", "--count", "\(diffBase)..origin/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+                var aheadCount = Int(countStr) ?? 0
+                
+                let logOutput = self.runGit(["log", "\(diffBase)..origin/main", "--oneline"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+                var commits = logOutput.isEmpty ? [] : logOutput.components(separatedBy: .newlines).filter { !$0.isEmpty }
+                
+                // When running .app is already at (or newer than) the latest release tag and origin/main
+                // has no commits past that tag, only the local checkout fell behind (e.g. DMG update).
+                // Silently sync checkout so users aren't prompted with a false-positive update.
+                let appAtRemote = !isNewerTag && (appBaseRef == "HEAD" || appBaseShort == remoteHead)
+                if aheadCount > 0 && !latestRemoteTag.isEmpty && appAtRemote && commitsAfterTag == 0 {
+                    if !self.isBuildActive && !self.isUpdating {
+                        _ = self.runGitWithStatus(["checkout", "--", "."], in: nxnativePath)
+                        let syncMerge = self.runGitWithStatus(["merge", "-X", "theirs", "--no-edit", "origin/main"], in: nxnativePath)
+                        if syncMerge.exitCode != 0 {
+                            _ = self.runGitWithStatus(["merge", "--abort"], in: nxnativePath)
+                            _ = self.runGitWithStatus(["reset", "--hard", "origin/main"], in: nxnativePath)
+                        }
+                        _ = PatchService.shared.applyPatchesIfNeeded(nxnativePath: nxnativePath)
+                        localHead = self.runGit(["rev-parse", "--short", "HEAD"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                    aheadCount = 0
+                    commits = []
+                }
+                
+                let baselineCommit = useAppBaseRange ? appBaseShort : localHead
+                let isBehindOrigin = !baselineCommit.isEmpty && !remoteHead.isEmpty && baselineCommit != remoteHead
+                let hasUnreleasedRemoteCommits = commitsAfterTag > 0 && aheadCount > 0 && !commits.isEmpty && isBehindOrigin
+                let hasLauncherUpdate = isNewerTag || (latestRemoteTag.isEmpty && aheadCount > 0 && !commits.isEmpty && isBehindOrigin) || hasUnreleasedRemoteCommits
+                
+                let displayLocalCommit: String = {
+                    if !baselineCommit.isEmpty { return baselineCommit }
+                    return currentAppVer != "0.0.0" ? "v\(currentAppVer)" : "HEAD"
+                }()
+                
                 let info = UpdateInfo(
                     hasUpdate: hasLauncherUpdate,
-                    localCommit: localHead,
+                    localCommit: displayLocalCommit,
                     remoteCommit: latestRemoteTag.isEmpty ? remoteHead : latestRemoteTag,
                     commitMessages: commits,
                     checkDate: Date(),
@@ -227,7 +287,11 @@ public final class UpdateCheckerService {
             _ = self.runGitWithStatus(["checkout", "--", "."], in: nxnativePath)
             
             reportProgress("==> Downloading latest version from GitLab (rennan-group2/nxnative_Launcher)...")
-            let fetchRes = self.runGitWithStatus(["fetch", "origin", "main"], in: nxnativePath)
+            let fetchRes = self.runGitWithStatus(
+                ["fetch", "origin", "+refs/heads/main:refs/remotes/origin/main", "--tags", "--force"],
+                in: nxnativePath,
+                timeout: 45.0
+            )
             if !fetchRes.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 reportProgress(fetchRes.output.trimmingCharacters(in: .whitespacesAndNewlines))
             }
@@ -266,6 +330,11 @@ public final class UpdateCheckerService {
             
             // Rebuild & install NxNative_Launcher.app if requested
             if rebuildLauncher {
+                // Remove any prior DMG staging bundle so relaunch uses the freshly compiled bundle
+                let tempStaged = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("NxNative_Launcher_Update.app").path
+                try? FileManager.default.removeItem(atPath: tempStaged)
+                self.stagedUpdateAppPath = nil
+                
                 let buildScript = URL(fileURLWithPath: nxnativePath).appendingPathComponent("scripts/build_gui.sh").path
                 if FileManager.default.fileExists(atPath: buildScript) {
                     reportProgress("==> Compiling & installing new NxNative Launcher (.app)...")
@@ -280,6 +349,10 @@ public final class UpdateCheckerService {
                         return
                     }
                     
+                    let workspaceBundle = URL(fileURLWithPath: nxnativePath).deletingLastPathComponent().appendingPathComponent("NxNative_Launcher.app").path
+                    if FileManager.default.fileExists(atPath: workspaceBundle) {
+                        self.stagedUpdateAppPath = workspaceBundle
+                    }
                     self.syncUpdatedBundleToRunningAppIfNeeded(nxnativePath: nxnativePath, reportProgress: reportProgress)
                 }
             }
@@ -354,6 +427,9 @@ public final class UpdateCheckerService {
             let countStr = self.runGit(["rev-list", "--count", "HEAD..upstream/main"], in: nxnativePath).trimmingCharacters(in: .whitespacesAndNewlines)
             let count = Int(countStr) ?? 0
             
+            // Discard auto-applied PatchService edits cleanly before sync_upstream.sh runs so they never enter git stash
+            self.prepareRepoForCleanSync(in: nxnativePath)
+            
             let syncScript = URL(fileURLWithPath: nxnativePath).appendingPathComponent("scripts/sync_upstream.sh").path
             if FileManager.default.fileExists(atPath: syncScript) {
                 reportProgress("==> Synchronizing upstream engine using sync_upstream.sh...")
@@ -361,6 +437,7 @@ public final class UpdateCheckerService {
                     reportProgress(line)
                 }
                 if syncRes != 0 {
+                    _ = PatchService.shared.applyPatchesIfNeeded(nxnativePath: nxnativePath)
                     self.isUpdating = false
                     DispatchQueue.main.async {
                         completion(false, "Upstream sync script failed with exit code \(syncRes).")
@@ -372,9 +449,11 @@ public final class UpdateCheckerService {
                 _ = self.runGitWithStatus(["rebase", "--abort"], in: nxnativePath)
                 _ = self.runGitWithStatus(["merge", "--abort"], in: nxnativePath)
                 _ = self.ensureOfficialRemote(in: nxnativePath, reportProgress: reportProgress)
-                // Discard transient engine patch modifications so git merge never conflicts with PatchService edits
-                _ = self.runGitWithStatus(["checkout", "--", "."], in: nxnativePath)
-                let fetchRes = self.runGitWithStatus(["fetch", "upstream", "main"], in: nxnativePath, timeout: 60.0)
+                let fetchRes = self.runGitWithStatus(
+                    ["fetch", "upstream", "+refs/heads/main:refs/remotes/upstream/main", "--force"],
+                    in: nxnativePath,
+                    timeout: 60.0
+                )
                 if fetchRes.exitCode != 0 {
                     self.isUpdating = false
                     let err = fetchRes.output.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -470,6 +549,10 @@ public final class UpdateCheckerService {
             }
             
             if rebuildLauncher {
+                let tempStaged = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("NxNative_Launcher_Update.app").path
+                try? FileManager.default.removeItem(atPath: tempStaged)
+                self.stagedUpdateAppPath = nil
+                
                 let buildScript = URL(fileURLWithPath: nxnativePath).appendingPathComponent("scripts/build_gui.sh").path
                 if FileManager.default.fileExists(atPath: buildScript) {
                     reportProgress("==> Compiling & reinstalling updated NxNative Launcher (.app)...")
@@ -482,6 +565,10 @@ public final class UpdateCheckerService {
                             completion(false, "Upstream synced, but compiling launcher failed (code \(buildRes)).")
                         }
                         return
+                    }
+                    let workspaceBundle = URL(fileURLWithPath: nxnativePath).deletingLastPathComponent().appendingPathComponent("NxNative_Launcher.app").path
+                    if FileManager.default.fileExists(atPath: workspaceBundle) {
+                        self.stagedUpdateAppPath = workspaceBundle
                     }
                     self.syncUpdatedBundleToRunningAppIfNeeded(nxnativePath: nxnativePath, reportProgress: reportProgress)
                 }
@@ -503,7 +590,11 @@ public final class UpdateCheckerService {
                     repoURL: existing.repoURL,
                     upstreamBehindCount: remainingCount,
                     upstreamCommitMessages: remainingCount == 0 ? [] : existing.upstreamCommitMessages,
-                    upstreamRepoURL: existing.upstreamRepoURL
+                    upstreamRepoURL: existing.upstreamRepoURL,
+                    releaseName: existing.releaseName,
+                    releaseSummary: existing.releaseSummary,
+                    releaseCategories: existing.releaseCategories,
+                    releaseMarkdown: existing.releaseMarkdown
                 )
             }
             self.cacheLock.unlock()
@@ -520,36 +611,66 @@ public final class UpdateCheckerService {
     /// Relaunches the updated NxNative_Launcher.app bundle and terminates the current process safely
     public func relaunchLauncher(nxnativePath: String, sourceAppPath: String? = nil) {
         let fm = FileManager.default
-        let workspaceRoot = URL(fileURLWithPath: nxnativePath).deletingLastPathComponent()
+        let workspaceRoot = nxnativePath.isEmpty
+            ? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("NativePort")
+            : URL(fileURLWithPath: nxnativePath).deletingLastPathComponent()
         let workspaceBundle = workspaceRoot.appendingPathComponent("NxNative_Launcher.app").path
-        let repoBundle = URL(fileURLWithPath: nxnativePath).appendingPathComponent("NxNative_Launcher.app").path
+        let repoBundle = nxnativePath.isEmpty ? "" : URL(fileURLWithPath: nxnativePath).appendingPathComponent("NxNative_Launcher.app").path
+        let tempStagedBundle = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("NxNative_Launcher_Update.app").path
         let currentBundle = Bundle.main.bundleURL.path
         
         let sourceApp: String
-        if let customSource = sourceAppPath, fm.fileExists(atPath: customSource) {
+        if let customSource = sourceAppPath, !customSource.isEmpty, fm.fileExists(atPath: customSource) {
             sourceApp = customSource
+        } else if let tracked = self.stagedUpdateAppPath, !tracked.isEmpty, fm.fileExists(atPath: tracked) {
+            sourceApp = tracked
+        } else if fm.fileExists(atPath: tempStagedBundle) {
+            sourceApp = tempStagedBundle
         } else if fm.fileExists(atPath: workspaceBundle) {
             sourceApp = workspaceBundle
-        } else if fm.fileExists(atPath: repoBundle) {
+        } else if !repoBundle.isEmpty && fm.fileExists(atPath: repoBundle) {
             sourceApp = repoBundle
         } else {
             sourceApp = currentBundle
         }
         
         let pid = ProcessInfo.processInfo.processIdentifier
+        let esc: (String) -> String = { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let applicationsBundle = "/Applications/NxNative_Launcher.app"
+        var secondaryTargets: [String] = []
+        if workspaceBundle != currentBundle && workspaceBundle != sourceApp && fm.fileExists(atPath: workspaceBundle) {
+            secondaryTargets.append(workspaceBundle)
+        }
+        if applicationsBundle != currentBundle && applicationsBundle != sourceApp && fm.fileExists(atPath: applicationsBundle) {
+            secondaryTargets.append(applicationsBundle)
+        }
+        let secondaryCopyScript = secondaryTargets.map { target in
+            "rm -rf \(esc(target)) 2>/dev/null || true; ditto \(esc(sourceApp)) \(esc(target)) 2>/dev/null || cp -Rf \(esc(sourceApp)) \(esc(target)) 2>/dev/null || true; xattr -dr com.apple.quarantine \(esc(target)) 2>/dev/null || true"
+        }.joined(separator: "\n")
+        let cleanupStaged = (sourceApp == tempStagedBundle) ? "rm -rf \(esc(tempStagedBundle)) 2>/dev/null || true" : ""
+        
         let script: String
         if currentBundle.hasSuffix(".app") && currentBundle != sourceApp && fm.fileExists(atPath: sourceApp) {
-            // Once the running process exits and unlocks Mach-O executable memory, cleanly replace the target bundle and launch it
+            // Once the running process exits and unlocks Mach-O executable memory, replace target bundle(s) and launch
             script = """
             while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
-            rm -rf "\(currentBundle)"
-            cp -Rf "\(sourceApp)" "\(currentBundle)"
+            xattr -dr com.apple.quarantine \(esc(sourceApp)) 2>/dev/null || true
+            rm -rf \(esc(currentBundle))
+            ditto \(esc(sourceApp)) \(esc(currentBundle)) || cp -Rf \(esc(sourceApp)) \(esc(currentBundle))
+            xattr -dr com.apple.quarantine \(esc(currentBundle)) 2>/dev/null || true
+            \(secondaryCopyScript)
+            \(cleanupStaged)
             sleep 0.3
-            open "\(currentBundle)"
+            open \(esc(currentBundle))
             """
         } else {
             let targetBundle = (currentBundle.hasSuffix(".app") && fm.fileExists(atPath: currentBundle)) ? currentBundle : sourceApp
-            script = "while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done; sleep 0.3; open \"\(targetBundle)\""
+            script = """
+            while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
+            \(secondaryCopyScript)
+            sleep 0.3
+            open \(esc(targetBundle))
+            """
         }
         
         let process = Process()
@@ -560,6 +681,56 @@ public final class UpdateCheckerService {
         DispatchQueue.main.async {
             NSApplication.shared.terminate(nil)
         }
+    }
+    
+    /// Checks if the remote `origin/main` branch has unreleased commits newer than the supplied release tag.
+    public func hasUnreleasedCommitsAfterTag(_ tag: String, nxnativePath: String) -> Bool {
+        let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
+        guard FileManager.default.fileExists(atPath: gitDir) else { return false }
+        let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, Self.isSemverTag(trimmed) else { return true }
+        let vTag = trimmed.hasPrefix("v") || trimmed.hasPrefix("V") ? trimmed : "v\(trimmed)"
+        let refToCheck: String
+        if runGitWithStatus(["rev-parse", "-q", "--verify", "refs/tags/\(trimmed)"], in: nxnativePath).exitCode == 0 {
+            refToCheck = trimmed
+        } else if runGitWithStatus(["rev-parse", "-q", "--verify", "refs/tags/\(vTag)"], in: nxnativePath).exitCode == 0 {
+            refToCheck = vTag
+        } else {
+            return false
+        }
+        let countStr = runGit(["rev-list", "--count", "\(refToCheck)..origin/main"], in: nxnativePath)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (Int(countStr) ?? 0) > 0
+    }
+    
+    public static func isSemverTag(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.range(of: "^[vV]?\\d+\\.\\d+(?:\\.\\d+)?(?:[-+][A-Za-z0-9._-]+)?$", options: .regularExpression) != nil
+    }
+    
+    public static func isVersion(_ lhs: String, newerThan rhs: String) -> Bool {
+        let cleanL = lhs.trimmingCharacters(in: CharacterSet(charactersIn: "vV \n\r\t"))
+        let cleanR = rhs.trimmingCharacters(in: CharacterSet(charactersIn: "vV \n\r\t"))
+        guard !cleanL.isEmpty else { return false }
+        guard !cleanR.isEmpty else { return true }
+        return cleanL.compare(cleanR, options: .numeric) == .orderedDescending
+    }
+    
+    private func prepareRepoForCleanSync(in nxnativePath: String) {
+        let patchedPaths = [
+            "dm/gfx/nvn/nvn_mtl.m",
+            "dm/gfx/msl/present.metal",
+            "dm/gfx/msl/copy.metal",
+            "dm/hle/nvn/hle_nvn.c",
+            "dm/gfx/nvn/hle_nvn.c",
+            "dm/host/hle_fpslock.c",
+            "dm/host/front_mac.m",
+            "dm/mac/pack_app.py",
+            "scripts/build_ipa_from_nsp.py",
+            "dm/games/0100A9D01C446000/game.tsv",
+            "dm/games/01002DA013484000/game.tsv"
+        ]
+        _ = runGitWithStatus(["checkout", "--"] + patchedPaths, in: nxnativePath, timeout: 10.0)
     }
     
     private func extractGitLabToken(in nxnativePath: String) -> String? {

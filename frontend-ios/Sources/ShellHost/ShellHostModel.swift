@@ -245,7 +245,8 @@ public struct ShellHostConfig: Sendable {
         guard let profile = profile(for: entry, data: data) else {
             return GameDetail(game: tile, dataNote: dataNote(data, found: false))
         }
-        let store = GameSettingsStore(profile: profile, defaults: config.defaults(entry.id), shell: shellSettings.gameDefaults)
+        let synced = syncedEnv(for: entry.id, defaults: config.defaults(entry.id), profile: profile)
+        let store = GameSettingsStore(profile: profile, defaults: config.defaults(entry.id), shell: shellSettings.gameDefaults, synced: synced)
         var cloud: String?
         var cloudNote = ""
         var cloudFromShell = false
@@ -329,7 +330,8 @@ public struct ShellHostConfig: Sendable {
         if setting.hasPrefix("pad.") {
             GamePadMapStore(defaults: config.defaults(id)).change(setting, value: value)
         } else {
-            GameSettingsStore(profile: profile, defaults: config.defaults(id), shell: shellSettings.gameDefaults).set(setting, to: value)
+            let synced = syncedEnv(for: id)
+            GameSettingsStore(profile: profile, defaults: config.defaults(id), shell: shellSettings.gameDefaults, synced: synced).set(setting, to: value)
         }
         refresh(id)
     }
@@ -498,10 +500,38 @@ public struct ShellHostConfig: Sendable {
             .map { $0.replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\n")
     }
 
-    /// A game's values for the engine: its own choices, then the shell's defaults. A game whose settings list has no
-    /// performance overlay row still gets the shell's choice.
+    private static let syncedEnvTokenKey = "nxnativeSyncedToken"
+
+    /// Reads `Documents/games/<id>/env.txt` pushed by NxNative Launcher so synced presets apply without blocking in-app overrides later.
+    private func syncedEnv(for id: String, defaults: UserDefaults? = nil, profile: LauncherProfile? = nil) -> [String: String] {
+        let envURL = appFolder(for: id).appendingPathComponent("env.txt")
+        guard let text = try? String(contentsOf: envURL, encoding: .utf8), !text.isEmpty else { return [:] }
+        var syncToken: String? = nil
+        for raw in text.components(separatedBy: .newlines) {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasPrefix("# nxnative-sync=") {
+                syncToken = String(trimmed.dropFirst("# nxnative-sync=".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                break
+            }
+        }
+        if let defaults, let profile, let token = syncToken, !token.isEmpty,
+           defaults.string(forKey: Self.syncedEnvTokenKey) != token {
+            GameSettingsStore(profile: profile, defaults: defaults).reset()
+            defaults.set(token, forKey: Self.syncedEnvTokenKey)
+        }
+        return Dictionary(EngineLaunchPlan.parseEnvFile(text), uniquingKeysWith: { _, new in new })
+    }
+
+    /// A game's values for the engine: its own choices, then synced Mac env.txt, then the shell's defaults.
     func launchEnvironment(profile: LauncherProfile, id: String) -> [String: String] {
-        var env = GameSettingsStore(profile: profile, defaults: config.defaults(id), shell: shellSettings.gameDefaults).values()
+        let defaults = config.defaults(id)
+        let synced = syncedEnv(for: id, defaults: defaults, profile: profile)
+        var env = GameSettingsStore(profile: profile, defaults: defaults, shell: shellSettings.gameDefaults, synced: synced).values()
+        for s in profile.settings where defaults.object(forKey: s.defaultsKey) == nil {
+            if let syncedVal = synced[s.env], !s.accepts(syncedVal) {
+                env[s.env] = syncedVal
+            }
+        }
         for (key, value) in shellSettings.gameDefaults where env[key] == nil { env[key] = value }
         // The words the engine shows once per launch where the 3D layout's undrawn right stick is (patch 0067), in the player's language.
         env["DM_TOUCH_HINT"] = Self.touchHint

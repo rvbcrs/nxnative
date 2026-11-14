@@ -67,24 +67,48 @@ extension AppViewModel {
     }
 
     // MARK: - Modal Presentation & Navigation Guard
+    public var isBuildErrorModalPresented: Bool {
+        buildError != nil && !isBuilding
+    }
+
+    public var isAnyConfirmationDialogPresented: Bool {
+        showHideConfirm ||
+        showDeleteConfirm ||
+        showRemoveConfirm ||
+        showTrashConfirm ||
+        showUninstallConfirm ||
+        showCltInstallAlert
+    }
+
     public var isAnyModalPresented: Bool {
         showControlsPlayerModal ||
         showControlsProfileModal ||
+        showNewControllerProfileModal ||
         gameForPortModal != nil ||
         gameForSettingsSheet != nil ||
         isGameActionMenuPresented ||
+        isBuildErrorModalPresented ||
         showAboutSheet ||
         showUpdateSheet ||
         showControlsGuideSheet ||
         showNxDeploymentBatchModal ||
         showInstallerSheet ||
-        showDeleteConfirm ||
-        showRemoveConfirm ||
-        showTrashConfirm ||
-        showUninstallConfirm ||
-        showCltInstallAlert ||
+        showRyujinxNotFoundSheet ||
+        isAnyConfirmationDialogPresented ||
         (NSApp.keyWindow?.attachedSheet != nil) ||
         (NSApp.modalWindow != nil)
+    }
+
+    public var shouldShowProvisioningHeaderPill: Bool {
+        guard !isShowingOnboarding else { return false }
+        let isActiveTask = isInstallingDependency ||
+            isCloningRepository ||
+            (isProvisioningBusy && !provisioningStatus.isEmpty)
+        if isActiveTask { return true }
+        let needsClt = !prerequisites.xcode.isAvailable &&
+            !prerequisites.allSatisfied &&
+            provisioningStatus == tr("provisioning.needs_clt")
+        return needsClt
     }
 
     public var isNavigationHotkeysEnabled: Bool {

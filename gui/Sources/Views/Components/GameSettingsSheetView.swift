@@ -28,7 +28,13 @@ public struct GameSettingsSheetView: View {
         ScrollViewReader { scrollProxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if game.platform == .macApp {
+                    if game.platform == .macApp || (game.platform == .ios && viewModel.iosDeploymentTab == .singleGame) {
+                        if game.platform == .ios {
+                            // iOS Port: Installation, AirDrop, Sideload & Config Sync
+                            GameSettingsModsAndSavesView(game: game, viewModel: viewModel)
+                                .id("setting_row_ios_mods")
+                        }
+
                         // Presets Card (.nxn Encrypted Presets)
                         GameSettingsPresetsView(viewModel: viewModel, game: game, isOot: isOot)
 
@@ -62,31 +68,33 @@ public struct GameSettingsSheetView: View {
                             }
                         }
                         .id("setting_row_0")
-                    
-                    // Section 1: macOS Game Mode (Modo Jogo & Fullscreen)
-                    settingCard(
-                        rowIndex: 1,
-                        title: viewModel.tr("settings_modal.game_mode_title"),
-                        icon: "gamecontroller.fill",
-                        iconColor: Color(red: 0.25, green: 0.55, blue: 1.0)
-                    ) {
-                        let isRowFocused = viewModel.settingsModalFocusIndex == 1
-                        HStack(alignment: .center, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(viewModel.activeSettingsConfig.enableGameMode ? viewModel.tr("settings_modal.game_mode_enabled") : viewModel.tr("settings_modal.game_mode_disabled"))
-                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                    .foregroundColor(.white)
-                                Text(viewModel.tr("settings_modal.game_mode_desc"))
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
+
+                        if game.platform != .ios {
+                            // Section 1: macOS Game Mode (Modo Jogo & Fullscreen)
+                            settingCard(
+                                rowIndex: 1,
+                                title: viewModel.tr("settings_modal.game_mode_title"),
+                                icon: "gamecontroller.fill",
+                                iconColor: Color(red: 0.25, green: 0.55, blue: 1.0)
+                            ) {
+                                let isRowFocused = viewModel.settingsModalFocusIndex == 1
+                                HStack(alignment: .center, spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(viewModel.activeSettingsConfig.enableGameMode ? viewModel.tr("settings_modal.game_mode_enabled") : viewModel.tr("settings_modal.game_mode_disabled"))
+                                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                            .foregroundColor(.white)
+                                        Text(viewModel.tr("settings_modal.game_mode_desc"))
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
+                                    }
+                                    Spacer(minLength: 12)
+                                    Toggle("", isOn: $viewModel.activeSettingsConfig.enableGameMode)
+                                        .labelsHidden()
+                                        .toggleStyle(.switch)
+                                }
                             }
-                            Spacer(minLength: 12)
-                            Toggle("", isOn: $viewModel.activeSettingsConfig.enableGameMode)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
+                            .id("setting_row_1")
                         }
-                    }
-                    .id("setting_row_1")
                     
                     // Section 2: Metal HUD
                     settingCard(
@@ -221,8 +229,10 @@ public struct GameSettingsSheetView: View {
                     }
                     
                     // Section 6: Controller Profile Override (Liquid Glass Dropdown)
-                    controllerProfileSection(rowIndex: 6)
-                        .id("setting_row_6")
+                    if game.platform != .ios {
+                        controllerProfileSection(rowIndex: 6)
+                            .id("setting_row_6")
+                    }
                     
                     // Section 7: Game Language Selection (Liquid Glass Dropdown from Info.plist)
                     gameLanguageSection(rowIndex: 7)
@@ -230,11 +240,13 @@ public struct GameSettingsSheetView: View {
                     
                     // Cover Artwork Customization
                     coverArtworkSection()
-                        .id("setting_row_cover")
+                        .id("setting_row_11")
                     
-                    // Mods Management & Save Sync
-                    GameSettingsModsAndSavesView(game: game, viewModel: viewModel)
-                        .id("setting_row_mods")
+                    if game.platform == .macApp {
+                        // Mods Management & Save Sync
+                        GameSettingsModsAndSavesView(game: game, viewModel: viewModel)
+                            .id("setting_row_mods")
+                    }
                 } else if game.platform == .nonSwitch {
                     // Section 1: macOS Game Mode (Modo Jogo & Fullscreen)
                     settingCard(
@@ -267,23 +279,17 @@ public struct GameSettingsSheetView: View {
                     
                     // Section 7: Cover Artwork Customization
                     coverArtworkSection()
-                        .id("setting_row_7")
+                        .id("setting_row_11")
                 } else {
-                    // iOS Port: Installation, AirDrop, Sideload & Saves
+                    // iOS Multi-Port (NxN Launcher): Installation, Transfer & Saves
                     GameSettingsModsAndSavesView(game: game, viewModel: viewModel)
                         .id("setting_row_ios_mods")
-                    
-                    // Cover Artwork Customization (only in Single Game mode)
-                    if viewModel.iosDeploymentTab == .singleGame {
-                        coverArtworkSection()
-                            .id("setting_row_ios_cover")
-                    }
                 }
                 
                 // Section: Game Management (Hide / Remove / Trash) - only in Mac or Single Game mode
                 if game.platform != .ios || viewModel.iosDeploymentTab == .singleGame {
                     gameManagementSection()
-                        .id("setting_row_9")
+                        .id("setting_row_12")
                 }
             }
             .padding(20)
@@ -301,7 +307,7 @@ public struct GameSettingsSheetView: View {
             settingsHeaderBar
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if game.platform != .ios {
+            if game.platform != .ios || viewModel.iosDeploymentTab == .singleGame {
                 footerBar(onDismiss: { dismiss() })
             }
         }
@@ -442,7 +448,29 @@ public struct GameSettingsSheetView: View {
 
                 Divider().background(Color.white.opacity(0.12))
 
-                // 16 GB RAM Optimization Mode (DM_TEX_RELEASE=2 + guarded DM_GUEST_FILE)
+                // Internal Graphics Scale Tier (DM_GFX_SCALE: 0 Native 100%, 1 Low-RAM 0.8x, 2 Ultra Low-RAM 0.67x)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(viewModel.tr("settings_modal.oot_gfx_scale_title"))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+
+                    NXLiquidSegmentedPicker(
+                        selection: $viewModel.activeSettingsConfig.ootGfxScaleTier,
+                        options: [
+                            NXSegmentOption(value: 0, title: viewModel.tr("settings_modal.oot_gfx_scale_native"), icon: "1.circle.fill"),
+                            NXSegmentOption(value: 1, title: viewModel.tr("settings_modal.oot_gfx_scale_lowram"), icon: "memorychip"),
+                            NXSegmentOption(value: 2, title: viewModel.tr("settings_modal.oot_gfx_scale_ultralowram"), icon: "leaf.fill")
+                        ]
+                    )
+
+                    Text(viewModel.tr("settings_modal.oot_gfx_scale_desc"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
+                }
+
+                Divider().background(Color.white.opacity(0.12))
+
+                // 16 GB RAM Optimization Mode (DM_TEX_RELEASE=0 + guarded DM_GUEST_FILE)
                 let detectedRamGB = GameRuntimeConfig.systemPhysicalRamGB
                 let freeDiskGB = GameRuntimeConfig.availableTempDiskBytes() / (1024 * 1024 * 1024)
                 let guestFileReady = GameRuntimeConfig.tempHasSpaceForGuestFile

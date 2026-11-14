@@ -42,28 +42,14 @@ public struct SystemView: View {
             RyujinxKeyMissingSheet(viewModel: viewModel)
                 .environment(\.nxLiquidGlass, viewModel.liquidGlassEnvironment)
         }
-        .alert("Apple Command Line Tools", isPresented: $viewModel.showCltInstallAlert) {
-            Button(viewModel.tr("common.ok"), role: .cancel) {}
-        } message: {
-            Text(viewModel.tr("build.apple_clt_dialog"))
-        }
-        .confirmationDialog(
-            viewModel.tr("system.uninstall_title", viewModel.dependencyToUninstall?.name ?? "Tool"),
-            isPresented: $viewModel.showUninstallConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(viewModel.tr("system.uninstall_button"), role: .destructive) {
-                viewModel.executeUninstall()
-            }
-            Button(viewModel.tr("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(viewModel.tr("system.uninstall_message"))
-        }
     }
     
     // MARK: - Header View
     private var headerView: some View {
-        HStack(spacing: 12) {
+        let isSystemActive = viewModel.focusZone == .content && !viewModel.isAnyModalPresented
+        let isDevToggleFocused = isSystemActive && viewModel.systemHeaderFocusIndex == 0
+        let isQuickActionFocused = isSystemActive && viewModel.systemHeaderFocusIndex == 1
+        return HStack(spacing: 12) {
             Text(viewModel.tr("system.title"))
                 .font(.system(size: 18, weight: .bold, design: .rounded))
                 .foregroundColor(NXTheme.textPrimary)
@@ -92,6 +78,7 @@ public struct SystemView: View {
                 fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.65),
                 fallbackStroke: NXTheme.borderSubtle
             )
+            .nxConsoleFocusRing(in: Capsule(), isFocused: isDevToggleFocused)
             
             // Developer Mode Quick Actions
             if viewModel.isDeveloperMode {
@@ -106,6 +93,7 @@ public struct SystemView: View {
                         }
                     }
                     .buttonStyle(NXAccentButtonStyle())
+                    .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 10, style: .continuous), isFocused: isQuickActionFocused)
                     .help(viewModel.tr("system.install_all_help"))
                 } else {
                     Button(action: {
@@ -118,6 +106,7 @@ public struct SystemView: View {
                         }
                     }
                     .buttonStyle(NXSecondaryButtonStyle())
+                    .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 10, style: .continuous), isFocused: isQuickActionFocused)
                     .help(viewModel.tr("system.repair_all_help"))
                 }
             }
@@ -171,49 +160,38 @@ public struct SystemView: View {
     }
     
     // MARK: - Category Content View
+    private func isCardFocused(_ index: Int) -> Bool {
+        viewModel.focusZone == .content &&
+        !viewModel.isAnyModalPresented &&
+        viewModel.systemHeaderFocusIndex < 0 &&
+        viewModel.settingsItemFocusIndex == index
+    }
+
     @ViewBuilder
     private var categoryContentView: some View {
         switch viewModel.activeSettingsCategory {
         case .general:
             SystemDirectoriesCard(viewModel: viewModel)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .stroke(viewModel.settingsItemFocusIndex == 0 ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
-                )
+                .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 16, style: .continuous), isFocused: isCardFocused(0))
         case .updates:
             SystemUpdatesCard(viewModel: viewModel)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .stroke(viewModel.settingsItemFocusIndex == 0 ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
-                )
+                .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 16, style: .continuous), isFocused: isCardFocused(0))
         case .toolchain:
             VStack(spacing: 14) {
                 SystemKeysCard(viewModel: viewModel)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(viewModel.settingsItemFocusIndex == 0 ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
-                    )
+                    .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 16, style: .continuous), isFocused: isCardFocused(0) && !viewModel.isInsideSystemCard)
                 
                 SystemToolsCard(viewModel: viewModel)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(viewModel.settingsItemFocusIndex == 1 ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
-                    )
+                    .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 16, style: .continuous), isFocused: isCardFocused(1))
             }
         case .developer:
             if viewModel.isDeveloperMode {
                 VStack(spacing: 14) {
                     SystemRepoCard(viewModel: viewModel)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16)
-                                .stroke(viewModel.settingsItemFocusIndex == 0 ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
-                        )
+                        .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 16, style: .continuous), isFocused: isCardFocused(0))
                     
                     SystemStorageAndDiagnosticsCard(viewModel: viewModel)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16)
-                                .stroke(viewModel.settingsItemFocusIndex == 1 ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
-                        )
+                        .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 16, style: .continuous), isFocused: isCardFocused(1))
                 }
             } else {
                 SystemDirectoriesCard(viewModel: viewModel)

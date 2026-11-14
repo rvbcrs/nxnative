@@ -130,6 +130,34 @@ public extension View {
             self.focusable(false)
         }
     }
+
+    /// Consistent glowing Liquid Glass focus ring for gamepad and keyboard navigation.
+    func nxConsoleFocusRing<S: InsettableShape>(
+        in shape: S,
+        isFocused: Bool,
+        accent: Color = NXTheme.secondary,
+        lineWidth: CGFloat = 2.0,
+        glowRadius: CGFloat = 7.0
+    ) -> some View {
+        self
+            .overlay(
+                shape
+                    .strokeBorder(
+                        isFocused
+                            ? AnyShapeStyle(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.95), accent],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            : AnyShapeStyle(Color.clear),
+                        lineWidth: isFocused ? lineWidth : 0
+                    )
+            )
+            .shadow(color: isFocused ? accent.opacity(0.55) : Color.clear, radius: isFocused ? glowRadius : 0)
+            .animation(.easeInOut(duration: 0.14), value: isFocused)
+    }
 }
 
 // MARK: - Button Styles

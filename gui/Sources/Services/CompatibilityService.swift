@@ -54,11 +54,13 @@ public final class CompatibilityService {
             return indexURL
         }
 
+        let detectedRepoURL = URL(fileURLWithPath: SystemDetector.shared.detectNxnativeDirectory().path, isDirectory: true)
         let candidates = [
             appSup.appendingPathComponent("switch_titles_artwork.json"),
             appSup.appendingPathComponent("artwork/switch_titles_artwork.json"),
-            URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/docs/images/switch_titles_artwork.json"),
-            Bundle.main.url(forResource: "switch_titles_artwork", withExtension: "json")
+            detectedRepoURL.appendingPathComponent("docs/images/switch_titles_artwork.json"),
+            Bundle.main.url(forResource: "switch_titles_artwork", withExtension: "json"),
+            URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/docs/images/switch_titles_artwork.json")
         ].compactMap { $0 }
 
         guard let jsonURL = candidates.first(where: { fm.fileExists(atPath: $0.path) }) else {
@@ -206,6 +208,10 @@ public final class CompatibilityService {
             if let p = nxnativePath, !p.isEmpty {
                 candidatePaths.append(URL(fileURLWithPath: p).appendingPathComponent("dm/games/README.md").path)
             }
+            let detectedRepoPath = SystemDetector.shared.detectNxnativeDirectory().path
+            if !detectedRepoPath.isEmpty {
+                candidatePaths.append(URL(fileURLWithPath: detectedRepoPath).appendingPathComponent("dm/games/README.md").path)
+            }
             candidatePaths.append("/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/dm/games/README.md")
             
             let fm = FileManager.default
@@ -253,7 +259,9 @@ public final class CompatibilityService {
 
     private func loadAddedTimestamps() -> [String: TimeInterval] {
         var result = Self.fallbackRecentPortTimestamps
-        let repoPath = "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative"
+        let detectedRepo = SystemDetector.shared.detectNxnativeDirectory().path
+        let devFallback = "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative"
+        let repoPath = FileManager.default.fileExists(atPath: detectedRepo + "/.git") ? detectedRepo : devFallback
         guard FileManager.default.fileExists(atPath: repoPath) else {
             return result
         }
@@ -395,7 +403,10 @@ public final class CompatibilityService {
         
         var list = cachedGames
         if list.isEmpty {
-            let localPath = "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/dm/games/README.md"
+            let detectedReadme = URL(fileURLWithPath: SystemDetector.shared.detectNxnativeDirectory().path)
+                .appendingPathComponent("dm/games/README.md").path
+            let fallbackReadme = "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/dm/games/README.md"
+            let localPath = FileManager.default.fileExists(atPath: detectedReadme) ? detectedReadme : fallbackReadme
             if let text = try? String(contentsOfFile: localPath, encoding: .utf8) {
                 list = parseMarkdownTable(text)
             }
@@ -553,7 +564,10 @@ public final class CompatibilityService {
 
     /// Resolves minimum Mac and iOS hardware specs (RAM, Storage, minRamGB tier: 4, 6, 8, or 16, and iPhone chip tier) from nxnative game profiles and README notes.
     private func resolveSpecs(titleId: String, readmeRelPath: String, engine: String = "") -> (mac: String, ios: String, storage: String, minRamGB: Int, minChipTier: IphoneChipTier) {
-        let baseDir = "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/dm/games/\(titleId)"
+        let detectedBase = URL(fileURLWithPath: SystemDetector.shared.detectNxnativeDirectory().path)
+            .appendingPathComponent("dm/games/\(titleId)").path
+        let fallbackBase = "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/dm/games/\(titleId)"
+        let baseDir = FileManager.default.fileExists(atPath: detectedBase) ? detectedBase : fallbackBase
         let tsvPath = "\(baseDir)/game.tsv"
         let readmePath = "\(baseDir)/README.md"
         

@@ -16,36 +16,53 @@ public struct PortGameModalView: View {
             // Modal Top Header
             headerBar
             
-            ScrollView(.vertical, showsIndicators: true) {
-                VStack(alignment: .leading, spacing: 14) {
-                    // Game Identity Card
-                    gameIdentityCard
-                    
-                    // Prerequisite Warning Card (shown when port button cannot start)
-                    if !viewModel.canStartBuild {
-                        prerequisitesWarningCard
+            ScrollViewReader { scrollProxy in
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        // Game Identity Card
+                        gameIdentityCard
+                        
+                        // Prerequisite Warning Card (shown when port button cannot start)
+                        if !viewModel.canStartBuild {
+                            prerequisitesWarningCard
+                        }
+                        
+                        // Hardware-Based Porting Time Estimate Card
+                        hardwareEstimateCard
+                        
+                        // Updates & DLCs Card
+                        updatesAndDlcsCard
+                        
+                        // Platform Selection (Mac vs iPhone/iPad)
+                        PortPlatformSelectorView(viewModel: viewModel)
+                            .id("port_row_0")
+                        
+                        // If iOS: Immediate Auto-Deploy vs Later prompt
+                        if viewModel.platform == .ios {
+                            PortIosDeployChoiceView(viewModel: viewModel)
+                                .id("port_row_2")
+                        }
+                        
+                        // Discreet Advanced Settings Collapsible Section
+                        PortAdvancedSettingsView(viewModel: viewModel)
                     }
-                    
-                    // Hardware-Based Porting Time Estimate Card
-                    hardwareEstimateCard
-                    
-                    // Updates & DLCs Card
-                    updatesAndDlcsCard
-                    
-                    // Platform Selection (Mac vs iPhone/iPad)
-                    PortPlatformSelectorView(viewModel: viewModel)
-                    
-                    // If iOS: Immediate Auto-Deploy vs Later prompt
-                    if viewModel.platform == .ios {
-                        PortIosDeployChoiceView(viewModel: viewModel)
-                    }
-                    
-                    // Discreet Advanced Settings Collapsible Section
-                    PortAdvancedSettingsView(viewModel: viewModel)
+                    .padding(18)
                 }
-                .padding(18)
+                .frame(maxHeight: 480)
+                .onChange(of: viewModel.portModalFocusIndex) { newIdx in
+                    let targetId: String
+                    if newIdx == 1 {
+                        targetId = "port_row_0"
+                    } else if newIdx == 3 {
+                        targetId = "port_row_2"
+                    } else {
+                        targetId = "port_row_\(newIdx)"
+                    }
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        scrollProxy.scrollTo(targetId, anchor: .center)
+                    }
+                }
             }
-            .frame(maxHeight: 480)
             
             // Modal Bottom Actions
             footerBar
@@ -385,11 +402,7 @@ public struct PortGameModalView: View {
                 viewModel.gameForPortModal = nil
             }
             .buttonStyle(NXSecondaryButtonStyle())
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(isCancelFocused ? NXTheme.secondary : Color.clear, lineWidth: 2)
-            )
-            .shadow(color: isCancelFocused ? NXTheme.secondary.opacity(0.6) : Color.clear, radius: 6)
+            .nxConsoleFocusRing(in: Capsule(), isFocused: isCancelFocused)
             
             Spacer()
             
@@ -430,11 +443,7 @@ public struct PortGameModalView: View {
                 .padding(.vertical, 8)
             }
             .buttonStyle(NXPrimaryButtonStyle())
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(isStartFocused ? Color.white : Color.clear, lineWidth: 2)
-            )
-            .shadow(color: isStartFocused ? NXTheme.primary.opacity(0.8) : Color.clear, radius: 8)
+            .nxConsoleFocusRing(in: Capsule(), isFocused: isStartFocused)
             .disabled(!viewModel.canStartBuild)
         }
         .padding(.horizontal, 18)

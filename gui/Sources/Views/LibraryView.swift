@@ -49,18 +49,22 @@ public struct LibraryView: View {
                     game: selected,
                     viewModel: viewModel,
                     onHideFromLibrary: { target in
+                        viewModel.confirmDialogFocusIndex = 1
                         viewModel.gameToHide = target
                         viewModel.showHideConfirm = true
                     },
                     onRemoveFromLibrary: { target in
+                        viewModel.confirmDialogFocusIndex = 1
                         viewModel.gameToRemove = target
                         viewModel.showRemoveConfirm = true
                     },
                     onDeleteToTrash: { target in
+                        viewModel.confirmDialogFocusIndex = 1
                         viewModel.gameToTrash = target
                         viewModel.showTrashConfirm = true
                     },
                     onDelete: { target in
+                        viewModel.confirmDialogFocusIndex = 1
                         viewModel.gameToTrash = target
                         viewModel.showTrashConfirm = true
                     },
@@ -98,62 +102,6 @@ public struct LibraryView: View {
         .sheet(item: $viewModel.gameForPortModal) { game in
             PortGameModalView(game: game, viewModel: viewModel)
                 .environment(\.nxLiquidGlass, viewModel.liquidGlassEnvironment)
-        }
-        .confirmationDialog(
-            viewModel.tr("library.hide_title", viewModel.gameToHide?.name ?? "Game"),
-            isPresented: $viewModel.showHideConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(viewModel.tr("library.hide_button")) {
-                if let g = viewModel.gameToHide {
-                    viewModel.hideGameFromLibrary(g)
-                }
-            }
-            Button(viewModel.tr("library.cancel"), role: .cancel) {}
-        } message: {
-            Text(viewModel.tr("library.hide_message"))
-        }
-        .confirmationDialog(
-            viewModel.tr("library.remove_title", viewModel.gameToRemove?.name ?? "Game"),
-            isPresented: $viewModel.showRemoveConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(viewModel.tr("library.remove_button"), role: .destructive) {
-                if let g = viewModel.gameToRemove {
-                    viewModel.removeGameFromLibrary(g)
-                }
-            }
-            Button(viewModel.tr("library.cancel"), role: .cancel) {}
-        } message: {
-            Text(viewModel.tr("library.remove_message"))
-        }
-        .confirmationDialog(
-            viewModel.tr("library.trash_title", viewModel.gameToTrash?.name ?? "Game"),
-            isPresented: $viewModel.showTrashConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(viewModel.tr("library.trash_button"), role: .destructive) {
-                if let g = viewModel.gameToTrash {
-                    viewModel.deleteGameToTrash(g)
-                }
-            }
-            Button(viewModel.tr("library.cancel"), role: .cancel) {}
-        } message: {
-            Text(viewModel.tr("library.trash_message"))
-        }
-        .confirmationDialog(
-            viewModel.tr("library.delete_title", viewModel.gameToDelete?.name ?? "Game"),
-            isPresented: $viewModel.showDeleteConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(viewModel.tr("library.trash_button"), role: .destructive) {
-                if let g = viewModel.gameToDelete {
-                    viewModel.deleteGameToTrash(g)
-                }
-            }
-            Button(viewModel.tr("library.cancel"), role: .cancel) {}
-        } message: {
-            Text(viewModel.tr("library.trash_message"))
         }
     }
 }

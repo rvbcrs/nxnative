@@ -139,11 +139,12 @@ public struct ControllerPromptBar: View {
 
     // MARK: - Card Scale Slider View (My Games Tab)
     private var cardScaleSliderView: some View {
-        HStack(spacing: 6) {
+        let isZoomFocused = viewModel.focusZone == .bottomZoom && !viewModel.isAnyModalPresented
+        return HStack(spacing: 6) {
             Image(systemName: "minus.magnifyingglass")
                 .font(.system(size: 9.5, weight: .bold))
-                .foregroundColor(.white.opacity(0.85))
-            
+                .foregroundColor(isZoomFocused ? NXTheme.secondary : .white.opacity(0.85))
+
             NXLiquidGlassSlider(
                 value: $viewModel.libraryCardScale,
                 in: 0.70...1.50,
@@ -151,18 +152,29 @@ public struct ControllerPromptBar: View {
                 accentColor: NXTheme.primary
             )
             .frame(width: 86)
-            
+
             Image(systemName: "plus.magnifyingglass")
                 .font(.system(size: 9.5, weight: .bold))
-                .foregroundColor(.white.opacity(0.85))
+                .foregroundColor(isZoomFocused ? NXTheme.secondary : .white.opacity(0.85))
+
+            if isZoomFocused {
+                Text("\(Int(round(viewModel.libraryCardScale * 100)))%")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundColor(.white)
+                    .padding(.leading, 2)
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3.5)
         .nxGlassBar(
             in: Capsule(),
+            tint: isZoomFocused ? NXTheme.primary.opacity(0.32) : nil,
             fallbackFill: NXTheme.glassSurfaceElevated.opacity(0.75),
-            fallbackStroke: NXTheme.borderSubtle
+            fallbackStroke: isZoomFocused ? NXTheme.secondary : NXTheme.borderSubtle
         )
+        .nxConsoleFocusRing(in: Capsule(), isFocused: isZoomFocused)
+        .scaleEffect(isZoomFocused ? 1.05 : 1.0)
+        .animation(.spring(response: 0.22, dampingFraction: 0.8), value: isZoomFocused)
     }
 
     private func compactPadName(_ raw: String) -> String {

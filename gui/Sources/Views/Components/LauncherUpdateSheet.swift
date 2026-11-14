@@ -17,7 +17,7 @@ public struct LauncherUpdateSheet: View {
     }
     
     private var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.2.4"
     }
     
     private var targetVersion: String {
@@ -103,9 +103,19 @@ public struct LauncherUpdateSheet: View {
         .animation(.easeInOut(duration: 0.30), value: viewModel.updateCompletedReadyToRelaunch)
         .onAppear {
             viewModel.refreshReleaseNotesTranslation()
+            viewModel.updateModalTabIndex = (selectedTab == .highlights) ? 0 : 1
+            let hasAction = (viewModel.updateInfo?.hasUpdate == true) || ((viewModel.updateInfo?.upstreamBehindCount ?? 0) > 0)
+            let closeIdx = viewModel.isCheckingUpdate ? 0 : 1
+            viewModel.updateModalFocusIndex = hasAction ? (closeIdx + 1) : closeIdx
         }
         .onChange(of: localizer.currentLanguage) { _ in
             viewModel.refreshReleaseNotesTranslation()
+        }
+        .onChange(of: viewModel.updateModalTabIndex) { newIndex in
+            selectedTab = (newIndex == 0) ? .highlights : .commits
+        }
+        .onChange(of: selectedTab) { newTab in
+            viewModel.updateModalTabIndex = (newTab == .highlights) ? 0 : 1
         }
     }
     
@@ -184,6 +194,20 @@ public struct LauncherUpdateSheet: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 12) {
+                if let okMsg = viewModel.updateSuccessBanner, !viewModel.updateCompletedReadyToRelaunch {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 18))
+                            .foregroundColor(.green)
+                        Text(okMsg)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(.white)
+                        Spacer()
+                    }
+                    .padding(10)
+                    .nxGlassCard(cornerRadius: 10, tint: Color.green.opacity(0.22))
+                }
+                
                 // Hero Version Banner
                 versionBannerView
                 
@@ -381,6 +405,17 @@ public struct LauncherUpdateSheet: View {
                             .padding(.vertical, 2)
                             .background(Color.orange.opacity(0.35))
                             .cornerRadius(4)
+                        Button(action: {
+                            SoundEffectService.shared.play(.click)
+                            viewModel.syncUpstreamEngine()
+                        }) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                Text(viewModel.tr("updates.sync_upstream"))
+                            }
+                        }
+                        .buttonStyle(NXSecondaryButtonStyle())
+                        .disabled(viewModel.isBuilding || viewModel.isApplyingUpdate || viewModel.isSyncingUpstream)
                     }
                     
                     ScrollView {
@@ -482,6 +517,7 @@ public struct LauncherUpdateSheet: View {
             }
             .buttonStyle(NXPrimaryButtonStyle())
             .controlSize(.large)
+            .nxConsoleFocusRing(in: Capsule(), isFocused: viewModel.updateCompletedReadyToRelaunch)
         }
         .frame(maxWidth: .infinity)
         .padding(20)
@@ -506,9 +542,12 @@ public struct LauncherUpdateSheet: View {
     
     // MARK: - Footer Buttons
     private var footerButtons: some View {
-        NXGlassContainer(spacing: 10) {
+        let hasRecheck = !viewModel.isCheckingUpdate
+        let closeIdx = hasRecheck ? 1 : 0
+        let actionIdx = closeIdx + 1
+        return NXGlassContainer(spacing: 10) {
             HStack(spacing: 10) {
-                if !viewModel.isCheckingUpdate {
+                if hasRecheck {
                     Button(action: {
                         SoundEffectService.shared.play(.click)
                         viewModel.openUpdateCheckerAndAutoInstall()
@@ -519,6 +558,7 @@ public struct LauncherUpdateSheet: View {
                         }
                     }
                     .buttonStyle(NXSecondaryButtonStyle())
+                    .nxConsoleFocusRing(in: Capsule(), isFocused: viewModel.updateModalFocusIndex == 0)
                 }
                 
                 Spacer()
@@ -531,6 +571,7 @@ public struct LauncherUpdateSheet: View {
                     Text(viewModel.tr("common.close"))
                 }
                 .buttonStyle(NXSecondaryButtonStyle())
+                .nxConsoleFocusRing(in: Capsule(), isFocused: viewModel.updateModalFocusIndex == closeIdx)
                 
                 if let info = viewModel.updateInfo, info.hasUpdate {
                     Button(action: {
@@ -544,6 +585,20 @@ public struct LauncherUpdateSheet: View {
                     }
                     .buttonStyle(NXPrimaryButtonStyle())
                     .disabled(viewModel.isBuilding)
+                    .nxConsoleFocusRing(in: Capsule(), isFocused: viewModel.updateModalFocusIndex == actionIdx)
+                } else if let info = viewModel.updateInfo, info.upstreamBehindCount > 0 {
+                    Button(action: {
+                        SoundEffectService.shared.play(.click)
+                        viewModel.syncUpstreamEngine()
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: viewModel.isBuilding ? "lock.fill" : "arrow.triangle.merge")
+                            Text(viewModel.isBuilding ? viewModel.tr("build.update_locked_badge") : viewModel.tr("updates.sync_upstream"))
+                        }
+                    }
+                    .buttonStyle(NXPrimaryButtonStyle())
+                    .disabled(viewModel.isBuilding || viewModel.isApplyingUpdate || viewModel.isSyncingUpstream)
+                    .nxConsoleFocusRing(in: Capsule(), isFocused: viewModel.updateModalFocusIndex == actionIdx)
                 }
             }
         }

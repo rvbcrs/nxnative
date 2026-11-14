@@ -327,6 +327,44 @@ extension GameSettingsIosDeploymentView {
 
             Spacer()
 
+            Button(action: {
+                guard let dev = deviceService.selectedDevice else { return }
+                SoundEffectService.shared.play(.click)
+                isSyncingConfig = true
+                configSyncFeedback = nil
+                let vm = viewModel ?? AppViewModel.shared
+                let cfg = vm?.activeSettingsConfig ?? GameRuntimeConfig.load(for: game)
+                cfg.save(for: game)
+                vm?.runtimeConfigCache[game.uniqueKey] = cfg
+                deviceService.syncConfigToIosDevice(game: game, config: cfg, device: dev) { success, msg in
+                    isSyncingConfig = false
+                    SoundEffectService.shared.play(success ? .click : .error)
+                    if success {
+                        configSyncFeedback = (false, L10n.t("settings.ios_sync_config_ok", dev.name))
+                        vm?.logs.append(LogEntry(level: .success, message: msg))
+                    } else {
+                        configSyncFeedback = (true, L10n.t("settings.ios_sync_config_fail", msg))
+                        vm?.logs.append(LogEntry(level: .warning, message: msg))
+                    }
+                }
+            }) {
+                HStack(spacing: 5) {
+                    if isSyncingConfig {
+                        ProgressView()
+                            .scaleEffect(0.55)
+                            .frame(width: 12, height: 12)
+                    } else {
+                        Image(systemName: "slider.horizontal.2.gobackward")
+                            .font(.system(size: 11))
+                    }
+                    Text(L10n.t(isSyncingConfig ? "settings.ios_sync_config_syncing" : "settings.ios_sync_config_btn"))
+                }
+            }
+            .buttonStyle(NXSecondaryButtonStyle())
+            .controlSize(.small)
+            .disabled(deviceService.selectedDevice == nil || deviceService.isDetecting || isSyncingConfig)
+            .help(L10n.t("settings.ios_sync_config_help"))
+
             if hasExternalRomfs {
                 Button(action: {
                     guard let dev = deviceService.selectedDevice else { return }

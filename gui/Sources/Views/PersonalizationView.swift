@@ -20,7 +20,8 @@ public struct PersonalizationView: View {
     }
     
     private func cardStroke(for index: Int, cornerRadius: CGFloat = 16) -> some View {
-        let isSelected = viewModel.personalizeCardIndex == index
+        let isZoneActive = viewModel.focusZone == .content && !viewModel.isAnyModalPresented
+        let isSelected = isZoneActive && viewModel.personalizeCardIndex == index
         let isInside = viewModel.isInsidePersonalizeCard
         return RoundedRectangle(cornerRadius: cornerRadius)
             .stroke(
@@ -189,6 +190,7 @@ public struct PersonalizationView: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(isFocused ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
             )
+            .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 12, style: .continuous), isFocused: viewModel.focusZone == .content && isFocused)
         }
         .pickerStyle(.menu)
         .labelsHidden()

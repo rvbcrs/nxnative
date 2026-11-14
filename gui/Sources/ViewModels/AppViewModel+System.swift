@@ -350,6 +350,7 @@ extension AppViewModel {
     }
     
     public func confirmUninstall(_ dep: DependencyStatus) {
+        self.confirmDialogFocusIndex = 1
         self.dependencyToUninstall = dep
         self.showUninstallConfirm = true
     }

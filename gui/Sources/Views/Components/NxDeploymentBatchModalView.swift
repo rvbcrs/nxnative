@@ -11,7 +11,6 @@ public struct NxDeploymentBatchModalView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var initiatedBatchOrRepair: Bool = false
 
-    @State private var selectedGameIds: Set<String> = []
     @State private var isDeploying: Bool = false
     @State private var currentBatchStatus: String = ""
     @State private var validationError: String? = nil
@@ -27,7 +26,7 @@ public struct NxDeploymentBatchModalView: View {
     }
 
     private var selectedGamesList: [PortedGame] {
-        return availableGames.filter { selectedGameIds.contains($0.stableId) }
+        return availableGames.filter { viewModel.batchSelectedGameIds.contains($0.stableId) }
     }
 
     private var totalSelectedSizeFormatted: String {
@@ -57,13 +56,23 @@ public struct NxDeploymentBatchModalView: View {
                 .padding(.top, 8)
             }
 
-            ScrollView(.vertical, showsIndicators: true) {
-                VStack(spacing: 8) {
-                    ForEach(availableGames) { game in
-                        gameRow(game: game)
+            ScrollViewReader { scrollProxy in
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(spacing: 8) {
+                        ForEach(Array(availableGames.enumerated()), id: \.element.id) { index, game in
+                            gameRow(game: game, index: index)
+                                .id("batch_row_\(index)")
+                        }
+                    }
+                    .padding(18)
+                }
+                .onChange(of: viewModel.batchModalFocusIndex) { newIdx in
+                    if newIdx < availableGames.count {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                            scrollProxy.scrollTo("batch_row_\(newIdx)", anchor: .center)
+                        }
                     }
                 }
-                .padding(18)
             }
             .frame(maxHeight: 380)
 
@@ -77,14 +86,15 @@ public struct NxDeploymentBatchModalView: View {
                 .strokeBorder(NXTheme.borderSubtle, lineWidth: 1)
         )
         .onAppear {
+            viewModel.batchModalFocusIndex = 0
             // Select all games by default for convenience
             let allIds = Set(availableGames.map { $0.stableId })
-            if selectedGameIds.isEmpty {
-                selectedGameIds = allIds
+            if viewModel.batchSelectedGameIds.isEmpty {
+                viewModel.batchSelectedGameIds = allIds
             } else {
-                selectedGameIds = selectedGameIds.intersection(allIds)
-                if selectedGameIds.isEmpty {
-                    selectedGameIds = allIds
+                viewModel.batchSelectedGameIds = viewModel.batchSelectedGameIds.intersection(allIds)
+                if viewModel.batchSelectedGameIds.isEmpty {
+                    viewModel.batchSelectedGameIds = allIds
                 }
             }
             deviceService.refreshDevicesAndTeams()
@@ -92,11 +102,25 @@ public struct NxDeploymentBatchModalView: View {
         }
         .onChange(of: availableGames.map { $0.stableId }) { newIds in
             let validSet = Set(newIds)
-            selectedGameIds = selectedGameIds.intersection(validSet)
-            if selectedGameIds.isEmpty && !validSet.isEmpty {
-                selectedGameIds = validSet
+            viewModel.batchSelectedGameIds = viewModel.batchSelectedGameIds.intersection(validSet)
+            if viewModel.batchSelectedGameIds.isEmpty && !validSet.isEmpty {
+                viewModel.batchSelectedGameIds = validSet
             }
             ipaHealth.inspectBatchAsync(games: availableGames)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .nxBatchModalExecute)) { note in
+            guard let btn = note.object as? Int else { return }
+            guard !selectedGamesList.isEmpty, !isDeploying, !repairCoordinator.isRepairing else { return }
+            switch btn {
+            case 1:
+                startExportGameData()
+            case 2:
+                startExportIPA()
+            case 3:
+                startMultiPortDeployment()
+            default:
+                break
+            }
         }
         .onChange(of: deviceService.activeDeployment.isRunning) { isRunning in
             if isRunning && initiatedBatchOrRepair {
@@ -128,9 +152,9 @@ public struct NxDeploymentBatchModalView: View {
 
             Button(action: {
                 if selectedGamesList.count == availableGames.count {
-                    selectedGameIds.removeAll()
+                    viewModel.batchSelectedGameIds.removeAll()
                 } else {
-                    selectedGameIds = Set(availableGames.map { $0.stableId })
+                    viewModel.batchSelectedGameIds = Set(availableGames.map { $0.stableId })
                 }
             }) {
                 Text(selectedGamesList.count == availableGames.count ? L10n.t("nxn_launcher.deselect_all") : L10n.t("nxn_launcher.select_all"))
@@ -149,14 +173,16 @@ public struct NxDeploymentBatchModalView: View {
         .background(NXTheme.glassSurfaceElevated.opacity(0.85))
     }
 
-    private func gameRow(game: PortedGame) -> some View {
-        let isSelected = selectedGameIds.contains(game.stableId)
+    private func gameRow(game: PortedGame, index: Int) -> some View {
+        let isSelected = viewModel.batchSelectedGameIds.contains(game.stableId)
+        let isRowFocused = viewModel.batchModalFocusIndex == index
         return HStack(spacing: 12) {
             Button(action: {
+                viewModel.batchModalFocusIndex = index
                 if isSelected {
-                    selectedGameIds.remove(game.stableId)
+                    viewModel.batchSelectedGameIds.remove(game.stableId)
                 } else {
-                    selectedGameIds.insert(game.stableId)
+                    viewModel.batchSelectedGameIds.insert(game.stableId)
                 }
             }) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
@@ -200,6 +226,10 @@ public struct NxDeploymentBatchModalView: View {
             RoundedRectangle(cornerRadius: 10)
                 .strokeBorder(isSelected ? NXTheme.primary.opacity(0.3) : Color.clear, lineWidth: 1)
         )
+        .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 10, style: .continuous), isFocused: isRowFocused)
+        .onTapGesture {
+            viewModel.batchModalFocusIndex = index
+        }
     }
 
     private var footerBar: some View {
@@ -270,11 +300,17 @@ public struct NxDeploymentBatchModalView: View {
 
                 Spacer()
 
+                let footerStart = availableGames.count
+
                 Button(L10n.t("common.cancel")) {
+                    viewModel.showNxDeploymentBatchModal = false
                     dismiss()
                 }
                 .buttonStyle(.plain)
                 .foregroundColor(NXTheme.textSecondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 8, style: .continuous), isFocused: viewModel.batchModalFocusIndex == footerStart)
 
                 // Export RomFS & Data button
                 Button(action: startExportGameData) {
@@ -293,6 +329,7 @@ public struct NxDeploymentBatchModalView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(selectedGamesList.isEmpty || isDeploying || repairCoordinator.isRepairing)
+                .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 8, style: .continuous), isFocused: viewModel.batchModalFocusIndex == footerStart + 1)
 
                 // Export .ipa Multi-Game button
                 Button(action: startExportIPA) {
@@ -311,6 +348,7 @@ public struct NxDeploymentBatchModalView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(selectedGamesList.isEmpty || isDeploying || repairCoordinator.isRepairing)
+                .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 8, style: .continuous), isFocused: viewModel.batchModalFocusIndex == footerStart + 2)
 
                 // Send to Connected Device
                 Button(action: startMultiPortDeployment) {
@@ -334,6 +372,7 @@ public struct NxDeploymentBatchModalView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(selectedGamesList.isEmpty || isDeploying || repairCoordinator.isRepairing)
+                .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 8, style: .continuous), isFocused: viewModel.batchModalFocusIndex == footerStart + 3)
             }
         }
         .padding(.horizontal, 18)

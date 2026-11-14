@@ -22,8 +22,12 @@ echo "==> Preparing DMG staging for NxNative_Launcher..."
 rm -rf "$STAGING"
 mkdir -p "$STAGING"
 
-# Copy App bundle
-cp -R "$APP_PATH" "$STAGING/"
+# Copy App bundle without Finder detritus and ensure strict ad-hoc signature
+cp -R -X "$APP_PATH" "$STAGING/" 2>/dev/null || cp -R "$APP_PATH" "$STAGING/"
+STAGED_APP="$STAGING/$(basename "$APP_PATH")"
+find "$STAGED_APP" \( -name ".DS_Store" -o -name "._*" -o -name $'Icon\r' \) -delete 2>/dev/null || true
+xattr -cr "$STAGED_APP" 2>/dev/null || true
+codesign --force --deep --sign - "$STAGED_APP"
 
 # Create Applications shortcut
 ln -s /Applications "$STAGING/Applications"

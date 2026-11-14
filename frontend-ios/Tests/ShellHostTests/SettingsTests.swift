@@ -117,4 +117,32 @@ import ShellUI
         let updated = try #require(model.details.first { $0.id == Fixtures.orbit })
         #expect(updated.sections.first { $0.id == "Game" }?.rows.first { $0.id == "DM_LANG" }?.value == "zh-Hans")
     }
+
+    @MainActor @Test func syncedEnvOverridesDefaultsAndTokenResetAllowsLaterInAppOverrides() throws {
+        let box = try Sandbox()
+        try box.giveAppData(Fixtures.orbit)
+        let gdir = box.appData.appendingPathComponent(Fixtures.orbit, isDirectory: true)
+        try FileManager.default.createDirectory(at: gdir, withIntermediateDirectories: true)
+
+        // User had a previous in-app choice saved before Mac pushed a fresh preset.
+        let store = GameSettingsStore(profile: try profile(), defaults: box.defaults(Fixtures.orbit))
+        store.set("DM_OPMODE", to: "0")
+        #expect(store.values()["DM_OPMODE"] == "0")
+
+        // Synced env.txt with nxnative-sync token arrives: clears prior override and applies Mac choices.
+        try "# nxnative runtime configuration\n# nxnative-sync=1001\nDM_OPMODE=1\nDM_SHOW_FPS=1\n".write(
+            to: gdir.appendingPathComponent("env.txt"), atomically: true, encoding: .utf8
+        )
+        let launcher = RecordingLauncher()
+        let model = ShellHostModel(config: box.config(), launcher: launcher)
+        let detail = try #require(model.details.first { $0.id == Fixtures.orbit })
+        let gameSection = try #require(detail.sections.first { $0.id == "Game" })
+        #expect(gameSection.rows.first { $0.id == "DM_OPMODE" }?.value == "1")
+        #expect(gameSection.rows.first { $0.id == "DM_SHOW_FPS" }?.value == "1")
+
+        // Later in-app edit on iPhone must still override synced env.txt while the sync token stays the same.
+        model.change(Fixtures.orbit, setting: "DM_SHOW_FPS", value: "0")
+        let modified = try #require(model.details.first { $0.id == Fixtures.orbit })
+        #expect(modified.sections.first { $0.id == "Game" }?.rows.first { $0.id == "DM_SHOW_FPS" }?.value == "0")
+    }
 }

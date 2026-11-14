@@ -5,19 +5,21 @@ import AppKit
 public struct AddGameCardView: View {
     @ObservedObject public var viewModel: AppViewModel
     public let baseSize: CGFloat
+    public let isFocused: Bool
     @State private var isTargeted: Bool = false
     @State private var isHovered: Bool = false
-    
-    public init(viewModel: AppViewModel, baseSize: CGFloat = 170) {
+
+    public init(viewModel: AppViewModel, baseSize: CGFloat = 170, isFocused: Bool = false) {
         self.viewModel = viewModel
         self.baseSize = baseSize
+        self.isFocused = isFocused
     }
-    
+
     private var borderStrokeStyle: AnyShapeStyle {
         if isTargeted {
             return AnyShapeStyle(NXTheme.secondary)
-        } else if isHovered {
-            return AnyShapeStyle(NXTheme.primary.opacity(0.8))
+        } else if isFocused || isHovered {
+            return AnyShapeStyle(NXTheme.primary.opacity(0.92))
         } else {
             return AnyShapeStyle(NXTheme.specularRim)
         }
@@ -63,12 +65,15 @@ public struct AddGameCardView: View {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(
                         borderStrokeStyle,
-                        style: StrokeStyle(lineWidth: isTargeted ? 2.0 : 1.4, dash: [6])
+                        style: StrokeStyle(lineWidth: (isTargeted || isFocused) ? 2.2 : 1.4, dash: isFocused ? [] : [6])
                     )
             )
-            .opacity(0.90)
+            .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 14, style: .continuous), isFocused: isFocused)
+            .scaleEffect(isFocused ? 1.05 : 1.0)
+            .opacity(isFocused ? 1.0 : 0.90)
             .animation(.spring(response: 0.28, dampingFraction: 0.78), value: isHovered)
             .animation(.spring(response: 0.24, dampingFraction: 0.80), value: isTargeted)
+            .animation(.spring(response: 0.24, dampingFraction: 0.80), value: isFocused)
         }
         .buttonStyle(PlainButtonStyle())
         .nxNoFocusRing()

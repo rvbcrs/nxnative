@@ -566,7 +566,7 @@ public final class LibraryScanner {
         return binaryData.range(of: Data(needleBytes)) != nil
     }
 
-    /// Replaces legacy `DM_TEX_RELEASE=2` in OoT `env.txt` files to prevent Hyrule Field purple/black texture corruption.
+    /// Replaces legacy `DM_TEX_RELEASE=1` or `2` in OoT `env.txt` files with `DM_TEX_RELEASE=0` to prevent pink/black/invisible texture corruption.
     public func sanitizeOoTEnvIfNeeded(at appURL: URL) {
         let titleId = "0400486024DEC000"
         var candidates: [URL] = [
@@ -595,13 +595,12 @@ public final class LibraryScanner {
             return
         }
         let lines = content.components(separatedBy: .newlines)
-        let hasGuestFile1 = lines.contains { $0.trimmingCharacters(in: .whitespaces) == "DM_GUEST_FILE=1" }
         var changed = false
         let updatedLines = lines.map { line -> String in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed == "DM_TEX_RELEASE=2" {
+            if trimmed == "DM_TEX_RELEASE=2" || trimmed == "DM_TEX_RELEASE=1" {
                 changed = true
-                return hasGuestFile1 ? "DM_TEX_RELEASE=0" : "DM_TEX_RELEASE=1"
+                return "DM_TEX_RELEASE=0"
             }
             return line
         }
@@ -631,8 +630,38 @@ public final class LibraryScanner {
             searchRoots.append(resURL)
         }
         searchRoots.append(Bundle.main.bundleURL.appendingPathComponent("Contents/Resources"))
+        let detectedRepo = SystemDetector.shared.detectNxnativeDirectory()
+        if detectedRepo.isValid {
+            searchRoots.append(URL(fileURLWithPath: detectedRepo.path).appendingPathComponent("gui/Resources"))
+        }
         searchRoots.append(URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/gui/Resources"))
         searchRoots.append(URL(fileURLWithPath: "/Volumes/SSD FN501 PRO/Emulations/NativePort/NxNative_Launcher.app/Contents/Resources"))
+
+        // Sync updated prewarm manifest only for bundles without a prebuilt .mtl4a archive (and remove previously synced 3 MB manifest from .mtl4a bundles so startup stays <0.3s)
+        let targetPsoManifest = url.appendingPathComponent("Contents/Resources/dm/pso_manifest.tsv")
+        let bundledPsoDir = url.appendingPathComponent("Contents/Resources/pso")
+        let hasBundledMtl4a = ((try? fm.contentsOfDirectory(atPath: bundledPsoDir.path)) ?? []).contains { $0.hasSuffix(".mtl4a") }
+        if fm.fileExists(atPath: targetPsoManifest.deletingLastPathComponent().path) {
+            for root in searchRoots {
+                let srcManifest = root.appendingPathComponent("engine/0400486024DEC000/pso_manifest.tsv")
+                guard fm.fileExists(atPath: srcManifest.path),
+                      let srcData = try? Data(contentsOf: srcManifest) else {
+                    continue
+                }
+                let srcDigest = SHA256.hash(data: srcData)
+                let dstData = try? Data(contentsOf: targetPsoManifest)
+                let dstDigest = dstData.map { SHA256.hash(data: $0) }
+                if hasBundledMtl4a {
+                    if dstDigest == srcDigest {
+                        try? fm.removeItem(at: targetPsoManifest)
+                    }
+                } else if dstDigest != srcDigest && srcData.count >= (dstData?.count ?? 0) {
+                    try? fm.removeItem(at: targetPsoManifest)
+                    try? fm.copyItem(at: srcManifest, to: targetPsoManifest)
+                }
+                break
+            }
+        }
 
         var candidateSources: [URL] = []
         for root in searchRoots {

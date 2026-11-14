@@ -105,7 +105,11 @@ public struct UnifiedConsoleGridView: View {
                         }
                     }
 
-                    AddGameCardView(viewModel: viewModel, baseSize: baseCardSize)
+                    AddGameCardView(
+                        viewModel: viewModel,
+                        baseSize: baseCardSize,
+                        isFocused: viewModel.focusZone == .content && !viewModel.isFocusOnHeroBar && viewModel.focusedUnifiedIndex == items.count
+                    )
                         .id("unified_card_add")
                         .zIndex(viewModel.focusedUnifiedIndex == items.count ? 10 : 1)
                 }
