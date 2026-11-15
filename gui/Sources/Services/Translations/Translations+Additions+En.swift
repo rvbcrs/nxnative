@@ -84,6 +84,24 @@ extension Translations {
         "controls.mac_keyboard_title": "Mac Keyboard",
         "controls.gamepad_active_status": "Gamepad Active",
         "controls.keyboard_active_status": "No Gamepad (Keyboard Active)",
-        "update_modal.do_not_close": "Please do not close the app. NxNative Launcher will relaunch automatically."
+        "update_modal.do_not_close": "Please do not close the app. NxNative Launcher will relaunch automatically.",
+        
+        // Shader Prebuild & Pipeline Optimization
+        "shader.prebuild_active_title": "First-Time Shader Optimization",
+        "shader.prebuild_active_desc": "Optimizing shader pipelines for %@ to eliminate micro-stutters during gameplay. Please keep the game open...",
+        "shader.completed_title": "Shader Optimization Complete",
+        "shader.completed_body": "All shader pipelines have been compiled and cached. Your game will now run at smooth 60 FPS!",
+        "shader.interrupted_title": "Shader Optimization Interrupted",
+        "shader.interrupted_desc": "The game was closed before completing shader compilation (%d of %d completed). Would you like the Launcher to finish compiling shaders in background now?",
+        "shader.resume_btn": "Finish Optimization in Background",
+        "shader.dismiss_btn": "Dismiss",
+        "shader.section_title": "Shader Optimization (Metal 4 Cache)",
+        "shader.section_desc": "Precompiles NVN shader pipeline bases into local Metal 4 archives to guarantee stutter-free 60 FPS gameplay.",
+        "shader.status_optimized": "Optimized & Ready (Cached)",
+        "shader.status_pending": "Pending First-Time Prebuild (%d shaders)",
+        "shader.status_not_applicable": "Not Required (Standard Metal Pipeline)",
+        "shader.prebuild_btn": "Prebuild Shaders Now",
+        "shader.prebuilding_progress": "Optimizing Shaders: %d / %d (%.0f%%)",
+        "shader.prebuild_success": "Shaders prebuilt and cached successfully!"
     ]
 }

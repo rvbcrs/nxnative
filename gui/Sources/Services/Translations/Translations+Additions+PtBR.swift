@@ -84,6 +84,24 @@ extension Translations {
         "controls.mac_keyboard_title": "Teclado do Mac",
         "controls.gamepad_active_status": "Controle Ativo",
         "controls.keyboard_active_status": "Sem Controle (Teclado Ativo)",
-        "update_modal.do_not_close": "Não feche o aplicativo. O NxNative Launcher será reiniciado automaticamente."
+        "update_modal.do_not_close": "Não feche o aplicativo. O NxNative Launcher será reiniciado automaticamente.",
+        
+        // Shader Prebuild & Pipeline Optimization
+        "shader.prebuild_active_title": "Otimizando Shaders pela 1ª Vez",
+        "shader.prebuild_active_desc": "Compilando as pipelines de shader de %@ para eliminar micro-travamentos. Por favor, mantenha a janela aberta...",
+        "shader.completed_title": "Otimização de Shaders Concluída",
+        "shader.completed_body": "Todos os shaders foram compilados e salvos em cache. O jogo agora rodará a 60 FPS fluidos!",
+        "shader.interrupted_title": "Otimização de Shaders Interrompida",
+        "shader.interrupted_desc": "O jogo foi fechado antes de concluir a compilação de shaders (%d de %d concluídos). Deseja que o Launcher finalize a otimização em segundo plano agora?",
+        "shader.resume_btn": "Concluir Otimização em Segundo Plano",
+        "shader.dismiss_btn": "Dispensar",
+        "shader.section_title": "Otimização de Shaders (Cache Metal 4)",
+        "shader.section_desc": "Pré-compila as bases de shader NVN em arquivos Metal 4 locais para garantir 60 FPS cravados sem travamentos.",
+        "shader.status_optimized": "Otimizado e Pronto (Em Cache)",
+        "shader.status_pending": "Pré-compilação Pendente (%d shaders)",
+        "shader.status_not_applicable": "Não Necessário (Pipeline Metal Padrão)",
+        "shader.prebuild_btn": "Pré-compilar Shaders Agora",
+        "shader.prebuilding_progress": "Otimizando Shaders: %d / %d (%.0f%%)",
+        "shader.prebuild_success": "Shaders pré-compilados e salvos em cache com sucesso!"
     ]
 }

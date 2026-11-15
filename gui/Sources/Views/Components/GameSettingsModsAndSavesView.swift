@@ -25,6 +25,9 @@ public struct GameSettingsModsAndSavesView: View {
                 GameSettingsIosDeploymentView(game: game, viewModel: viewModel)
             } else {
                 if game.platform == .macApp {
+                    if let vm = viewModel {
+                        GameSettingsShaderSectionView(game: game, viewModel: vm)
+                    }
                     modsSection
                 }
                 GameSettingsSavesSectionView(game: game)

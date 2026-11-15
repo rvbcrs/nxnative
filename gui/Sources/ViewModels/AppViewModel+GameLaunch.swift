@@ -123,6 +123,7 @@ extension AppViewModel {
                         }
                         self?.runningGameTitle = game.name
                         self?.logs.append(LogEntry(level: .success, message: "Launched game: \(game.name)"))
+                        ShaderPrebuildService.shared.startMonitoringLaunch(game: game)
                         MemoryOptimizer.shared.optimizeForBackground(viewModel: self)
                         
                         // Observe game termination to clear runningGameTitle, track playtime, and pack save.dmsync for iOS iCloud sync
@@ -141,6 +142,7 @@ extension AppViewModel {
                                         NotificationCenter.default.removeObserver(obs)
                                         observer = nil
                                     }
+                                    ShaderPrebuildService.shared.onGameTerminated(game: game)
                                     self?.runningGameTitle = nil
                                     let elapsed = Date().timeIntervalSince(sessionStart)
                                     PlayTimeService.shared.recordSession(for: game, duration: elapsed)

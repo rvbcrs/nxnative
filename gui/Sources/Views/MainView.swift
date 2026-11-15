@@ -111,6 +111,9 @@ public struct MainView: View {
                             
                             NXConfirmationOverlayView(viewModel: viewModel)
                                 .zIndex(110)
+                            
+                            ShaderPrebuildHUDView(viewModel: viewModel)
+                                .zIndex(120)
                         }
 
                         if isWindowDropTargeted && !viewModel.isShowingOnboarding {
