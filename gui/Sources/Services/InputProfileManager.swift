@@ -188,11 +188,18 @@ public final class InputProfileManager: ObservableObject {
             let keyboardOrMouseChanged =
                 old.keyboardBindings != profile.keyboardBindings ||
                 old.keyboardMovement != profile.keyboardMovement ||
+                old.mouseMode != profile.mouseMode ||
                 old.mouseAsRightStick != profile.mouseAsRightStick ||
                 old.mouseSensitivity != profile.mouseSensitivity ||
                 old.mouseInvertX != profile.mouseInvertX ||
                 old.mouseInvertY != profile.mouseInvertY ||
-                old.mouseRightStickMode != profile.mouseRightStickMode
+                old.mouseRightStickMode != profile.mouseRightStickMode ||
+                old.mouseSwitch2Enabled != profile.mouseSwitch2Enabled ||
+                old.mouseSwitch2PointerSpeed != profile.mouseSwitch2PointerSpeed ||
+                old.mouseSwitch2LockCursor != profile.mouseSwitch2LockCursor ||
+                old.mouseSwitch2PrimaryButton != profile.mouseSwitch2PrimaryButton ||
+                old.mouseSwitch2Side != profile.mouseSwitch2Side ||
+                old.mouseSwitch2InvertY != profile.mouseSwitch2InvertY
 
             profiles[idx] = profile
             saveProfileToDisk(profile)
@@ -240,11 +247,14 @@ public final class InputProfileManager: ObservableObject {
             keyboardBindings: base.keyboardBindings,
             keyboardMovement: base.keyboardMovement,
             analogDeadzone: base.analogDeadzone,
+            mouseMode: base.mouseMode,
             mouseAsRightStick: base.mouseAsRightStick,
             mouseSensitivity: base.mouseSensitivity,
             mouseInvertX: base.mouseInvertX,
             mouseInvertY: base.mouseInvertY,
-            mouseRightStickMode: base.mouseRightStickMode
+            mouseRightStickMode: base.mouseRightStickMode,
+            mouseSwitch2PointerSpeed: base.mouseSwitch2PointerSpeed,
+            mouseSwitch2LockCursor: base.mouseSwitch2LockCursor
         )
         profiles.append(newProfile)
         saveProfileToDisk(newProfile)
@@ -274,11 +284,14 @@ public final class InputProfileManager: ObservableObject {
         current.keyboardBindings = def.keyboardBindings
         current.keyboardMovement = def.keyboardMovement
         current.analogDeadzone = def.analogDeadzone
+        current.mouseMode = def.mouseMode
         current.mouseAsRightStick = def.mouseAsRightStick
         current.mouseSensitivity = def.mouseSensitivity
         current.mouseInvertX = def.mouseInvertX
         current.mouseInvertY = def.mouseInvertY
         current.mouseRightStickMode = def.mouseRightStickMode
+        current.mouseSwitch2PointerSpeed = def.mouseSwitch2PointerSpeed
+        current.mouseSwitch2LockCursor = def.mouseSwitch2LockCursor
         updateProfile(current)
     }
 

@@ -132,6 +132,45 @@ public enum IphoneChipTier: String, CaseIterable, Identifiable, Comparable, Hash
     }
 }
 
+/// Target Android SoC / GPU architectures for Switch Vulkan porting.
+public enum AndroidGpuTier: String, CaseIterable, Identifiable, Hashable, Sendable, Comparable {
+    case adrenoElite = "Snapdragon 8 Elite (Adreno 830)"
+    case adrenoHigh = "Snapdragon 8 Gen 2/3 (Adreno 740/750)"
+    case adrenoMid = "Snapdragon Mid (Adreno 6xx/7xx)"
+    case xclipse = "Exynos Xclipse (AMD RDNA)"
+    case unsupportedMali = "Mali / PowerVR (Sem Texturas BC)"
+    
+    public var id: String { rawValue }
+
+    public var rank: Int {
+        switch self {
+        case .adrenoMid: return 1
+        case .adrenoHigh: return 2
+        case .adrenoElite: return 3
+        case .xclipse: return 2
+        case .unsupportedMali: return 99
+        }
+    }
+
+    public static func < (lhs: AndroidGpuTier, rhs: AndroidGpuTier) -> Bool {
+        lhs.rank < rhs.rank
+    }
+    
+    public var shortName: String {
+        switch self {
+        case .adrenoElite: return "Adreno 830"
+        case .adrenoHigh: return "Adreno 7xx"
+        case .adrenoMid: return "Adreno 6xx"
+        case .xclipse: return "Xclipse"
+        case .unsupportedMali: return "Mali (N/A)"
+        }
+    }
+    
+    public var isSupported: Bool {
+        self != .unsupportedMali
+    }
+}
+
 public struct CompatibleGameItem: Identifiable, Hashable {
     public var id: String { titleId }
     public let title: String
@@ -143,6 +182,8 @@ public struct CompatibleGameItem: Identifiable, Hashable {
     public let readmeRelPath: String
     public let macReq: String
     public let iosReq: String
+    public let androidReq: String
+    public let androidGpuTier: AndroidGpuTier
     public let storageReq: String
     public let minRamGB: Int
     public let minChipTier: IphoneChipTier
@@ -156,6 +197,10 @@ public struct CompatibleGameItem: Identifiable, Hashable {
     public var isSwitch1: Bool {
         !isSwitch2
     }
+
+    public var isAndroidSupported: Bool {
+        isSwitch1 && androidGpuTier.isSupported
+    }
     
     public init(
         title: String,
@@ -167,6 +212,8 @@ public struct CompatibleGameItem: Identifiable, Hashable {
         readmeRelPath: String,
         macReq: String = "Mac: 8GB RAM",
         iosReq: String = "iPhone: A16+ (6GB)",
+        androidReq: String = "Android: Snapdragon 8 Gen 2+ (Adreno)",
+        androidGpuTier: AndroidGpuTier = .adrenoHigh,
         storageReq: String = "HD: ~6 GB",
         minRamGB: Int = 8,
         minChipTier: IphoneChipTier = .a17Pro,
@@ -182,6 +229,8 @@ public struct CompatibleGameItem: Identifiable, Hashable {
         self.readmeRelPath = readmeRelPath
         self.macReq = macReq
         self.iosReq = iosReq
+        self.androidReq = androidReq
+        self.androidGpuTier = androidGpuTier
         self.storageReq = storageReq
         self.minRamGB = minRamGB
         self.minChipTier = minChipTier

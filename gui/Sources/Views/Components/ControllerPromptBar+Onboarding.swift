@@ -15,6 +15,9 @@ extension ControllerPromptBar {
         case .language:
             dpadPill(glyph: "D-Pad", action: viewModel.tr("onboarding.prompt_choose_lang"))
             controllerPill(glyph: onboardingConfirmGlyph, action: viewModel.tr("onboarding.continue"), color: brandAColor)
+        case .targetPlatforms:
+            controllerPill(glyph: onboardingConfirmGlyph, action: viewModel.tr("onboarding.continue"), color: brandAColor)
+            controllerPill(glyph: onboardingCancelGlyph, action: viewModel.tr("onboarding.back"), color: brandBColor)
         case .dependenciesOverview:
             controllerPill(glyph: onboardingConfirmGlyph, action: viewModel.tr("onboarding.install_button"), color: brandAColor)
             controllerPill(glyph: onboardingCancelGlyph, action: viewModel.tr("onboarding.back"), color: brandBColor)
@@ -39,6 +42,9 @@ extension ControllerPromptBar {
         case .language:
             keyboardKeyBadge(glyph: "←/→/↑/↓", action: viewModel.tr("onboarding.prompt_choose_lang"))
             keyboardKeyBadge(glyph: "⏎", action: viewModel.tr("onboarding.continue"))
+        case .targetPlatforms:
+            keyboardKeyBadge(glyph: "⏎", action: viewModel.tr("onboarding.continue"))
+            keyboardKeyBadge(glyph: "Esc", action: viewModel.tr("onboarding.back"))
         case .dependenciesOverview:
             keyboardKeyBadge(glyph: "⏎", action: viewModel.tr("onboarding.install_button"))
             keyboardKeyBadge(glyph: "Esc", action: viewModel.tr("onboarding.back"))

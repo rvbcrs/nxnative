@@ -242,9 +242,128 @@ extension SystemDetector {
         
         // 10. glslangValidator
         if let glslangPath = findBinary("glslangValidator") {
-            prereqs.glslang = DependencyStatus(id: "glslang", name: "glslang", isAvailable: true, details: "Installed (\(glslangPath))", recommendation: nil, installCommand: "brew install glslang", repairCommand: "brew reinstall glslang", uninstallCommand: "brew uninstall glslang", isProtected: false)
+            prereqs.glslang = DependencyStatus(id: "glslang", name: "glslang", isAvailable: true, details: "Installed (\(glslangPath))", recommendation: nil, installCommand: "brew install glslang", repairCommand: "brew reinstall glslang", uninstallCommand: "brew uninstall glslang", isProtected: false, downloadSizeBadge: "~25 MB", installedSizeBadge: "~60 MB", category: .core)
         } else {
-            prereqs.glslang = DependencyStatus(id: "glslang", name: "glslang", isAvailable: false, details: "Not Found", recommendation: brewMissingRec(for: "glslang"), installCommand: "brew install glslang", repairCommand: "brew reinstall glslang", uninstallCommand: "brew uninstall glslang", isProtected: false)
+            prereqs.glslang = DependencyStatus(id: "glslang", name: "glslang", isAvailable: false, details: "Not Found", recommendation: brewMissingRec(for: "glslang"), installCommand: "brew install glslang", repairCommand: "brew reinstall glslang", uninstallCommand: "brew uninstall glslang", isProtected: false, downloadSizeBadge: "~25 MB", installedSizeBadge: "~60 MB", category: .core)
+        }
+
+        // 11. Android Platform-Tools (adb)
+        let userHome = fm.homeDirectoryForCurrentUser.path
+        let adbSearchPaths = [
+            findBinary("adb"),
+            "\(userHome)/Library/Application Support/nx2android/toolchains/platform-tools/adb",
+            "\(userHome)/Library/Android/sdk/platform-tools/adb",
+            "/opt/homebrew/bin/adb",
+            "/usr/local/bin/adb"
+        ].compactMap { $0 }
+
+        var detectedAdb: String? = nil
+        for path in adbSearchPaths where fm.fileExists(atPath: path) {
+            detectedAdb = path
+            break
+        }
+
+        if let adbPath = detectedAdb {
+            let adbVer = runQuickCommand(adbPath, args: ["version"])
+            let firstLine = adbVer.output.components(separatedBy: .newlines).first ?? "Installed"
+            prereqs.androidAdb = DependencyStatus(
+                id: "android_adb",
+                name: "Android Platform-Tools (adb)",
+                isAvailable: true,
+                details: "\(firstLine) (\(adbPath))",
+                recommendation: nil,
+                installCommand: prereqs.androidAdb.installCommand,
+                repairCommand: prereqs.androidAdb.repairCommand,
+                uninstallCommand: prereqs.androidAdb.uninstallCommand,
+                isProtected: false,
+                downloadSizeBadge: "~15 MB",
+                installedSizeBadge: "~50 MB",
+                category: .android
+            )
+        } else {
+            prereqs.androidAdb = DependencyStatus(
+                id: "android_adb",
+                name: "Android Platform-Tools (adb)",
+                isAvailable: false,
+                details: "Not Found",
+                recommendation: isHomebrewInstalled ? "Install via Homebrew or click Install (~15 MB)" : "Click Install to download (~15 MB)",
+                installCommand: prereqs.androidAdb.installCommand,
+                repairCommand: prereqs.androidAdb.repairCommand,
+                uninstallCommand: prereqs.androidAdb.uninstallCommand,
+                isProtected: false,
+                downloadSizeBadge: "~15 MB",
+                installedSizeBadge: "~50 MB",
+                category: .android
+            )
+        }
+
+        // 12. Android NDK (r27c)
+        let envNdk = ProcessInfo.processInfo.environment["ANDROID_NDK_HOME"]
+        let ndkSearchCandidates = [
+            envNdk,
+            "\(userHome)/Library/Application Support/nx2android/toolchains/android-ndk-r27c",
+            "\(userHome)/Library/Android/sdk/ndk/27.2.12479018",
+            "\(userHome)/Library/Android/sdk/ndk/27.1.12297006",
+            "\(userHome)/Library/Android/sdk/ndk/27.0.12077973"
+        ].compactMap { $0 }
+
+        var detectedNdkPath: String? = nil
+        var detectedNdkVer: String? = nil
+
+        func readNdkRevision(at dir: String) -> String? {
+            let props = URL(fileURLWithPath: dir).appendingPathComponent("source.properties").path
+            guard fm.fileExists(atPath: props),
+                  let content = try? String(contentsOfFile: props, encoding: .utf8) else { return nil }
+            for line in content.components(separatedBy: .newlines) {
+                if line.starts(with: "Pkg.Revision") {
+                    let parts = line.components(separatedBy: "=")
+                    if parts.count > 1 {
+                        return parts[1].trimmingCharacters(in: .whitespaces)
+                    }
+                }
+            }
+            return nil
+        }
+
+        for path in ndkSearchCandidates where fm.fileExists(atPath: path) {
+            if let rev = readNdkRevision(at: path) {
+                detectedNdkPath = path
+                detectedNdkVer = rev
+                break
+            }
+        }
+
+        if let ndkPath = detectedNdkPath, let rev = detectedNdkVer {
+            let isR27 = rev.starts(with: "27.")
+            prereqs.androidNdk = DependencyStatus(
+                id: "android_ndk",
+                name: "Android NDK (r27c)",
+                isAvailable: isR27,
+                details: isR27 ? "v\(rev) (\(ndkPath))" : "v\(rev) (Tested with r27c / 27.x)",
+                recommendation: isR27 ? nil : "Host is built and qualified for NDK r27c. Other versions may produce build errors.",
+                installCommand: prereqs.androidNdk.installCommand,
+                repairCommand: prereqs.androidNdk.repairCommand,
+                uninstallCommand: prereqs.androidNdk.uninstallCommand,
+                isProtected: false,
+                downloadSizeBadge: "~1.1 GB",
+                installedSizeBadge: "~2.6 GB",
+                category: .android
+            )
+        } else {
+            prereqs.androidNdk = DependencyStatus(
+                id: "android_ndk",
+                name: "Android NDK (r27c)",
+                isAvailable: false,
+                details: "Not Found",
+                recommendation: "Required only for compiling Android APKs (~1.1 GB download / ~2.6 GB disk).",
+                installCommand: prereqs.androidNdk.installCommand,
+                repairCommand: prereqs.androidNdk.repairCommand,
+                uninstallCommand: prereqs.androidNdk.uninstallCommand,
+                isProtected: false,
+                downloadSizeBadge: "~1.1 GB",
+                installedSizeBadge: "~2.6 GB",
+                category: .android
+            )
         }
 
         // Finalize Homebrew status: only optional if brew-managed tools are all already satisfied

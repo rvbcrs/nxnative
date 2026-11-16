@@ -24,6 +24,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
     public var ootResolutionPreset: String // "normal" (DM_RES_PRESET=0) or "potato" (DM_RES_PRESET=1)
     public var ootExperimentalFrameGen: Bool // default false (Stage-1 Frame Blend 120 Hz DM_FRAMEGEN)
     public var ootFrameGenMaxK: Int // 2 = fixed 2x cadence, 4 = adaptive 2x-4x cadence
+    public var ootMotionBlur: Bool // default true (camera motion blur DM_OOT_MOTION_BLUR: 1 = original, 0 = disabled)
 
     public static let minTempBytesForGuestFile: Int64 = 12 * 1024 * 1024 * 1024 // 12 GB safety margin (engine requires >= 10 GB)
 
@@ -130,7 +131,8 @@ public struct GameRuntimeConfig: Codable, Equatable {
         oot16GBRamMode: Bool = GameRuntimeConfig.default16GBRamMode,
         ootResolutionPreset: String = "normal",
         ootExperimentalFrameGen: Bool = false,
-        ootFrameGenMaxK: Int = 4
+        ootFrameGenMaxK: Int = 4,
+        ootMotionBlur: Bool = true
     ) {
         self.enable60FPS = enable60FPS
         self.enableMetalHUD = enableMetalHUD
@@ -152,6 +154,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.ootResolutionPreset = ootResolutionPreset
         self.ootExperimentalFrameGen = ootExperimentalFrameGen
         self.ootFrameGenMaxK = ootFrameGenMaxK
+        self.ootMotionBlur = ootMotionBlur
     }
     
     public init(from decoder: Decoder) throws {
@@ -176,6 +179,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         self.ootResolutionPreset = try container.decodeIfPresent(String.self, forKey: .ootResolutionPreset) ?? "normal"
         self.ootExperimentalFrameGen = try container.decodeIfPresent(Bool.self, forKey: .ootExperimentalFrameGen) ?? false
         self.ootFrameGenMaxK = try container.decodeIfPresent(Int.self, forKey: .ootFrameGenMaxK) ?? 4
+        self.ootMotionBlur = try container.decodeIfPresent(Bool.self, forKey: .ootMotionBlur) ?? true
     }
 
     public static func languageDisplayInfo(for code: String) -> (flag: String, name: String, code: String) {
@@ -214,6 +218,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
             if ootGfxScaleTier != other.ootGfxScaleTier { return false }
             if oot16GBRamMode != other.oot16GBRamMode { return false }
             if ootResolutionPreset != other.ootResolutionPreset { return false }
+            if ootMotionBlur != other.ootMotionBlur { return false }
         }
         return true
     }
@@ -235,6 +240,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
             self.ootMicrophone = other.ootMicrophone
             self.oot16GBRamMode = other.oot16GBRamMode
             self.ootResolutionPreset = other.ootResolutionPreset
+            self.ootMotionBlur = other.ootMotionBlur
         }
     }
 
@@ -246,6 +252,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         "DM_FIXED_SCALE",
         "DM_GFX_SCALE",
         "DM_MIC",
+        "DM_OOT_MOTION_BLUR",
         "DM_NVN_COND_CONSERVATIVE",
         "DM_TEX_RELEASE",
         "DM_FPS_HOLD",
@@ -283,6 +290,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
             ("DM_FIXED_SCALE", String(format: "%.2f", locale: posixLocale, ootFixedScale)),
             ("DM_GFX_SCALE", "\(clampedScaleTier)"),
             ("DM_MIC", ootMicrophone ? "1" : "0"),
+            ("DM_OOT_MOTION_BLUR", ootMotionBlur ? "1" : "0"),
             ("DM_NVN_COND_CONSERVATIVE", "1"),
             ("DM_FPS_HOLD", "off"),
             ("DM_THERMAL_CAP", "0"),
@@ -441,7 +449,8 @@ public struct GameRuntimeConfig: Codable, Equatable {
             oot16GBRamMode: default16GBRamMode, // Auto-enable guarded DM_GUEST_FILE on <= 16 GB RAM Macs (DM_TEX_RELEASE=0)
             ootResolutionPreset: "normal",
             ootExperimentalFrameGen: false,
-            ootFrameGenMaxK: 4
+            ootFrameGenMaxK: 4,
+            ootMotionBlur: true
         )
     }
     
@@ -721,6 +730,8 @@ public struct GameRuntimeConfig: Codable, Equatable {
                 }
             case "DM_MIC":
                 config.ootMicrophone = (val == "1")
+            case "DM_OOT_MOTION_BLUR":
+                config.ootMotionBlur = (val != "0")
             case "DM_RES_PRESET":
                 config.ootResolutionPreset = (val == "1") ? "potato" : "normal"
             case "DM_TEX_RELEASE":

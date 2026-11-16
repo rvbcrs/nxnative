@@ -3,6 +3,7 @@ import SwiftUI
 struct GameSettingsControllerSection: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var profileManager = InputProfileManager.shared
+    public var game: PortedGame? = nil
     let rowIndex: Int
 
     private var configuredSlots: [Int] {
@@ -72,6 +73,22 @@ struct GameSettingsControllerSection: View {
 
             if isEnabled {
                 Divider().background(Color.white.opacity(0.12))
+
+                if let g = game {
+                    HStack(spacing: 6) {
+                        Image(systemName: g.isSwitch2 ? "cursorarrow.rays" : "gamecontroller.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(g.isSwitch2 ? Color(red: 0.20, green: 0.85, blue: 0.50) : NXTheme.secondary)
+                        Text(g.isSwitch2 ? viewModel.tr("settings_modal.mouse_switch2_badge") : viewModel.tr("settings_modal.mouse_switch1_badge"))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.06))
+                    .cornerRadius(7)
+                }
 
                 // Header: Configured Controllers Counter + Add Button (+)
                 HStack(alignment: .center) {

@@ -355,6 +355,12 @@ void dm_fps_state_apply(void) {
     const char *dr = getenv("DM_DYNAMIC_RESOLUTION"); uint32_t dyn = dr && !strcmp(dr, "1");
     if (dr && strcmp(dr, "0") && strcmp(dr, "1")) LOG("[RED] DM_DYNAMIC_RESOLUTION=%s: must be 0 or 1; keeping full resolution", dr);
     memcpy(dm_fps_state + 0x40, &dyn, sizeof dyn);
+    // OoT camera motion blur (0400486024DEC000 v131072: dm/games/0400486024DEC000/patches.py): DM_OOT_MOTION_BLUR=0 disables aglMotionBlur; 1 or unset keeps the game's original behavior.
+    // State +0x68 u32: 1 = disable, 0 = enabled (so zero-initialized state keeps the game's original behavior).
+    const char *mb = getenv("DM_OOT_MOTION_BLUR"); uint32_t mb_off = mb && !strcmp(mb, "0");
+    if (mb && strcmp(mb, "0") && strcmp(mb, "1")) LOG("[RED] DM_OOT_MOTION_BLUR=%s: must be 0 or 1; keeping camera motion blur enabled", mb);
+    memcpy(dm_fps_state + 0x68, &mb_off, sizeof mb_off);
+    if (mb_off) LOG("%s: camera motion blur disabled (DM_OOT_MOTION_BLUR=0)", g_fps_mod);
     // Screen shape: DM_SCREEN_ASPECT, the screen's width / height between 1.3 and 1.77, makes the builds with screen-shape stubs
     // (Breath of the Wild 1.9.0's patches.py) render that shape: the output keeps its width (1920) and takes the height that gives the ratio, a multiple of 48 so the
     // 2/3-size layout space (1280 wide) stays whole: 1.43 → 1920x1344 and 1280x896. State +0x48 u32 output height, +0x4c u32 layout height, +0x50 its float; 0 = 16:9
@@ -834,6 +840,21 @@ static uint8_t *slurp(const char *path, size_t *n) {
     close(fd); *n = st.st_size; return p;
 }
 
+// In-memory compatibility fallback for already-ported macOS Ocarina of Time v131072 bundles whose main.patched.bin predates the patches.py motion_blur stub.
+// Runs on writable anonymous pages strictly before mprotect seals text as PROT_READ | PROT_EXEC, leaving main.patched.bin untouched on disk.
+static void oot_motion_blur_hotpatch(module_t *m) {
+    if (strcmp(m->name, "main") != 0 || strcmp(m->build_id, "e0f3ccfaf50065ae4ea01eb5aeb13b1a") != 0) return;
+    const char *mb = getenv("DM_OOT_MOTION_BLUR");
+    if (!mb || strcmp(mb, "0") != 0) return;
+    if (m->text_end <= 0x25e9b0) return;
+    uint32_t *anchor = (uint32_t *)(m->base + 0x25e998);
+    uint32_t *site = (uint32_t *)(m->base + 0x25e9ac);
+    if (*anchor == 0xf94cfac8u && *site == 0xb5004060u) {
+        *site = 0xd503201fu;   // nop: skip aglMotionBlur setup at main+0x25f1b8
+        LOG("main: camera motion blur disabled in memory for pre-patched build (DM_OOT_MOTION_BLUR=0)");
+    }
+}
+
 // Seal the code area immediately after copying into anonymous pages (16 KB pages): [0, text_end) and the patch area are read-only+execute, and from then on any write to the code area crashes on the spot;
 // what lies between (ro and data on the same page can only go together) is writable
 static void map_image(module_t *m, const char *dir) {
@@ -852,6 +873,7 @@ static void map_image(module_t *m, const char *dir) {
         m->base = a + pre;
         memcpy(m->base, raw, fl); memcpy(a, raw + fl, sz - bl - fl); if (bl) memcpy(m->base + m->back_off, raw + sz - bl, bl);
         free(raw); install_key_page(m);
+        oot_motion_blur_hotpatch(m);
         if (bl && mprotect(m->base + m->back_off, bl, PROT_READ | PROT_EXEC)) die("%s mprotect back patch", m->name);
         uint64_t rx = (m->text_end + 0x3FFF) & ~0x3FFFull;
         if (mprotect(m->base, rx, PROT_READ | PROT_EXEC)) die("%s mprotect text", m->name);
@@ -864,6 +886,7 @@ static void map_image(module_t *m, const char *dir) {
     m->base = mmap(slot, m->size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | (slot ? MAP_FIXED : 0), -1, 0);
     if (m->base == MAP_FAILED) die("%s mmap", m->name);
     memcpy(m->base, raw, sz); free(raw); install_key_page(m);
+    oot_motion_blur_hotpatch(m);
     uint64_t rx = (m->text_end + 0x3FFF) & ~0x3FFFull;
     if (mprotect(m->base, rx, PROT_READ | PROT_EXEC)) die("%s mprotect text", m->name);
     uint64_t po = m->patch_off & ~0x3FFFull;

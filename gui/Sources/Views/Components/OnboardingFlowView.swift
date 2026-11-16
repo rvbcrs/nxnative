@@ -39,6 +39,9 @@ public struct OnboardingFlowView: View {
                             case .language:
                                 languageStepView
                                     .transition(stepTransition)
+                            case .targetPlatforms:
+                                targetPlatformsStepView
+                                    .transition(stepTransition)
                             case .dependenciesOverview:
                                 dependenciesOverviewStepView
                                     .transition(stepTransition)
@@ -53,7 +56,7 @@ public struct OnboardingFlowView: View {
                         .id(viewModel.onboardingStep)
                         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: viewModel.onboardingStep)
                     }
-                    .frame(maxWidth: viewModel.onboardingStep == .language ? 740 : 620)
+                    .frame(maxWidth: (viewModel.onboardingStep == .language || viewModel.onboardingStep == .targetPlatforms) ? 740 : 620)
                 }
 
                 Spacer(minLength: 12)
@@ -256,7 +259,160 @@ public struct OnboardingFlowView: View {
         }
     }
 
-    // MARK: - Step 2: Dependencies Overview & Total Weight
+    // MARK: - Step 2: Target Platforms Selection
+
+    private var targetPlatformsStepView: some View {
+        VStack(spacing: 22) {
+            VStack(spacing: 10) {
+                Image(systemName: "square.grid.3x3.topleft.filled")
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(NXTheme.primaryGradient)
+                    .padding(14)
+                    .nxGlassCard(cornerRadius: 20, tint: NXTheme.primary, isNested: true)
+
+                Text(viewModel.tr("onboarding.platforms_title"))
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .foregroundColor(NXTheme.textPrimary)
+                    .multilineTextAlignment(.center)
+
+                Text(viewModel.tr("onboarding.platforms_desc"))
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundColor(NXTheme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+                    .frame(maxWidth: 520)
+            }
+
+            VStack(spacing: 12) {
+                platformCheckboxRow(
+                    platform: .macApp,
+                    icon: "macbook.and.display",
+                    title: viewModel.tr("port_modal.platform_mac_title"),
+                    desc: viewModel.tr("onboarding.platform_mac_desc"),
+                    footprint: "~1.9 GB download"
+                )
+
+                platformCheckboxRow(
+                    platform: .ios,
+                    icon: "iphone.and.arrow.forward",
+                    title: viewModel.tr("port_modal.platform_ios_title"),
+                    desc: viewModel.tr("onboarding.platform_ios_desc"),
+                    footprint: "+20 MB (libimobiledevice)"
+                )
+
+                platformCheckboxRow(
+                    platform: .android,
+                    icon: "candybarphone",
+                    title: viewModel.tr("port_modal.platform_android_title"),
+                    desc: viewModel.tr("onboarding.platform_android_desc"),
+                    footprint: "+1.12 GB (Android NDK & adb)"
+                )
+            }
+            .frame(maxWidth: 520)
+
+            HStack(spacing: 14) {
+                Button(action: {
+                    viewModel.goBackOnboardingStep()
+                }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(viewModel.tr("onboarding.back"))
+                    }
+                    .frame(minWidth: 110)
+                }
+                .buttonStyle(NXSecondaryButtonStyle())
+                .nxNoFocusRing()
+
+                Button(action: {
+                    viewModel.advanceOnboardingStep()
+                }) {
+                    HStack(spacing: 8) {
+                        Text(viewModel.tr("onboarding.continue"))
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 13, weight: .bold))
+                    }
+                    .frame(minWidth: 160)
+                }
+                .buttonStyle(NXPrimaryButtonStyle())
+                .nxNoFocusRing()
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    private func platformCheckboxRow(
+        platform: TargetPlatform,
+        icon: String,
+        title: String,
+        desc: String,
+        footprint: String
+    ) -> some View {
+        let isSelected = viewModel.selectedOnboardingPlatforms.contains(platform)
+
+        return Button(action: {
+            viewModel.toggleOnboardingPlatform(platform)
+        }) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(isSelected ? NXTheme.primary : NXTheme.glassSurfaceElevated.opacity(0.8))
+                        .frame(width: 24, height: 24)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(isSelected ? Color.white.opacity(0.3) : NXTheme.borderSubtle, lineWidth: 1)
+                        )
+
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                }
+
+                Image(systemName: icon)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(isSelected ? (NXTheme.isNeonBlack ? .white : NXTheme.primary) : NXTheme.textSecondary)
+                    .frame(width: 28)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(title)
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .foregroundColor(NXTheme.textPrimary)
+
+                        Text(footprint)
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .foregroundColor(NXTheme.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(NXTheme.glassSurfaceElevated.opacity(0.85))
+                            .clipShape(Capsule())
+                    }
+
+                    Text(desc)
+                        .font(.system(size: 11.5))
+                        .foregroundColor(NXTheme.textSecondary)
+                        .lineLimit(2)
+                }
+
+                Spacer(minLength: 4)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(NXPressableButtonStyle())
+        .nxGlassInteractive(
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous),
+            tint: NXTheme.primary,
+            isSelected: isSelected
+        )
+        .nxNoFocusRing()
+    }
+
+    // MARK: - Step 3: Dependencies Overview & Total Weight
 
     private var dependenciesOverviewStepView: some View {
         VStack(spacing: 24) {

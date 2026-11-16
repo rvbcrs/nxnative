@@ -163,6 +163,9 @@ extension AppViewModel {
             self.isCompatibilityFromOnline = isOnline
             self.compatibilityLastUpdated = Date()
             self.isLoadingCompatibility = false
+            if !self.cloudSources.isEmpty {
+                self.syncCloudSources()
+            }
         }
     }
     

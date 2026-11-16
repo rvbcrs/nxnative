@@ -150,6 +150,27 @@ def fixed_resolution(ctx):
     ctx.capabilities.add('FIXED_RESOLUTION')
 
 
+# Camera motion blur (DM_OOT_MOTION_BLUR=0 sets state +0x68 to 1; 0 keeps the game's original behavior).
+# Inside the scene post-process dispatcher (main+0x25e840), main+0x25e9ac branches to the aglMotionBlur setup at main+0x25f1b8 when x0 != 0.
+def motion_blur(ctx):
+    site = 0x25e9ac
+    ctx.site(site, '604000b5')  # cbnz x0, #0x25f1b8
+    start = ctx.here()
+    ctx.emit(0xa9bf47f0)  # stp x16, x17, [sp, #-16]!
+    ctx.emit(ADRP(16, ctx.here(), ctx.state))
+    for word in (
+        0xb9406a11,  # ldr w17, [x16, #0x68]: 1 = disable motion blur
+        0x35000091,  # cbnz w17, skip (+4 -> ldp)
+        0xa8c147f0,  # ldp x16, x17, [sp], #16
+        0xb4000060,  # cbz x0, skip_no_ldp (+3 -> b site+4)
+    ):
+        ctx.emit(word)
+    ctx.emit(B(ctx.here(), 0x25f1b8))
+    ctx.emit(0xa8c147f0)  # skip: ldp x16, x17, [sp], #16
+    ctx.emit(B(ctx.here(), site + 4))
+    ctx.put(site, [B(site, start)], 'camera motion blur: skip aglMotionBlur when state +0x68 is set (DM_OOT_MOTION_BLUR=0)')
+
+
 def v131072(ctx):
     ctx.base = 0x6e6be0
     ctx.others = {
@@ -159,6 +180,7 @@ def v131072(ctx):
     frame_step(ctx)
     render_scale(ctx)
     fixed_resolution(ctx)
+    motion_blur(ctx)
 
 
 FRAME_STEP = {'e0f3ccfaf50065ae4ea01eb5aeb13b1a': v131072}
@@ -236,4 +258,8 @@ BINDING = [
     {'what': 'dynamic resolution: full size, or a climb on the load measured at each level', 'now': 'game', 'goal': 'game', 'purpose': 'rendering',
      'why': "the game's own dynamic-resolution level function and update, found by their functions' fingerprints on any build that keeps both; switchable (DM_DYNAMIC_RESOLUTION)",
      'checked': 'v131072 main: one function with each fingerprint (the level function a leaf, x2..x11 / x16 / x17 / s0..s2 free), its callers, the update and the controller fields read by disassembly, the fields read in play (2026-11-08); the climb run natively against a model of the update and in play to full size (2026-11-09)'},
+    {'what': 'camera motion blur toggle (aglMotionBlur)', 'now': 'build', 'goal': 'game', 'purpose': 'rendering',
+     'why': "skips the scene post-process dispatcher's branch to aglMotionBlur when DM_OOT_MOTION_BLUR=0 (state +0x68)",
+     'blocked': 'the branch site at main+0x25e9ac and aglMotionBlur call at main+0x25f1fc are verified for this main build only',
+     'checked': 'v131072 main E0F3CCFAF50065AE4EA01EB5AEB13B1A, post-process dispatcher main+0x25e840 and aglMotionBlur main+0x355aa80 read by disassembly (2026-11-16)'},
 ]

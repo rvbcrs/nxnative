@@ -75,6 +75,20 @@ build_app_bundle() {
     chmod +x "$APP_BUNDLE/Contents/MacOS/NXNativeGUI"
     strip -x "$APP_BUNDLE/Contents/MacOS/NXNativeGUI" 2>/dev/null || true
     
+    # Compila String Catalog (.xcstrings) para recursos .lproj do bundle
+    if [ -f "$GUI_DIR/Sources/Resources/Localizable.xcstrings" ]; then
+        echo "==> Compilando String Catalog para recursos do bundle..."
+        xcrun xcstringstool compile "$GUI_DIR/Sources/Resources/Localizable.xcstrings" \
+            --output-directory "$APP_BUNDLE/Contents/Resources"
+    fi
+
+    # Copia bundle de recursos SPM se gerado pelo build (suporte Bundle.module)
+    SPM_BUNDLE="$(find "$GUI_DIR/.build" -name "NXNativeGUI_NXNativeGUI.bundle" 2>/dev/null | head -n 1)"
+    if [ -n "$SPM_BUNDLE" ] && [ -d "$SPM_BUNDLE" ]; then
+        echo "==> Copiando bundle SPM para Resources..."
+        cp -R "$SPM_BUNDLE" "$APP_BUNDLE/Contents/Resources/"
+    fi
+    
     if [ -d "$GUI_DIR/Resources" ]; then
         # Copy primary icon sets and menu bar icons (avoid redundant 1024x1024 iOS PNG clones)
         cp "$GUI_DIR/Resources/"*.icns "$APP_BUNDLE/Contents/Resources/" 2>/dev/null || true
@@ -168,9 +182,9 @@ build_app_bundle() {
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.2.7</string>
+    <string>2.2.8</string>
     <key>CFBundleVersion</key>
-    <string>53</string>
+    <string>54</string>
     <key>NXBuildCommit</key>
     <string>$BUILD_COMMIT</string>
     <key>LSMinimumSystemVersion</key>

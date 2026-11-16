@@ -5,17 +5,20 @@ public struct CompatibleGameGridCard: View {
     public let item: CompatibleGameItem
     public let isCardFocused: Bool
     public let focusedButton: CompatibilityButtonFocus?
+    public let viewModel: AppViewModel?
     public let onNotes: () -> Void
     
     public init(
         item: CompatibleGameItem,
         isCardFocused: Bool = false,
         focusedButton: CompatibilityButtonFocus? = nil,
+        viewModel: AppViewModel? = nil,
         onNotes: @escaping () -> Void = {}
     ) {
         self.item = item
         self.isCardFocused = isCardFocused
         self.focusedButton = focusedButton
+        self.viewModel = viewModel
         self.onNotes = onNotes
     }
     
@@ -82,30 +85,77 @@ public struct CompatibleGameGridCard: View {
                             .clipShape(RoundedRectangle(cornerRadius: 3.5))
                     }
                     
-                    Text(item.iosReq)
-                        .font(.system(size: 7.5, weight: .medium, design: .rounded))
-                        .padding(.horizontal, 4.5)
-                        .padding(.vertical, 1.5)
-                        .background(Color.orange.opacity(0.35))
-                        .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                    HStack(spacing: 3) {
+                        Text(item.iosReq)
+                            .font(.system(size: 7.5, weight: .medium, design: .rounded))
+                            .padding(.horizontal, 4.5)
+                            .padding(.vertical, 1.5)
+                            .background(Color.orange.opacity(0.35))
+                            .foregroundColor(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                        
+                        if item.isAndroidSupported {
+                            Text("🤖 \(item.androidGpuTier.shortName)")
+                                .font(.system(size: 7.5, weight: .medium, design: .rounded))
+                                .padding(.horizontal, 4.5)
+                                .padding(.vertical, 1.5)
+                                .background(Color.green.opacity(0.35))
+                                .foregroundColor(.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                        }
+                    }
                 }
                 .frame(height: 32, alignment: .leading)
                 
                 Divider().opacity(0.2)
                 
-                // MARK: - Footer: Action Button (Notes only, Port Game removed)
-                HStack {
+                // MARK: - Footer: Action Button (Download if available in cloud + Notes)
+                HStack(spacing: 5) {
+                    if let vm = viewModel {
+                        let tid = item.titleId.uppercased()
+                        if let task = vm.downloadTaskForGame(titleId: tid) {
+                            HStack(spacing: 4) {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                Text(String(format: "%.0f%%", task.progress * 100))
+                                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                    .foregroundColor(NXTheme.primary)
+                                Button(action: {
+                                    vm.cancelCloudDownload(titleId: tid)
+                                }) {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 9))
+                                        .foregroundColor(NXTheme.textMuted)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(NXTheme.glassSurfaceElevated.opacity(0.60))
+                            .clipShape(Capsule())
+                        } else {
+                            let streams = vm.streamsForGame(titleId: tid)
+                            Button(action: {
+                                SoundEffectService.shared.play(.click)
+                                vm.selectedGameForStreams = item
+                            }) {
+                                Image(systemName: streams.isEmpty ? "bolt.horizontal" : "bolt.horizontal.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(streams.isEmpty ? NXTheme.textSecondary : NXTheme.primary)
+                            }
+                            .buttonStyle(NXSecondaryButtonStyle())
+                            .controlSize(.mini)
+                            .help(streams.isEmpty ? "Ver torrents ou colar magnet para este jogo" : "\(streams.count) torrent(s) disponível(is)")
+                        }
+                    }
+
                     if item.githubUrl != nil {
                         Button(action: {
                             SoundEffectService.shared.play(.click)
                             onNotes()
                         }) {
-                            HStack(spacing: 3) {
-                                Text(L10n.t("compatibility.notes"))
-                                Image(systemName: "arrow.up.right")
-                            }
-                            .font(.system(size: 9.5, weight: .semibold))
+                            Image(systemName: "doc.text.fill")
+                                .font(.system(size: 10, weight: .semibold))
                         }
                         .buttonStyle(NXSecondaryButtonStyle())
                         .controlSize(.mini)
@@ -113,6 +163,7 @@ public struct CompatibleGameGridCard: View {
                             RoundedRectangle(cornerRadius: 6)
                                 .stroke(isCardFocused && focusedButton == .notes ? Color.white : Color.clear, lineWidth: 1.5)
                         )
+                        .help(L10n.t("compatibility.upstream_notes_help"))
                     }
                     
                     Spacer()

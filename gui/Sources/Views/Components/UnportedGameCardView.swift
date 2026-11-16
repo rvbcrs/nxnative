@@ -252,6 +252,37 @@ public struct UnportedGameCardView: View {
                     fallbackStroke: Color.white.opacity(0.20)
                 )
             }
+            
+            let tid = (game.titleId ?? "").uppercased()
+            if let task = viewModel.downloadTaskForGame(titleId: tid) {
+                HStack(spacing: max(1.5, 2.0 * cardScale)) {
+                    ProgressView()
+                        .controlSize(.mini)
+                    Text(String(format: "%.0f%%", task.progress * 100))
+                }
+                .font(.system(size: max(5.5, 8.0 * cardScale), weight: .bold, design: .monospaced))
+                .foregroundColor(.white)
+                .padding(.horizontal, max(3.0, 5.0 * cardScale))
+                .padding(.vertical, max(1.5, 2.5 * cardScale))
+                .nxGlassBar(
+                    in: Capsule(),
+                    tint: NXTheme.primary.opacity(0.85),
+                    fallbackFill: NXTheme.primary.opacity(0.90),
+                    fallbackStroke: Color.white.opacity(0.20)
+                )
+            } else if !tid.isEmpty && viewModel.cloudAvailableGames[tid] != nil {
+                Image(systemName: "icloud.and.arrow.down.fill")
+                    .font(.system(size: max(5.5, 8.0 * cardScale), weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, max(3.0, 5.0 * cardScale))
+                    .padding(.vertical, max(1.5, 2.5 * cardScale))
+                    .nxGlassBar(
+                        in: Capsule(),
+                        tint: NXTheme.primary.opacity(0.85),
+                        fallbackFill: NXTheme.primary.opacity(0.90),
+                        fallbackStroke: Color.white.opacity(0.20)
+                    )
+            }
         }
         .padding(max(4.0, 8.0 * cardScale))
     }

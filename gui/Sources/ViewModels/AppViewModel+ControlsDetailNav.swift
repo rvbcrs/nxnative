@@ -73,48 +73,107 @@ extension AppViewModel {
     internal func handleControlsMouseAction(_ action: GamepadAction) {
         let pm = InputProfileManager.shared
         var prof = pm.activeProfile
+        let maxFocus = (controlsMouseTab == 0) ? 5 : 6 // Switch 1 has 5 sub-items, Switch 2 has 6
         switch action {
         case .navigateUp:
             SoundEffectService.shared.play(.focus)
-            controlsMouseFocus = (controlsMouseFocus - 1 + 5) % 5
+            controlsMouseFocus = (controlsMouseFocus - 1 + maxFocus) % maxFocus
         case .navigateDown:
             SoundEffectService.shared.play(.focus)
-            controlsMouseFocus = (controlsMouseFocus + 1) % 5
+            controlsMouseFocus = (controlsMouseFocus + 1) % maxFocus
         case .navigateLeft:
-            if controlsMouseFocus == 1 {
+            if controlsMouseFocus == 0 {
                 SoundEffectService.shared.play(.click)
-                prof.mouseSensitivity = max(0.5, min(100.0, round((prof.mouseSensitivity - 0.5) * 10) / 10))
-                pm.updateProfile(prof)
-            } else if controlsMouseFocus == 4 {
-                SoundEffectService.shared.play(.click)
-                prof.mouseRightStickMode = (prof.mouseRightStickMode == "cursorLock") ? "rightDrag" : "cursorLock"
-                pm.updateProfile(prof)
+                controlsMouseTab = (controlsMouseTab == 0) ? 1 : 0
+            } else if controlsMouseTab == 0 {
+                if controlsMouseFocus == 1 {
+                    SoundEffectService.shared.play(.click)
+                    prof.mouseSensitivity = max(0.5, min(100.0, round((prof.mouseSensitivity - 0.5) * 10) / 10))
+                    pm.updateProfile(prof)
+                } else if controlsMouseFocus == 4 {
+                    SoundEffectService.shared.play(.click)
+                    prof.mouseRightStickMode = (prof.mouseRightStickMode == "cursorLock") ? "rightDrag" : "cursorLock"
+                    pm.updateProfile(prof)
+                }
+            } else {
+                if controlsMouseFocus == 1 {
+                    SoundEffectService.shared.play(.click)
+                    prof.mouseSwitch2PointerSpeed = max(0.2, min(5.0, round((prof.mouseSwitch2PointerSpeed - 0.1) * 10) / 10))
+                    pm.updateProfile(prof)
+                } else if controlsMouseFocus == 3 {
+                    SoundEffectService.shared.play(.click)
+                    prof.mouseSwitch2PrimaryButton = (prof.mouseSwitch2PrimaryButton == "left") ? "right" : "left"
+                    pm.updateProfile(prof)
+                } else if controlsMouseFocus == 4 {
+                    SoundEffectService.shared.play(.click)
+                    prof.mouseSwitch2Side = (prof.mouseSwitch2Side == "right") ? "left" : "right"
+                    pm.updateProfile(prof)
+                }
             }
         case .navigateRight:
-            if controlsMouseFocus == 1 {
+            if controlsMouseFocus == 0 {
                 SoundEffectService.shared.play(.click)
-                prof.mouseSensitivity = max(0.5, min(100.0, round((prof.mouseSensitivity + 0.5) * 10) / 10))
-                pm.updateProfile(prof)
-            } else if controlsMouseFocus == 4 {
-                SoundEffectService.shared.play(.click)
-                prof.mouseRightStickMode = (prof.mouseRightStickMode == "cursorLock") ? "rightDrag" : "cursorLock"
-                pm.updateProfile(prof)
+                controlsMouseTab = (controlsMouseTab == 0) ? 1 : 0
+            } else if controlsMouseTab == 0 {
+                if controlsMouseFocus == 1 {
+                    SoundEffectService.shared.play(.click)
+                    prof.mouseSensitivity = max(0.5, min(100.0, round((prof.mouseSensitivity + 0.5) * 10) / 10))
+                    pm.updateProfile(prof)
+                } else if controlsMouseFocus == 4 {
+                    SoundEffectService.shared.play(.click)
+                    prof.mouseRightStickMode = (prof.mouseRightStickMode == "cursorLock") ? "rightDrag" : "cursorLock"
+                    pm.updateProfile(prof)
+                }
+            } else {
+                if controlsMouseFocus == 1 {
+                    SoundEffectService.shared.play(.click)
+                    prof.mouseSwitch2PointerSpeed = max(0.2, min(5.0, round((prof.mouseSwitch2PointerSpeed + 0.1) * 10) / 10))
+                    pm.updateProfile(prof)
+                } else if controlsMouseFocus == 3 {
+                    SoundEffectService.shared.play(.click)
+                    prof.mouseSwitch2PrimaryButton = (prof.mouseSwitch2PrimaryButton == "left") ? "right" : "left"
+                    pm.updateProfile(prof)
+                } else if controlsMouseFocus == 4 {
+                    SoundEffectService.shared.play(.click)
+                    prof.mouseSwitch2Side = (prof.mouseSwitch2Side == "right") ? "left" : "right"
+                    pm.updateProfile(prof)
+                }
             }
         case .confirm:
             SoundEffectService.shared.play(.click)
-            switch controlsMouseFocus {
-            case 0:
-                prof.mouseAsRightStick.toggle()
-            case 2:
-                prof.mouseInvertX.toggle()
-            case 3:
-                prof.mouseInvertY.toggle()
-            case 4:
-                prof.mouseRightStickMode = (prof.mouseRightStickMode == "cursorLock") ? "rightDrag" : "cursorLock"
-            default:
-                break
+            if controlsMouseFocus == 0 {
+                controlsMouseTab = (controlsMouseTab == 0) ? 1 : 0
+            } else if controlsMouseTab == 0 {
+                switch controlsMouseFocus {
+                case 1:
+                    prof.mouseAsRightStick.toggle()
+                case 2:
+                    prof.mouseInvertX.toggle()
+                case 3:
+                    prof.mouseInvertY.toggle()
+                case 4:
+                    prof.mouseRightStickMode = (prof.mouseRightStickMode == "cursorLock") ? "rightDrag" : "cursorLock"
+                default:
+                    break
+                }
+                pm.updateProfile(prof)
+            } else {
+                switch controlsMouseFocus {
+                case 1:
+                    prof.mouseSwitch2Enabled.toggle()
+                case 2:
+                    prof.mouseSwitch2LockCursor.toggle()
+                case 3:
+                    prof.mouseSwitch2PrimaryButton = (prof.mouseSwitch2PrimaryButton == "left") ? "right" : "left"
+                case 4:
+                    prof.mouseSwitch2Side = (prof.mouseSwitch2Side == "right") ? "left" : "right"
+                case 5:
+                    prof.mouseSwitch2InvertY.toggle()
+                default:
+                    break
+                }
+                pm.updateProfile(prof)
             }
-            pm.updateProfile(prof)
         default:
             break
         }

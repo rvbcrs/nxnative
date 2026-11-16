@@ -5,17 +5,20 @@ public struct CompatibleGameRow: View {
     public let game: CompatibleGameItem
     public let isRowFocused: Bool
     public let focusedButton: CompatibilityButtonFocus?
+    public let viewModel: AppViewModel?
     public let onNotes: () -> Void
     
     public init(
         game: CompatibleGameItem,
         isRowFocused: Bool = false,
         focusedButton: CompatibilityButtonFocus? = nil,
+        viewModel: AppViewModel? = nil,
         onNotes: @escaping () -> Void = {}
     ) {
         self.game = game
         self.isRowFocused = isRowFocused
         self.focusedButton = focusedButton
+        self.viewModel = viewModel
         self.onNotes = onNotes
     }
     
@@ -82,6 +85,16 @@ public struct CompatibleGameRow: View {
                         .foregroundColor(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 5))
                     
+                    if game.isAndroidSupported {
+                        Text("🤖 \(game.androidGpuTier.shortName)")
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Color.green.opacity(0.35))
+                            .foregroundColor(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                    }
+                    
                     Text(game.storageReq)
                         .font(.system(size: 9, weight: .semibold, design: .monospaced))
                         .padding(.horizontal, 6)
@@ -91,25 +104,71 @@ public struct CompatibleGameRow: View {
                         .clipShape(RoundedRectangle(cornerRadius: 5))
                 }
                 
-                // Action Buttons (Notes only)
-                if game.githubUrl != nil {
-                    Button(action: {
-                        SoundEffectService.shared.play(.click)
-                        onNotes()
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "doc.text.fill")
-                            Text(L10n.t("compatibility.notes"))
+                // Action Buttons: Baixar (se disponível na nuvem) + Notas
+                HStack(spacing: 8) {
+                    if let vm = viewModel {
+                        let tid = game.titleId.uppercased()
+                        if let task = vm.downloadTaskForGame(titleId: tid) {
+                            HStack(spacing: 6) {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                Text(String(format: "%.0f%%", task.progress * 100))
+                                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                    .foregroundColor(NXTheme.primary)
+                                if !task.speedString.isEmpty {
+                                    Text(task.speedString)
+                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .foregroundColor(NXTheme.textSecondary)
+                                }
+                                Button(action: {
+                                    vm.cancelCloudDownload(titleId: tid)
+                                }) {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(NXTheme.textMuted)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(NXTheme.glassSurfaceElevated.opacity(0.60))
+                            .clipShape(Capsule())
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(NXTheme.primary.opacity(0.35), lineWidth: 1)
+                            )
+                        } else {
+                            let streams = vm.streamsForGame(titleId: tid)
+                            Button(action: {
+                                SoundEffectService.shared.play(.click)
+                                vm.selectedGameForStreams = game
+                            }) {
+                                Image(systemName: streams.isEmpty ? "bolt.horizontal" : "bolt.horizontal.fill")
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .foregroundColor(streams.isEmpty ? NXTheme.textSecondary : NXTheme.primary)
+                            }
+                            .buttonStyle(NXSecondaryButtonStyle())
+                            .controlSize(.small)
+                            .help(streams.isEmpty ? "Ver torrents ou colar magnet para este jogo" : "\(streams.count) torrent(s) disponível(is)")
                         }
-                        .font(.system(size: 11, weight: .semibold))
                     }
-                    .buttonStyle(NXSecondaryButtonStyle())
-                    .controlSize(.small)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(isRowFocused && focusedButton == .notes ? Color.white : Color.clear, lineWidth: 1.5)
-                    )
-                    .help(L10n.t("compatibility.upstream_notes_help"))
+
+                    if game.githubUrl != nil {
+                        Button(action: {
+                            SoundEffectService.shared.play(.click)
+                            onNotes()
+                        }) {
+                            Image(systemName: "doc.text.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                        }
+                        .buttonStyle(NXSecondaryButtonStyle())
+                        .controlSize(.small)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(isRowFocused && focusedButton == .notes ? Color.white : Color.clear, lineWidth: 1.5)
+                        )
+                        .help(L10n.t("compatibility.upstream_notes_help"))
+                    }
                 }
             }
             .frame(minHeight: 48)

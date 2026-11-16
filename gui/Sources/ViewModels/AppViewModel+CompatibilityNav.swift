@@ -24,6 +24,12 @@ extension AppViewModel {
             list = list.filter { $0.minChipTier <= maxChip }
         }
 
+        if let targetGpu = compatibilityAndroidGpuFilter {
+            list = list.filter { game in
+                game.isAndroidSupported && game.androidGpuTier <= targetGpu
+            }
+        }
+
         if compatibilityGenerationFilter == .switch1 {
             list = list.filter { $0.isSwitch1 }
         } else if compatibilityGenerationFilter == .switch2 {
@@ -33,6 +39,10 @@ extension AppViewModel {
         if compatibilityOnlyMyDevice {
             let myRam = macPhysicalMemoryGB
             list = list.filter { $0.minRamGB <= myRam }
+        }
+        
+        if filterOnlyAvailableInCloud {
+            list = list.filter { cloudAvailableGames[$0.titleId.uppercased()] != nil }
         }
         
         if compatibilityNameFilter == "New" {

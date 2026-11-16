@@ -9,13 +9,18 @@ extension AppViewModel {
         if game.platform == .nonSwitch {
             return [1, 6, 11, 12, 8, 9, 10]
         }
+        let isOot = GameRuntimeConfig.isOotGame(game)
         if game.platform == .ios {
             if iosDeploymentTab == .multiPort {
                 return [8, 9, 10]
             }
-            return [0, 2, 3, 4, 5, 7, 11, 12, 8, 9, 10]
+            return isOot
+                ? [0, 2, 3, 4, 5, 13, 7, 11, 12, 8, 9, 10]
+                : [0, 2, 3, 4, 5, 7, 11, 12, 8, 9, 10]
         }
-        return [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 8, 9, 10]
+        return isOot
+            ? [0, 1, 2, 3, 4, 5, 13, 6, 7, 11, 12, 8, 9, 10]
+            : [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 8, 9, 10]
     }
 
     /// Presents an image picker panel and applies a custom portrait cover for the game.
@@ -98,6 +103,8 @@ extension AppViewModel {
                     } else {
                         activeSettingsConfig.enableMetalFXUpscale.toggle()
                     }
+                case 13:
+                    activeSettingsConfig.ootMotionBlur.toggle()
                 case 6:
                     cycleGameControllerProfile(step: -1)
                 case 7:
@@ -142,6 +149,8 @@ extension AppViewModel {
                     } else {
                         activeSettingsConfig.enableMetalFXUpscale.toggle()
                     }
+                case 13:
+                    activeSettingsConfig.ootMotionBlur.toggle()
                 case 6:
                     cycleGameControllerProfile(step: 1)
                 case 7:
@@ -190,6 +199,8 @@ extension AppViewModel {
                     } else {
                         activeSettingsConfig.enableMetalFXUpscale.toggle()
                     }
+                case 13:
+                    activeSettingsConfig.ootMotionBlur.toggle()
                 case 6:
                     cycleGameControllerProfile(step: 1)
                 case 7:

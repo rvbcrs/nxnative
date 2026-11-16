@@ -217,6 +217,7 @@ def patch_patches_py(apply: bool) -> list[str]:
     text = PATCHES_PY_PATH.read_text(encoding="utf-8", errors="replace")
     required = [
         "def render_scale(ctx):",
+        "def motion_blur(ctx):",
         "'FIXED_RESOLUTION'",
         "'dynamic resolution': 0x8065e0",
         "'dynamic resolution update': 0x805aa0",
@@ -638,6 +639,47 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
         "if (is_oot_game() && up_mfx_on() == 2) {",
         [
             (
+                "    int srgb = cs->up_color == UP_COLOR_SRGB, root = cs->up_color == UP_COLOR_ROOT;\n"
+                "    // Each side is the game's own texture when MetalFX can take it as it is: the rectangle is the whole texture (MetalFX reads and writes from the origin) and the format is not sRGB (as the\n"
+                "    // copies, which keep its decode). The input in any format MetalFX takes, unless it is square-rooted: only the copy squares it (COPY_T2T_SQUARE). The output, private, only in the\n"
+                "    // scaler's own: MetalFX's own writes of R11G11B10F come out about two steps of its mantissa low (2.0 as 1.94, 0.5 as 0.484), where its RGBA16F output drawn back gives 1.98 and 0.496\n"
+                "    // (t_upscaler_mfx), so a packed output stays drawn back. sRGB input's output is always the scaler's own, for its decode. Else the scaler's own texture, through a copy\n"
+                "    MTLPixelFormat c16 = MTLPixelFormatRGBA16Float, of = srgb ? MTLPixelFormatRGBA8Unorm : MTLPixelFormatRGBA16Float;\n"
+                "    int whole_in = !root && !ir.xoffset && !ir.yoffset && (NSUInteger)ir.width == in.width && (NSUInteger)ir.height == in.height && pf_srgb_linear(in.pixelFormat) == MTLPixelFormatInvalid && !mtl_fmt_block(in.pixelFormat);\n"
+                "    int whole_out = !srgb && !orr.xoffset && !orr.yoffset && (NSUInteger)orr.width == out.width && (NSUInteger)orr.height == out.height && out.storageMode == MTLStorageModePrivate && out.pixelFormat == of;",
+                "    int srgb = cs->up_color == UP_COLOR_SRGB && !(is_oot_game() && g_up_chain_in && up_chain_role(cs) == 3), root = cs->up_color == UP_COLOR_ROOT;\n"
+                "    float sharpen = is_oot_game() ? up_sharpen() : 0.0f;\n"
+                "    if (is_oot_game() && up_mfx_on() == 2) {\n"
+                "        if (!(out.usage & MTLTextureUsageRenderTarget)) { g_up_mfx_kept++; return 0; }\n"
+                "        rp_end(); if (g_blit) { enc_b_end(g_blit); g_blit = nil; }\n"
+                "        ubd_land_compute();\n"
+                "        int copied = 0;\n"
+                "        if (sharpen > 0) {\n"
+                "            id<MTLTexture> sc = up_scratch((NSUInteger)orr.width, (NSUInteger)orr.height);\n"
+                "            NVNcopyRegion at0o = {0, 0, 0, orr.width, orr.height, 1};\n"
+                "            copied = sc && copy_t2t_draw_sq(in, sc, 0, 0, 0, 0, &ir, &at0o, 1, 0, srgb || root)\n"
+                "                     && copy_t2t_draw_x(sc, out, 0, 0, 0, 0, &at0o, &orr, 0, 0, 0, sharpen);\n"
+                "        } else {\n"
+                "            copied = copy_t2t_draw_sq(in, out, 0, 0, 0, 0, &ir, &orr, 1, 0, srgb || root);\n"
+                "        }\n"
+                "        args_dirty_all();\n"
+                "        if (!copied) { g_up_mfx_kept++; return 0; }\n"
+                "        if (!g_up_mfx_n++) MLOG(\"upscaler: first dispatch of %s skipped (bilinear%s), %dx%d at %d,%d of %lux%lu (format %lu) → %dx%d at %d,%d of %lux%lu (format %lu)%s\",\n"
+                "                                cs->key, sharpen > 0 ? \" + sharpen\" : \"\", ir.width, ir.height, ir.xoffset, ir.yoffset,\n"
+                "                                (unsigned long)in.width, (unsigned long)in.height, (unsigned long)in.pixelFormat,\n"
+                "                                orr.width, orr.height, orr.xoffset, orr.yoffset, (unsigned long)out.width, (unsigned long)out.height,\n"
+                "                                (unsigned long)out.pixelFormat, srgb || root ? \", decoded from root\" : \"\");\n"
+                "        return 1;\n"
+                "    }\n"
+                "    // Each side is the game's own texture when MetalFX can take it as it is: the rectangle is the whole texture (MetalFX reads and writes from the origin) and the format is not sRGB (as the\n"
+                "    // copies, which keep its decode). The input in any format MetalFX takes, unless it is square-rooted: only the copy squares it (COPY_T2T_SQUARE). The output, private, only in the\n"
+                "    // scaler's own: MetalFX's own writes of R11G11B10F come out about two steps of its mantissa low (2.0 as 1.94, 0.5 as 0.484), where its RGBA16F output drawn back gives 1.98 and 0.496\n"
+                "    // (t_upscaler_mfx), so a packed output stays drawn back. sRGB input's output is always the scaler's own, for its decode. Else the scaler's own texture, through a copy\n"
+                "    MTLPixelFormat c16 = MTLPixelFormatRGBA16Float, of = srgb ? MTLPixelFormatRGBA8Unorm : MTLPixelFormatRGBA16Float;\n"
+                "    int whole_in = !root && !ir.xoffset && !ir.yoffset && (NSUInteger)ir.width == in.width && (NSUInteger)ir.height == in.height && pf_srgb_linear(in.pixelFormat) == MTLPixelFormatInvalid && !mtl_fmt_block(in.pixelFormat);\n"
+                "    int whole_out = !srgb && !orr.xoffset && !orr.yoffset && (NSUInteger)orr.width == out.width && (NSUInteger)orr.height == out.height && out.storageMode == MTLStorageModePrivate && out.pixelFormat == of && (!is_oot_game() || sharpen <= 0);",
+            ),
+            (
                 "    int srgb = cs->up_color == UP_COLOR_SRGB;\n"
                 "    // Each side is the game's own texture when MetalFX can take it as it is: the rectangle is the whole texture (MetalFX reads and writes from the origin) and the format is not sRGB (as the\n"
                 "    // copies, which keep its decode). The input in any format MetalFX takes; the output, private, only in the scaler's own: MetalFX's own writes of R11G11B10F come out about two steps of its\n"
@@ -650,7 +692,6 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
                 "    float sharpen = is_oot_game() ? up_sharpen() : 0.0f;\n"
                 "    if (is_oot_game() && up_mfx_on() == 2) {\n"
                 "        if (!(out.usage & MTLTextureUsageRenderTarget)) { g_up_mfx_kept++; return 0; }\n"
-                "        zskip_del(dout.serial);\n"
                 "        rp_end(); if (g_blit) { enc_b_end(g_blit); g_blit = nil; }\n"
                 "        ubd_land_compute();\n"
                 "        int copied = 0;\n"
@@ -691,7 +732,6 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
                 "    float sharpen = is_oot_game() ? up_sharpen() : 0.0f;\n"
                 "    if (is_oot_game() && up_mfx_on() == 2) {\n"
                 "        if (!(out.usage & MTLTextureUsageRenderTarget)) { g_up_mfx_kept++; return 0; }\n"
-                "        zskip_del(dout.serial);\n"
                 "        rp_end(); if (g_blit) { enc_b_end(g_blit); g_blit = nil; }\n"
                 "        ubd_land_compute();\n"
                 "        int copied = 0;\n"
@@ -725,6 +765,22 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
         "up_mfx_encode_sharpen_read",
         '", then sharpened"',
         [
+            (
+                '    if (!sout && !copy_t2t_draw(drawn, out, 0, 0, 0, 0, &at0o, &orr, 0, 0)) {\n'
+                '        args_dirty_all(); g_up_mfx_kept++; return 0;   // only the scratch image was scaled; the game\'s shader can still produce the output\n    }\n'
+                '    args_dirty_all();\n'
+                '    g_up_mfx_straight[0] += sin; g_up_mfx_straight[1] += sout;\n'
+                '    if (!g_up_mfx_n++) MLOG("upscaler: first dispatch of %s drawn by MetalFX, %dx%d at %d,%d of %lux%lu (format %lu, %s) → %dx%d at %d,%d of %lux%lu (format %lu, %s)%s", cs->key, ir.width, ir.height, ir.xoffset, ir.yoffset,\n'
+                '                            (unsigned long)in.width, (unsigned long)in.height, (unsigned long)in.pixelFormat, sin ? "straight" : "copied", orr.width, orr.height, orr.xoffset, orr.yoffset, (unsigned long)out.width,\n'
+                '                            (unsigned long)out.height, (unsigned long)out.pixelFormat, sout ? "straight" : "drawn back", srgb ? ", decoded from sRGB" : root ? ", squared from its square roots" : "");',
+                '    if (!sout && !copy_t2t_draw_x(drawn, out, 0, 0, 0, 0, &at0o, &orr, 0, 0, 0, sharpen)) {\n'
+                '        args_dirty_all(); g_up_mfx_kept++; return 0;   // only the scratch image was scaled; the game\'s shader can still produce the output\n    }\n'
+                '    args_dirty_all();\n'
+                '    g_up_mfx_straight[0] += sin; g_up_mfx_straight[1] += sout;\n'
+                '    if (!g_up_mfx_n++) MLOG("upscaler: first dispatch of %s drawn by MetalFX, %dx%d at %d,%d of %lux%lu (format %lu, %s) → %dx%d at %d,%d of %lux%lu (format %lu, %s)%s%s", cs->key, ir.width, ir.height, ir.xoffset, ir.yoffset,\n'
+                '                            (unsigned long)in.width, (unsigned long)in.height, (unsigned long)in.pixelFormat, sin ? "straight" : "copied", orr.width, orr.height, orr.xoffset, orr.yoffset, (unsigned long)out.width,\n'
+                '                            (unsigned long)out.height, (unsigned long)out.pixelFormat, sout ? "straight" : "drawn back", srgb ? ", decoded from sRGB" : root ? ", squared from its square roots" : "", sharpen > 0 ? ", then sharpened" : "");',
+            ),
             (
                 '    if (!sout && !copy_t2t_draw(drawn, out, 0, 0, 0, 0, &at0o, &orr, 0, 0)) {\n'
                 '        args_dirty_all(); g_up_mfx_kept++; return 0;   // only the scratch image was scaled; the game\'s shader can still produce the output\n    }\n'

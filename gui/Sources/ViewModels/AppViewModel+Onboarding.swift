@@ -4,9 +4,10 @@ import AppKit
 
 public enum OnboardingStep: Int, CaseIterable, Sendable {
     case language = 0
-    case dependenciesOverview = 1
-    case installingDependencies = 2
-    case prodKeys = 3
+    case targetPlatforms = 1
+    case dependenciesOverview = 2
+    case installingDependencies = 3
+    case prodKeys = 4
 }
 
 private struct OnboardingInstallSlice {
@@ -124,6 +125,8 @@ extension AppViewModel {
         case "python": return 120_000_000
         case "python_packages": return 45_000_000
         case "libimobiledevice": return 35_000_000
+        case "android_ndk": return 1_180_000_000
+        case "android_adb": return 18_000_000
         case "dotnet": return 1_200_000_000
         case "xcodegen": return 20_000_000
         case "zstd": return 10_000_000
@@ -138,7 +141,7 @@ extension AppViewModel {
         var tasks: [OnboardingPendingTask] = []
 
         let orderedMissing = SystemPrerequisites.ordered(
-            prerequisites.missingList.filter {
+            prerequisites.missingList(for: selectedOnboardingPlatforms).filter {
                 $0.id != "xcode" && !($0.installCommand ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
         )
@@ -205,10 +208,26 @@ extension AppViewModel {
         launcherLanguage = language
     }
 
+    public func toggleOnboardingPlatform(_ platform: TargetPlatform) {
+        SoundEffectService.shared.play(.click)
+        if selectedOnboardingPlatforms.contains(platform) {
+            if selectedOnboardingPlatforms.count > 1 {
+                selectedOnboardingPlatforms.remove(platform)
+            }
+        } else {
+            selectedOnboardingPlatforms.insert(platform)
+        }
+        recalculateOnboardingEstimate()
+    }
+
     public func advanceOnboardingStep() {
         SoundEffectService.shared.play(.click)
         switch onboardingStep {
         case .language:
+            withAnimation(.spring(response: 0.40, dampingFraction: 0.84)) {
+                onboardingStep = .targetPlatforms
+            }
+        case .targetPlatforms:
             recalculateOnboardingEstimate()
             withAnimation(.spring(response: 0.40, dampingFraction: 0.84)) {
                 onboardingStep = .dependenciesOverview
@@ -225,10 +244,15 @@ extension AppViewModel {
     public func goBackOnboardingStep() {
         guard !onboardingIsInstalling else { return }
         switch onboardingStep {
-        case .dependenciesOverview:
+        case .targetPlatforms:
             SoundEffectService.shared.play(.click)
             withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
                 onboardingStep = .language
+            }
+        case .dependenciesOverview:
+            SoundEffectService.shared.play(.click)
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                onboardingStep = .targetPlatforms
             }
         default:
             break
@@ -684,6 +708,15 @@ extension AppViewModel {
                     selectOnboardingLanguage(focusedLang)
                 }
                 advanceOnboardingStep()
+            default:
+                break
+            }
+        case .targetPlatforms:
+            switch action {
+            case .confirm:
+                advanceOnboardingStep()
+            case .cancel:
+                goBackOnboardingStep()
             default:
                 break
             }

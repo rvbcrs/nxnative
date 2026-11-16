@@ -32,6 +32,7 @@ public struct CompatibilityView: View {
                                     game: game,
                                     isRowFocused: isFocused,
                                     focusedButton: isFocused ? viewModel.focusedCompatibilityButtonIndex : nil,
+                                    viewModel: viewModel,
                                     onNotes: {
                                         if let url = game.githubUrl { NSWorkspace.shared.open(url) }
                                     }
@@ -57,6 +58,7 @@ public struct CompatibilityView: View {
                                     item: game,
                                     isCardFocused: isFocused,
                                     focusedButton: isFocused ? viewModel.focusedCompatibilityButtonIndex : nil,
+                                    viewModel: viewModel,
                                     onNotes: {
                                         if let url = game.githubUrl { NSWorkspace.shared.open(url) }
                                     }
@@ -87,6 +89,19 @@ public struct CompatibilityView: View {
                     withAnimation(.easeInOut(duration: 0.2)) {
                         proxy.scrollTo(filteredGames[newIndex].id, anchor: .center)
                     }
+                }
+            }
+            .sheet(isPresented: $viewModel.showCloudSourcesSheet) {
+                CloudSourcesSimpleSheet(viewModel: viewModel)
+                    .environment(\.nxLiquidGlass, viewModel.liquidGlassEnvironment)
+            }
+            .sheet(item: $viewModel.selectedGameForStreams) { targetGame in
+                GameStreamsSheetView(game: targetGame, viewModel: viewModel)
+                    .environment(\.nxLiquidGlass, viewModel.liquidGlassEnvironment)
+            }
+            .onAppear {
+                if !viewModel.cloudSources.isEmpty && viewModel.cloudAvailableGames.isEmpty {
+                    viewModel.syncCloudSources()
                 }
             }
         }

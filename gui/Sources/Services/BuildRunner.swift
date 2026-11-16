@@ -45,8 +45,9 @@ public final class BuildRunner {
         isCancelled = false
         lastReportedError = nil
         
+        let scriptRelative = (platform == .android) ? "scripts/port_android.py" : "scripts/build_ipa_from_nsp.py"
         let scriptPath = URL(fileURLWithPath: nxnativePath)
-            .appendingPathComponent("scripts/build_ipa_from_nsp.py")
+            .appendingPathComponent(scriptRelative)
             .standardized.path
         
         guard FileManager.default.fileExists(atPath: scriptPath) else {
@@ -55,9 +56,11 @@ public final class BuildRunner {
         }
         
         // Ensure engine patches (60 FPS, allocators, shader fallback; OoT hooks isolated to 0400486024DEC000) are applied
-        PatchService.shared.applyPatchesIfNeeded(nxnativePath: nxnativePath, includeOotPatches: isOcarinaOfTime) { [weak self] message, isSuccess in
-            guard let self = self else { return }
-            self.delegate?.buildRunner(self, didProduceLog: LogEntry(level: isSuccess ? .success : .info, message: message))
+        if platform != .android {
+            PatchService.shared.applyPatchesIfNeeded(nxnativePath: nxnativePath, includeOotPatches: isOcarinaOfTime) { [weak self] message, isSuccess in
+                guard let self = self else { return }
+                self.delegate?.buildRunner(self, didProduceLog: LogEntry(level: isSuccess ? .success : .info, message: message))
+            }
         }
         
         // Determina caminho do python usando deteccao centralizada e estavel
@@ -76,73 +79,91 @@ public final class BuildRunner {
             arguments.append(contentsOf: ["-k", prodKeysPath])
         }
         
-        // Target platform (Switch 1, Switch 2, dumps, and NUPs support both Mac and iOS)
-        switch effectivePlatform {
-        case .ios:
-            arguments.append(contentsOf: ["--platform", "ios"])
-        case .macApp, .nonSwitch:
-            arguments.append(contentsOf: ["--platform", "mac-app"])
-        }
-        
-        // Output path (always explicitly provided so .app is generated for Mac App)
         var isGameDirDirectory: ObjCBool = false
         _ = FileManager.default.fileExists(atPath: gameDirectory.path, isDirectory: &isGameDirDirectory)
         let defaultOutDir = isGameDirDirectory.boolValue ? gameDirectory : gameDirectory.deletingLastPathComponent()
         let outDir = customOutputFolder ?? defaultOutDir
-        let rawName = (appName?.isEmpty == false ? appName! : gameDirectory.deletingPathExtension().lastPathComponent)
-            .replacingOccurrences(of: "\\[[^\\]]+\\]", with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanName = rawName.isEmpty ? "Game" : rawName
-        let ext = (effectivePlatform == .macApp ? ".app" : ".ipa")
-        let outPath = outDir.appendingPathComponent(cleanName + ext).path
-        arguments.append(contentsOf: ["-o", outPath])
-        
-        if let name = appName, !name.trimmingCharacters(in: .whitespaces).isEmpty {
-            arguments.append(contentsOf: ["--app-name", name.trimmingCharacters(in: .whitespaces)])
-        }
-        
-        if let bid = bundleId, !bid.trimmingCharacters(in: .whitespaces).isEmpty {
-            arguments.append(contentsOf: ["--bundle-id", bid.trimmingCharacters(in: .whitespaces)])
-        }
-        
-        if let lang = language, lang != "auto", !lang.isEmpty {
-            arguments.append(contentsOf: ["-l", lang])
-        }
-        
-        if showFps {
-            arguments.append("--show-fps")
-        } else {
-            arguments.append("--no-show-fps")
-        }
-        
-        let shouldSeparateRomfs = (effectivePlatform == .ios && romfsSeparate)
-        if shouldSeparateRomfs {
-            arguments.append(contentsOf: ["--romfs", "separate"])
-            // --romfs separate strictly requires --keep-extracted (build_ipa_from_nsp.py:2222)
-            arguments.append("--keep-extracted")
-            delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: "[Config] RomFS separate mode enabled: preserving extracted image for device transfer (--keep-extracted enforced)."))
-        } else if effectivePlatform == .macApp {
-            // Mac App runs natively from extracted engine files (build_ipa_from_nsp.py:2216)
-            arguments.append("--keep-extracted")
-            if !keepExtracted {
-                delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: "[Config] Mac App runs directly from extracted game assets: enforcing --keep-extracted."))
+
+        if effectivePlatform == .android {
+            // Android uses porter port options
+            arguments.append(contentsOf: ["-o", outDir.path])
+            
+            if let name = appName, !name.trimmingCharacters(in: .whitespaces).isEmpty {
+                arguments.append(contentsOf: ["--app-name", name.trimmingCharacters(in: .whitespaces)])
+            }
+            if let lang = language, lang != "auto", !lang.isEmpty {
+                arguments.append(contentsOf: ["-l", lang])
+            }
+            if showFps {
+                arguments.append("--fps60")
             }
         } else {
-            if keepExtracted {
-                arguments.append("--keep-extracted")
+            // Target platform (Switch 1, Switch 2, dumps, and NUPs support both Mac and iOS)
+            switch effectivePlatform {
+            case .ios:
+                arguments.append(contentsOf: ["--platform", "ios"])
+            case .macApp, .nonSwitch:
+                arguments.append(contentsOf: ["--platform", "mac-app"])
+            case .android:
+                break
+            }
+            
+            // Output path (always explicitly provided so .app is generated for Mac App)
+            let rawName = (appName?.isEmpty == false ? appName! : gameDirectory.deletingPathExtension().lastPathComponent)
+                .replacingOccurrences(of: "\\[[^\\]]+\\]", with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanName = rawName.isEmpty ? "Game" : rawName
+            let ext = (effectivePlatform == .macApp ? ".app" : ".ipa")
+            let outPath = outDir.appendingPathComponent(cleanName + ext).path
+            arguments.append(contentsOf: ["-o", outPath])
+            
+            if let name = appName, !name.trimmingCharacters(in: .whitespaces).isEmpty {
+                arguments.append(contentsOf: ["--app-name", name.trimmingCharacters(in: .whitespaces)])
+            }
+            
+            if let bid = bundleId, !bid.trimmingCharacters(in: .whitespaces).isEmpty {
+                arguments.append(contentsOf: ["--bundle-id", bid.trimmingCharacters(in: .whitespaces)])
+            }
+            
+            if let lang = language, lang != "auto", !lang.isEmpty {
+                arguments.append(contentsOf: ["-l", lang])
+            }
+            
+            if showFps {
+                arguments.append("--show-fps")
             } else {
-                arguments.append("--no-keep-extracted")
-                delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: "[Config] Intermediate extracted files will be cleaned up upon completion (--no-keep-extracted)."))
+                arguments.append("--no-show-fps")
             }
-        }
-        
-        if surveyOnly {
-            arguments.append("--survey-only")
-        }
-        
-        if allowOtherMetal {
-            arguments.append("--allow-other-metal")
-            delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: "[Config] Allowing current Xcode Metal compiler version (--allow-other-metal)."))
+            
+            let shouldSeparateRomfs = (effectivePlatform == .ios && romfsSeparate)
+            if shouldSeparateRomfs {
+                arguments.append(contentsOf: ["--romfs", "separate"])
+                // --romfs separate strictly requires --keep-extracted (build_ipa_from_nsp.py:2222)
+                arguments.append("--keep-extracted")
+                delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: "[Config] RomFS separate mode enabled: preserving extracted image for device transfer (--keep-extracted enforced)."))
+            } else if effectivePlatform == .macApp {
+                // Mac App runs natively from extracted engine files (build_ipa_from_nsp.py:2216)
+                arguments.append("--keep-extracted")
+                if !keepExtracted {
+                    delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: "[Config] Mac App runs directly from extracted game assets: enforcing --keep-extracted."))
+                }
+            } else {
+                if keepExtracted {
+                    arguments.append("--keep-extracted")
+                } else {
+                    arguments.append("--no-keep-extracted")
+                    delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: "[Config] Intermediate extracted files will be cleaned up upon completion (--no-keep-extracted)."))
+                }
+            }
+            
+            if surveyOnly {
+                arguments.append("--survey-only")
+            }
+            
+            if allowOtherMetal {
+                arguments.append("--allow-other-metal")
+                delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: "[Config] Allowing current Xcode Metal compiler version (--allow-other-metal)."))
+            }
         }
         
         let proc = Process()
@@ -320,7 +341,15 @@ public final class BuildRunner {
     private func resolveFinalOutputPath(gameDir: URL, customOut: URL?, platform: TargetPlatform, appName: String?) -> String {
         let searchDir = customOut ?? gameDir
         let fm = FileManager.default
-        let ext = (platform == .macApp || platform == .nonSwitch) ? "app" : "ipa"
+        let ext: String
+        switch platform {
+        case .android:
+            ext = "apk"
+        case .macApp, .nonSwitch:
+            ext = "app"
+        case .ios:
+            ext = "ipa"
+        }
         
         // Search for newly generated file in destination folder
         if let items = try? fm.contentsOfDirectory(at: searchDir, includingPropertiesForKeys: [.contentModificationDateKey]) {

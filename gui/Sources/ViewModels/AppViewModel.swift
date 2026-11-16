@@ -42,11 +42,24 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         public static let savedActiveGroupFilter = "NXNative_SavedActiveGroupFilter"
         public static let savedActiveSortOption = "NXNative_SavedActiveSortOption"
         public static let hasCompletedOnboarding = "NXNative_HasCompletedOnboarding"
+        public static let savedTargetPlatforms = "NXNative_SavedTargetPlatforms"
     }
     
     // MARK: - Onboarding (First-Launch Full-Screen Flow)
     @Published public var isShowingOnboarding: Bool = false
     @Published public var onboardingStep: OnboardingStep = .language
+    @Published public var selectedOnboardingPlatforms: Set<TargetPlatform> = {
+        if let saved = UserDefaults.standard.stringArray(forKey: StorageKeys.savedTargetPlatforms) {
+            let plats = saved.compactMap { TargetPlatform(rawValue: $0) }
+            if !plats.isEmpty { return Set(plats) }
+        }
+        return [.macApp]
+    }() {
+        didSet {
+            let raw = selectedOnboardingPlatforms.map(\.rawValue)
+            UserDefaults.standard.set(raw, forKey: StorageKeys.savedTargetPlatforms)
+        }
+    }
     @Published public var onboardingLanguageFocusIndex: Int = 0
     @Published public var onboardingProgress: Double = 0.0
     @Published public var onboardingStatusMessage: String = ""
@@ -233,7 +246,8 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
     @Published public var controlsHeaderFocus: Int = 0 // 0: Player, 1: Profile, 2: Duplicate, 3: Reset
     @Published public var controlsMappingFocus: Int = 0 // 0..18 (Buttons + Swap AB/XY)
     @Published public var controlsHapticsFocus: Int = 0 // 0: Master, 1: Strength, 2: Floor Boost, 3: Test
-    @Published public var controlsMouseFocus: Int = 0 // 0: Master, 1: Sensitivity, 2: InvertX, 3: InvertY, 4: Mode
+    @Published public var controlsMouseTab: Int = 0 // 0: Switch 1, 1: Switch 2
+    @Published public var controlsMouseFocus: Int = 0 // 0: Tab Selector, 1..N: Sub-settings
     @Published public var showControlsPlayerModal: Bool = false
     @Published public var showControlsProfileModal: Bool = false
     @Published public var controlsPlayerModalFocus: Int = 0
@@ -370,12 +384,23 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
     @Published public var compatibilityFilter: String = "All"
     @Published public var compatibilityRamFilter: Int? = nil
     @Published public var compatibilityChipFilter: IphoneChipTier? = nil
+    @Published public var compatibilityAndroidGpuFilter: AndroidGpuTier? = nil
     @Published public var compatibilityGenerationFilter: SwitchGenerationFilter = .all
     @Published public var compatibilityOnlyMyDevice: Bool = false
     @Published public var compatibilityNameFilter: String = "All"
     @Published public var compatibilitySearchText: String = ""
     @Published public var compatibilityLastUpdated: Date? = nil
     @Published public var isCompatibilityFromOnline: Bool = false
+    
+    // MARK: - Cloud Sources & Compatibility Downloads
+    @Published public var cloudSources: [CloudGameSource] = []
+    @Published public var cloudAvailableGames: [String: CloudAvailableGame] = [:] // [titleId: CloudAvailableGame]
+    @Published public var cloudStreamsByTitleId: [String: [CloudAvailableGame]] = [:] // [titleId: [CloudAvailableGame]]
+    @Published public var selectedGameForStreams: CompatibleGameItem? = nil
+    @Published public var activeCloudDownloads: [String: DownloadTaskItem] = [:]   // [titleId: DownloadTaskItem]
+    @Published public var filterOnlyAvailableInCloud: Bool = false
+    @Published public var showCloudSourcesSheet: Bool = false
+    @Published public var isSyncingCloudSources: Bool = false
 
     public var macPhysicalMemoryGB: Int {
         Int(ProcessInfo.processInfo.physicalMemory / (1024 * 1024 * 1024))
@@ -884,6 +909,7 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         scanAllGameFolders()
         refreshLibrary()
         loadCompatibleGames()
+        loadCloudSources()
         updateDockIcon()
         setupWindowMinimizeIconObserver()
         

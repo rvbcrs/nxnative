@@ -355,6 +355,28 @@ public struct ConsoleGameDetailView: View {
                 NSWorkspace.shared.activateFileViewerSelecting([base.url])
             }
         }
+        
+        let tid = (u.titleId ?? "").uppercased()
+        if !tid.isEmpty, let cloud = viewModel.cloudAvailableGames[tid] {
+            if let task = viewModel.downloadTaskForGame(titleId: tid) {
+                heroSecondaryButton(
+                    icon: "arrow.down.circle",
+                    title: "\(String(format: "%.0f%%", task.progress * 100)) · \(task.speedString)",
+                    index: 2
+                ) {
+                    viewModel.cancelCloudDownload(titleId: tid)
+                }
+            } else {
+                heroSecondaryButton(
+                    icon: "arrow.down.circle.fill",
+                    title: "Baixar da Nuvem",
+                    index: 2
+                ) {
+                    SoundEffectService.shared.play(.click)
+                    viewModel.startDownloadingCloudGame(cloud)
+                }
+            }
+        }
     }
 
     private func heroSecondaryButton(icon: String, title: String, index: Int, action: @escaping () -> Void) -> some View {

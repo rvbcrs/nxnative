@@ -13,6 +13,7 @@ public struct CompatibilityFilterBarView: View {
     private var hasActiveFilter: Bool {
         viewModel.compatibilityRamFilter != nil ||
         viewModel.compatibilityChipFilter != nil ||
+        viewModel.compatibilityAndroidGpuFilter != nil ||
         viewModel.compatibilityGenerationFilter != .all ||
         viewModel.compatibilityOnlyMyDevice ||
         viewModel.compatibilityNameFilter != "All"
@@ -20,7 +21,7 @@ public struct CompatibilityFilterBarView: View {
     
     public var body: some View {
         VStack(spacing: 8) {
-            // Row 1: Dropdown Hardware Filters (Mac RAM + iPhone Chip Tier + My Device)
+            // Row 1: Dropdown Hardware Filters (Mac RAM + iPhone Chip Tier + Android GPU + My Device)
             GeometryReader { geo in
                 ScrollView(.horizontal, showsIndicators: false) {
                     NXGlassContainer(spacing: 8) {
@@ -32,6 +33,12 @@ public struct CompatibilityFilterBarView: View {
                                 .frame(width: 1, height: 18)
                             
                             chipDropdownMenu
+                            
+                            Rectangle()
+                                .fill(Color.white.opacity(0.14))
+                                .frame(width: 1, height: 18)
+                            
+                            androidGpuDropdownMenu
                             
                             Rectangle()
                                 .fill(Color.white.opacity(0.14))
@@ -285,6 +292,120 @@ public struct CompatibilityFilterBarView: View {
         )
     }
     
+    // MARK: - Android GPU Dropdown
+    private var androidGpuDropdownMenu: some View {
+        let isFiltered = viewModel.compatibilityAndroidGpuFilter != nil
+        let displayText: String = {
+            if let gpu = viewModel.compatibilityAndroidGpuFilter {
+                return gpu.shortName
+            } else {
+                return viewModel.tr("compatibility.android_gpu_filter")
+            }
+        }()
+        
+        return Menu {
+            Button {
+                SoundEffectService.shared.play(.click)
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                    viewModel.compatibilityFocusArea = .filters
+                    viewModel.compatibilityAndroidGpuFilter = nil
+                }
+            } label: {
+                HStack {
+                    Text("\(viewModel.tr("compatibility.all")) (\(viewModel.compatibleGames.count))")
+                    if viewModel.compatibilityAndroidGpuFilter == nil {
+                        Image(systemName: "checkmark")
+                    }
+                }
+            }
+            
+            Divider()
+            
+            Section("Snapdragon / Adreno") {
+                let snapTiers: [AndroidGpuTier] = [.adrenoElite, .adrenoHigh, .adrenoMid]
+                ForEach(snapTiers) { tier in
+                    let count = viewModel.compatibleGames.filter { $0.isAndroidSupported && $0.androidGpuTier <= tier }.count
+                    Button {
+                        SoundEffectService.shared.play(.click)
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                            viewModel.compatibilityFocusArea = .filters
+                            viewModel.compatibilityAndroidGpuFilter = tier
+                        }
+                    } label: {
+                        HStack {
+                            Text("\(tier.rawValue) (\(count))")
+                            if viewModel.compatibilityAndroidGpuFilter == tier {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            }
+            
+            Section("Exynos / AMD") {
+                let tier = AndroidGpuTier.xclipse
+                let count = viewModel.compatibleGames.filter { $0.isAndroidSupported && $0.androidGpuTier <= tier }.count
+                Button {
+                    SoundEffectService.shared.play(.click)
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                        viewModel.compatibilityFocusArea = .filters
+                        viewModel.compatibilityAndroidGpuFilter = tier
+                    }
+                } label: {
+                    HStack {
+                        Text("\(tier.rawValue) (\(count))")
+                        if viewModel.compatibilityAndroidGpuFilter == tier {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+            
+            Section(viewModel.tr("compatibility.unsupported_notice")) {
+                Button {
+                    SoundEffectService.shared.play(.error)
+                } label: {
+                    Text("⚠️ Mali / PowerVR — \(viewModel.tr("compatibility.mali_no_bc_textures"))")
+                }
+                .disabled(true)
+            }
+        } label: {
+            androidGpuMenuLabel(isFiltered: isFiltered, displayText: displayText)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .nxNoFocusRing()
+        .help(viewModel.tr("hover.filter_android_gpu"))
+    }
+    
+    private func androidGpuMenuLabel(isFiltered: Bool, displayText: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "candybarphone")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(isFiltered ? NXTheme.primary : NXTheme.secondary)
+            
+            Text(displayText)
+                .font(.system(size: 11, weight: isFiltered ? .bold : .semibold, design: .rounded))
+                .foregroundColor(isFiltered ? NXTheme.primary : .white)
+            
+            Image(systemName: "chevron.down")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundColor(isFiltered ? NXTheme.primary.opacity(0.85) : .white.opacity(0.65))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .nxGlassBar(
+            in: Capsule(),
+            fallbackFill: isFiltered ? NXTheme.primary.opacity(0.24) : NXTheme.glassSurfaceElevated.opacity(0.65),
+            fallbackStroke: isFiltered ? NXTheme.primary.opacity(0.50) : NXTheme.borderSubtle
+        )
+        .nxGlassInteractive(
+            in: Capsule(),
+            tint: isFiltered ? NXTheme.primary.opacity(0.35) : nil
+        )
+    }
+
     // MARK: - My Device Filter Button
     private var myDeviceButton: some View {
         let isFiltered = viewModel.compatibilityOnlyMyDevice
@@ -330,6 +451,7 @@ public struct CompatibilityFilterBarView: View {
             withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
                 viewModel.compatibilityRamFilter = nil
                 viewModel.compatibilityChipFilter = nil
+                viewModel.compatibilityAndroidGpuFilter = nil
                 viewModel.compatibilityGenerationFilter = .all
                 viewModel.compatibilityOnlyMyDevice = false
                 viewModel.compatibilityNameFilter = "All"

@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.7")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.8")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -143,37 +143,40 @@ Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4
 
 ### Highlights and Fixes in {tag_name}
 
-- Fixed Non-OoT Game Build Failure (`nvn_mtl.m` Redefinition Error):
-  - Strictly isolated the Zelda: Ocarina of Time (`0400486024DEC000`) enhancement patcher (`scripts/apply_oot_patches.py`) so it runs exclusively when porting Ocarina of Time and never modifies engine files during other game builds or generic repository sync/update passes.
-  - Updated `scripts/apply_oot_patches.py` to recognize upstream `static inline int copy_t2t_draw_x` / `copy_t2t_draw_sq` definitions and automatically remove any duplicate wrapper functions previously injected into `dm/gfx/nvn/nvn_mtl.m`.
-  - Added automatic self-healing in `PatchService` before every build so affected local checkouts recover cleanly without manual intervention.
+- Upstream `seedds/nxnative` Engine Sync & Black-Screen Rendering Fixes:
+  - Merged upstream engine updates (`c8744e4f`) with **Metal Shading Language (MSL) 3.2** shader output, keeping `BAR.SYNC` execution barriers intact after `MEMBAR` to prevent GPU hangs and stalled/black frames in compute-heavy scenes (including **Fire Emblem: Three Houses**).
+  - Fixed lazy clear pass ordering (`nvn/clears`), ensuring pending clears apply to every opened render pass instead of dropping onto a later pass.
+  - Added GPU write synchronization for BC compressed/uncompressed texture aliases, 4-sample/single-sample shared heap handling, execution-pool descriptor resolution, and sparse pool stand-ins.
 
-- Fixed Built-In DMG Updater Relaunch Hang:
-  - Updated `UpdateCheckerService.relaunchLauncher` to cleanly dismiss active SwiftUI sheets and modal sessions before calling `NSApplication.shared.terminate(nil)`, with a detached atomic bundle-swap helper (`~/Library/Logs/nxnative/updater.log`) and a bounded exit fallback.
-  - Resolves the issue where clicking "Relaunch Launcher Now" (and `Cmd-Q` / Quit) failed to terminate and replace the running `.app` bundle.
-  - Note for v2.2.6 users: because the termination bug lives inside the currently running v2.2.6 binary, please download `NxNative_Launcher.dmg` for {tag_name} manually once and drag it over your existing `NxNative_Launcher.app`; future in-app updates from {tag_name} onward will relaunch automatically.
+- Universal Shader Chain Compatibility v2:
+  - Extended active bundled shader chain detection (`g_active_chain`) across pipeline prewarm descriptors, stamps, and offline prebuild archives so existing Mac `.app` ports continue running across engine updates without requiring a full re-port.
 
-- Fixed Background Save Folder Badge Crash (`EXC_GUARD` / `SIGABRT`):
-  - Replaced off-main-thread `NSImage.lockFocus()` drawing and concurrent `NSWorkspace.shared.setIcon` calls in `SaveSyncService.applySaveDirectoryIcons` with explicit `NSBitmapImageRep`-backed rendering serialized cleanly onto the main thread.
+- Switch 2 Native Mouse & Enhanced Right-Stick Camera Controls:
+  - Added smart **Mouse Input Mode** (`Auto`, `Switch 2 Native`, `R-Stick`, `Touchscreen`) with direct Switch 2 optical sensor and pointer (`Nmouse` / `JCMS`) support, optional window cursor locking (`Esc` to release), customizable left/right/middle mouse button mappings, pointer speed, and Y-axis inversion.
 
-- Upstream `seedds/nxnative` Engine Sync & Shader Cache Fix:
-  - Merged latest upstream compiler, host service (`notif:a` + `prepo:u`), and runtime improvements while preserving all macOS/iOS launcher features, multi-chain compatibility, and Zero-Hang protections.
-  - Resolved a stale `DMSH_CAS` reference in `scripts/build_ipa_from_nsp.py` introduced during an earlier merge.
+- Zelda: Ocarina of Time (`0400486024DEC000`) Motion Blur Toggle & Patcher Update:
+  - Added a per-game **Camera Motion Blur** toggle (`DM_OOT_MOTION_BLUR`) in Game Settings, including an in-memory compatibility fallback for already-ported bundles.
+  - Updated `scripts/apply_oot_patches.py` to support the updated upstream upscaler path (`UP_COLOR_ROOT`) while remaining strictly isolated to Ocarina of Time builds.
+
+- Apple String Catalog (`.xcstrings`) Localization & UI Polish:
+  - Migrated all 1,095 launcher localization keys across all 14 supported languages into compiled `Localizable.xcstrings` bundles with verified 100% parity.
+
+- Cloud Sources, Built-in Download Manager & Android Porting Support:
+  - Added configurable **Cloud Sources** and an integrated download manager in the Compatibility & Library view.
+  - Added **Android** target platform support (`scripts/port_android.py`) and Android NDK/ADB dependency checks in System Setup.
 
 ---
 
 ### Previous Release Highlights (Last 3 Releases)
 
+- v2.2.7 - Isolated OoT Patcher, Self-Updating DMG Relaunch Fix & Save Icon Crash Fix:
+  - Strictly isolated `apply_oot_patches.py` to Ocarina of Time builds (`#10`), fixed the in-app updater relaunch deadlock (`#3`), and fixed off-main-thread save folder icon rendering crashes.
+
 - v2.2.6 - Automated Shader Prebuild HUD, Recovery & `--depth zero` Pipeline Fix:
   - Added real-time shader prebuild progress monitoring, premature exit recovery prompts, one-click optimization in Game Settings, and `--depth zero` offline pipeline support.
 
 - v2.2.5 - Console-First Controller Navigation Overhaul, Zelda OoT Argument-Table Heap Crash Fix & Smooth 60 Presets:
-  - Fixed controller D-pad and keyboard grid navigation freeze across all library shelves.
-  - Fixed Zelda OoT Frame Generation argument-table out-of-bounds heap write crash.
-  - Added built-in Smooth 60 presets (720p/60fps and 1080p/60fps) with FrameGen and 16GB RAM mode.
-
-- v2.2.4 - OoT Smooth 60 Presets, iOS Live Settings Sync & Out-of-the-Box Portability:
-  - Added smooth-60 OoT presets, live iOS env.txt syncing from macOS Launcher, and dynamic path resolution for external .dmg users.
+  - Fixed controller D-pad and keyboard grid navigation freeze across all library shelves, fixed Zelda OoT Frame Generation heap crash, and added Smooth 60 presets.
 
 ---
 

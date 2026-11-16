@@ -11,7 +11,7 @@ public struct PortPlatformSelectorView: View {
     
     public var body: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 platformChoiceButton(
                     platform: .macApp,
                     icon: "macbook.and.display",
@@ -26,6 +26,14 @@ public struct PortPlatformSelectorView: View {
                     title: viewModel.tr("port_modal.platform_ios_title"),
                     desc: viewModel.tr("port_modal.platform_ios_desc"),
                     index: 1
+                )
+
+                platformChoiceButton(
+                    platform: .android,
+                    icon: "candybarphone",
+                    title: viewModel.tr("port_modal.platform_android_title"),
+                    desc: viewModel.tr("port_modal.platform_android_desc"),
+                    index: 2
                 )
             }
 
@@ -51,6 +59,52 @@ public struct PortPlatformSelectorView: View {
                         )
                 )
                 .transition(.opacity)
+            } else if viewModel.platform == .android {
+                if viewModel.selectedGame?.isSwitch2 == true || viewModel.selectedGame?.isNup == true {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .foregroundColor(Color.red)
+                            .font(.system(size: 11, weight: .bold))
+                        Text(viewModel.tr("port_modal.switch2_android_unsupported_notice"))
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .foregroundColor(NXTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.red.opacity(0.10))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(Color.red.opacity(0.30), lineWidth: 1)
+                            )
+                    )
+                    .transition(.opacity)
+                } else {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "info.circle.fill")
+                            .foregroundColor(NXTheme.primary)
+                            .font(.system(size: 11, weight: .bold))
+                        Text(viewModel.tr("port_modal.android_gpu_notice"))
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .foregroundColor(NXTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(NXTheme.primary.opacity(0.08))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(NXTheme.primary.opacity(0.25), lineWidth: 1)
+                            )
+                    )
+                    .transition(.opacity)
+                }
             }
         }
     }

@@ -1,5 +1,12 @@
 import Foundation
 
+public enum MouseInputMode: String, Codable, CaseIterable {
+    case auto = "auto"
+    case rightStick = "rightStick"
+    case nativeSwitch2 = "nativeSwitch2"
+    case touchscreen = "touchscreen"
+}
+
 public struct ControllerProfile: Codable, Identifiable, Equatable {
     public var id: UUID
     public var name: String
@@ -9,11 +16,18 @@ public struct ControllerProfile: Codable, Identifiable, Equatable {
     public var keyboardBindings: [UInt16: SwitchButton]
     public var keyboardMovement: [String: UInt16]
     public var analogDeadzone: Double
+    public var mouseMode: MouseInputMode
     public var mouseAsRightStick: Bool
     public var mouseSensitivity: Double
     public var mouseInvertX: Bool
     public var mouseInvertY: Bool
     public var mouseRightStickMode: String
+    public var mouseSwitch2Enabled: Bool
+    public var mouseSwitch2PointerSpeed: Double
+    public var mouseSwitch2LockCursor: Bool
+    public var mouseSwitch2PrimaryButton: String
+    public var mouseSwitch2Side: String
+    public var mouseSwitch2InvertY: Bool
     public var enableRumble: Bool
     public var rumbleStrength: Double
     public var rumbleFloorBoost: Bool
@@ -27,11 +41,18 @@ public struct ControllerProfile: Codable, Identifiable, Equatable {
         keyboardBindings: [UInt16: SwitchButton],
         keyboardMovement: [String: UInt16] = ["up": 13, "left": 0, "down": 1, "right": 2],
         analogDeadzone: Double = 0.10,
+        mouseMode: MouseInputMode = .auto,
         mouseAsRightStick: Bool = true,
         mouseSensitivity: Double = 5.0,
         mouseInvertX: Bool = false,
         mouseInvertY: Bool = false,
         mouseRightStickMode: String = "cursorLock",
+        mouseSwitch2Enabled: Bool = true,
+        mouseSwitch2PointerSpeed: Double = 1.0,
+        mouseSwitch2LockCursor: Bool = true,
+        mouseSwitch2PrimaryButton: String = "left",
+        mouseSwitch2Side: String = "right",
+        mouseSwitch2InvertY: Bool = false,
         enableRumble: Bool = true,
         rumbleStrength: Double = 1.0,
         rumbleFloorBoost: Bool = true
@@ -44,11 +65,18 @@ public struct ControllerProfile: Codable, Identifiable, Equatable {
         self.keyboardBindings = keyboardBindings
         self.keyboardMovement = keyboardMovement
         self.analogDeadzone = analogDeadzone
+        self.mouseMode = mouseMode
         self.mouseAsRightStick = mouseAsRightStick
         self.mouseSensitivity = mouseSensitivity
         self.mouseInvertX = mouseInvertX
         self.mouseInvertY = mouseInvertY
         self.mouseRightStickMode = mouseRightStickMode
+        self.mouseSwitch2Enabled = mouseSwitch2Enabled
+        self.mouseSwitch2PointerSpeed = mouseSwitch2PointerSpeed
+        self.mouseSwitch2LockCursor = mouseSwitch2LockCursor
+        self.mouseSwitch2PrimaryButton = mouseSwitch2PrimaryButton
+        self.mouseSwitch2Side = mouseSwitch2Side
+        self.mouseSwitch2InvertY = mouseSwitch2InvertY
         self.enableRumble = enableRumble
         self.rumbleStrength = rumbleStrength
         self.rumbleFloorBoost = rumbleFloorBoost
@@ -56,7 +84,9 @@ public struct ControllerProfile: Codable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, isDefault, targetDeviceName, gamepadBindings, keyboardBindings, keyboardMovement, analogDeadzone
-        case mouseAsRightStick, mouseSensitivity, mouseInvertX, mouseInvertY, mouseRightStickMode
+        case mouseMode, mouseAsRightStick, mouseSensitivity, mouseInvertX, mouseInvertY, mouseRightStickMode
+        case mouseSwitch2Enabled, mouseSwitch2PointerSpeed, mouseSwitch2LockCursor
+        case mouseSwitch2PrimaryButton, mouseSwitch2Side, mouseSwitch2InvertY
         case enableRumble, rumbleStrength, rumbleFloorBoost
     }
 
@@ -70,11 +100,20 @@ public struct ControllerProfile: Codable, Identifiable, Equatable {
         self.keyboardBindings = try container.decode([UInt16: SwitchButton].self, forKey: .keyboardBindings)
         self.keyboardMovement = try container.decodeIfPresent([String: UInt16].self, forKey: .keyboardMovement) ?? ["up": 13, "left": 0, "down": 1, "right": 2]
         self.analogDeadzone = try container.decodeIfPresent(Double.self, forKey: .analogDeadzone) ?? 0.10
-        self.mouseAsRightStick = try container.decodeIfPresent(Bool.self, forKey: .mouseAsRightStick) ?? true
+        let decodedLegacyStick = try container.decodeIfPresent(Bool.self, forKey: .mouseAsRightStick) ?? true
+        let decodedMode = try container.decodeIfPresent(MouseInputMode.self, forKey: .mouseMode)
+        self.mouseMode = decodedMode ?? (decodedLegacyStick ? .auto : .touchscreen)
+        self.mouseAsRightStick = (self.mouseMode == .rightStick || self.mouseMode == .auto)
         self.mouseSensitivity = try container.decodeIfPresent(Double.self, forKey: .mouseSensitivity) ?? 5.0
         self.mouseInvertX = try container.decodeIfPresent(Bool.self, forKey: .mouseInvertX) ?? false
         self.mouseInvertY = try container.decodeIfPresent(Bool.self, forKey: .mouseInvertY) ?? false
         self.mouseRightStickMode = try container.decodeIfPresent(String.self, forKey: .mouseRightStickMode) ?? "cursorLock"
+        self.mouseSwitch2Enabled = try container.decodeIfPresent(Bool.self, forKey: .mouseSwitch2Enabled) ?? true
+        self.mouseSwitch2PointerSpeed = try container.decodeIfPresent(Double.self, forKey: .mouseSwitch2PointerSpeed) ?? 1.0
+        self.mouseSwitch2LockCursor = try container.decodeIfPresent(Bool.self, forKey: .mouseSwitch2LockCursor) ?? true
+        self.mouseSwitch2PrimaryButton = try container.decodeIfPresent(String.self, forKey: .mouseSwitch2PrimaryButton) ?? "left"
+        self.mouseSwitch2Side = try container.decodeIfPresent(String.self, forKey: .mouseSwitch2Side) ?? "right"
+        self.mouseSwitch2InvertY = try container.decodeIfPresent(Bool.self, forKey: .mouseSwitch2InvertY) ?? false
         self.enableRumble = try container.decodeIfPresent(Bool.self, forKey: .enableRumble) ?? true
         self.rumbleStrength = try container.decodeIfPresent(Double.self, forKey: .rumbleStrength) ?? 1.0
         self.rumbleFloorBoost = try container.decodeIfPresent(Bool.self, forKey: .rumbleFloorBoost) ?? true
@@ -165,11 +204,18 @@ public struct ControllerProfile: Codable, Identifiable, Equatable {
         return [
             "name": name,
             "analogDeadzone": analogDeadzone,
-            "mouseAsRightStick": mouseAsRightStick,
+            "mouseMode": mouseMode.rawValue,
+            "mouseAsRightStick": (mouseMode == .rightStick || mouseMode == .auto),
             "mouseSensitivity": mouseSensitivity,
             "mouseInvertX": mouseInvertX,
             "mouseInvertY": mouseInvertY,
             "mouseRightStickMode": mouseRightStickMode,
+            "mouseSwitch2Enabled": mouseSwitch2Enabled,
+            "mouseSwitch2PointerSpeed": mouseSwitch2PointerSpeed,
+            "mouseSwitch2LockCursor": mouseSwitch2LockCursor,
+            "mouseSwitch2PrimaryButton": mouseSwitch2PrimaryButton,
+            "mouseSwitch2Side": mouseSwitch2Side,
+            "mouseSwitch2InvertY": mouseSwitch2InvertY,
             "enableRumble": enableRumble,
             "rumbleStrength": rumbleStrength,
             "rumbleFloorBoost": rumbleFloorBoost,

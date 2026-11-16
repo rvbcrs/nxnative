@@ -183,11 +183,44 @@ public struct SystemToolsCard: View {
                 )
             }
             
-            // Detailed Dependency rows list
-            VStack(spacing: 8) {
-                ForEach(viewModel.prerequisites.list) { item in
-                    DependencyRow(item: item, viewModel: viewModel)
+            // Detailed Dependency rows list (Grouped by Platform)
+            VStack(alignment: .leading, spacing: 10) {
+                // Core & Apple Dependencies
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(viewModel.tr("system.core_apple_tools_title"))
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundColor(NXTheme.textSecondary)
+                    
+                    ForEach(viewModel.prerequisites.list.filter { $0.category != .android }) { item in
+                        DependencyRow(item: item, viewModel: viewModel)
+                    }
                 }
+
+                // Android Porting Toolchain
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "candybarphone")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(NXTheme.primary)
+                        Text(viewModel.tr("system.android_toolchain_title"))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundColor(NXTheme.textPrimary)
+                        Spacer()
+                        Text("~1.12 GB download")
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundColor(NXTheme.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(NXTheme.glassSurfaceElevated.opacity(0.85))
+                            .clipShape(Capsule())
+                    }
+
+                    ForEach(viewModel.prerequisites.list.filter { $0.category == .android }) { item in
+                        DependencyRow(item: item, viewModel: viewModel)
+                    }
+                }
+                .padding(10)
+                .nxGlassCard(cornerRadius: 12, isNested: true)
             }
             
             // Bottom Action Bar

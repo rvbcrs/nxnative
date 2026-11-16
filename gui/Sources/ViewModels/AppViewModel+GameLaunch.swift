@@ -106,10 +106,35 @@ extension AppViewModel {
             if !config.enableGamepadProfile {
                 env["DM_DISABLE_GAMEPAD_REMAP"] = "1"
             }
-            env["DM_MOUSE_RIGHT_STICK"] = prof.mouseAsRightStick ? "1" : "0"
-            env["DM_MOUSE_SENSITIVITY"] = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), prof.mouseSensitivity)
-            env["DM_MOUSE_INVERT_X"] = prof.mouseInvertX ? "1" : "0"
-            env["DM_MOUSE_INVERT_Y"] = prof.mouseInvertY ? "1" : "0"
+            if let leftBtn = prof.keyboardBindings[MouseKeyCode.left] {
+                env["DM_MOUSE_BTN_LEFT"] = leftBtn.rawValue
+            }
+            if let rightBtn = prof.keyboardBindings[MouseKeyCode.right] {
+                env["DM_MOUSE_BTN_RIGHT"] = rightBtn.rawValue
+            }
+            if let midBtn = prof.keyboardBindings[MouseKeyCode.middle] {
+                env["DM_MOUSE_BTN_MIDDLE"] = midBtn.rawValue
+            }
+            if game.isSwitch2 {
+                env["DM_SWITCH2_MOUSE"] = prof.mouseSwitch2Enabled ? "1" : "0"
+                env["DM_SWITCH2_MOUSE_SPEED"] = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), prof.mouseSwitch2PointerSpeed)
+                env["DM_SWITCH2_LOCK_CURSOR"] = prof.mouseSwitch2LockCursor ? "1" : "0"
+                env["DM_SWITCH2_SWAP_BTNS"] = (prof.mouseSwitch2PrimaryButton == "right") ? "1" : "0"
+                env["DM_SWITCH2_SIDE"] = prof.mouseSwitch2Side
+                env["DM_SWITCH2_INVERT_Y"] = prof.mouseSwitch2InvertY ? "1" : "0"
+                env["DM_MOUSE_RIGHT_STICK"] = (!prof.mouseSwitch2Enabled && prof.mouseAsRightStick) ? "1" : "0"
+                env["DM_MOUSE_SENSITIVITY"] = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), prof.mouseSensitivity)
+                env["DM_MOUSE_INVERT_X"] = prof.mouseInvertX ? "1" : "0"
+                env["DM_MOUSE_INVERT_Y"] = prof.mouseInvertY ? "1" : "0"
+                env["DM_MOUSE_MODE"] = prof.mouseRightStickMode
+            } else {
+                env["DM_SWITCH2_MOUSE"] = "0"
+                env["DM_MOUSE_RIGHT_STICK"] = prof.mouseAsRightStick ? "1" : "0"
+                env["DM_MOUSE_SENSITIVITY"] = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), prof.mouseSensitivity)
+                env["DM_MOUSE_INVERT_X"] = prof.mouseInvertX ? "1" : "0"
+                env["DM_MOUSE_INVERT_Y"] = prof.mouseInvertY ? "1" : "0"
+                env["DM_MOUSE_MODE"] = prof.mouseRightStickMode
+            }
             env["DM_RUMBLE"] = prof.enableRumble ? "1" : "0"
             env["DM_RUMBLE_GAIN"] = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), prof.rumbleStrength)
             env["DM_RUMBLE_FLOOR"] = prof.rumbleFloorBoost ? "0.22" : "0.0"

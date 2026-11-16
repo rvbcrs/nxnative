@@ -23,9 +23,10 @@ public struct CompatibilityToolbarView: View {
                 
                 Spacer(minLength: 16)
                 
-                // Aligned on the right at the end of the container: Grid / List toggle + Refresh button (icon only)
+                // Aligned on the right at the end of the container: Grid / List toggle + Cloud Sources + Refresh button
                 HStack(spacing: 8) {
                     displayModeToggle
+                    cloudSourcesIconButton
                     refreshIconButton
                 }
             }
@@ -62,12 +63,15 @@ public struct CompatibilityToolbarView: View {
         viewModel.focusZone == .content && viewModel.compatibilityFocusArea == .filters && !viewModel.isAnyModalPresented
     }
 
-    // MARK: - Filters: New, All, RAM
+    // MARK: - Filters: New, All, RAM, Cloud
     private var filtersSection: some View {
         HStack(spacing: 6) {
             newFilterButton
             allGenerationDropdownMenu
             ramDropdownMenu
+            if !viewModel.cloudAvailableGames.isEmpty {
+                cloudAvailableFilterButton
+            }
         }
         .fixedSize(horizontal: true, vertical: false)
     }
@@ -323,6 +327,69 @@ public struct CompatibilityToolbarView: View {
         .matchedGeometryEffect(id: mode, in: displayModeNamespace, isSource: true)
     }
     
+    // MARK: - Cloud Sources Icon Button
+    private var cloudSourcesIconButton: some View {
+        Button(action: {
+            SoundEffectService.shared.play(.click)
+            viewModel.showCloudSourcesSheet = true
+        }) {
+            ZStack {
+                if viewModel.isSyncingCloudSources {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "icloud.and.arrow.down.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(viewModel.cloudSources.isEmpty ? .white.opacity(0.85) : NXTheme.primary)
+                }
+            }
+            .frame(width: 26, height: 26)
+            .contentShape(Circle())
+            .nxGlassBar(
+                in: Circle(),
+                fallbackFill: viewModel.cloudSources.isEmpty ? NXTheme.glassSurfaceElevated.opacity(0.65) : NXTheme.primary.opacity(0.24),
+                fallbackStroke: viewModel.cloudSources.isEmpty ? NXTheme.borderSubtle : NXTheme.primary.opacity(0.45)
+            )
+            .nxGlassInteractive(in: Circle())
+        }
+        .buttonStyle(NXPressableButtonStyle())
+        .help("Links dos seus jogos na Nuvem")
+        .nxNoFocusRing()
+    }
+
+    // MARK: - Cloud Available Filter Button
+    private var cloudAvailableFilterButton: some View {
+        let isSelected = viewModel.filterOnlyAvailableInCloud
+        return Button(action: {
+            SoundEffectService.shared.play(.click)
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.76)) {
+                viewModel.filterOnlyAvailableInCloud.toggle()
+            }
+        }) {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(isSelected ? NXTheme.primary : NXTheme.secondary)
+                Text("Disponíveis na Nuvem (\(viewModel.cloudAvailableGames.count))")
+                    .font(.system(size: 11, weight: isSelected ? .bold : .semibold, design: .rounded))
+                    .foregroundColor(isSelected ? NXTheme.primary : .white)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .nxGlassBar(
+                in: Capsule(),
+                fallbackFill: isSelected ? NXTheme.primary.opacity(0.24) : NXTheme.glassSurfaceElevated.opacity(0.65),
+                fallbackStroke: isSelected ? NXTheme.primary.opacity(0.50) : NXTheme.borderSubtle
+            )
+            .nxGlassInteractive(
+                in: Capsule(),
+                tint: isSelected ? NXTheme.primary.opacity(0.35) : nil
+            )
+        }
+        .buttonStyle(NXPressableButtonStyle())
+        .nxNoFocusRing()
+        .help("Exibir apenas jogos compatíveis encontrados nas suas fontes da nuvem")
+    }
+
     // MARK: - Refresh Button (Icon Only)
     private var refreshIconButton: some View {
         Button(action: {

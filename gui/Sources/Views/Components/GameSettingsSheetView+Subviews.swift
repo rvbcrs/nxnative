@@ -12,7 +12,7 @@ extension GameSettingsSheetView {
             icon: "gamecontroller.fill",
             iconColor: Color(red: 0.58, green: 0.42, blue: 1.0)
         ) {
-            GameSettingsControllerSection(viewModel: viewModel, rowIndex: rowIndex)
+            GameSettingsControllerSection(viewModel: viewModel, game: game, rowIndex: rowIndex)
         }
     }
     

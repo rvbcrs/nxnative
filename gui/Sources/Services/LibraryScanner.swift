@@ -556,8 +556,12 @@ public final class LibraryScanner {
         return mslChains.first ?? c1Chain
     }
 
-    /// Verifies that a Mach-O `dmhost` binary embeds the exact null-terminated `DMSH_CHAIN` literal.
+    /// Verifies that a Mach-O `dmhost` binary supports universal bundled chain loading (`g_active_chain` in `shader_load`) or embeds the exact null-terminated `DMSH_CHAIN` literal.
     public static func binarySupportsShaderChain(_ binaryData: Data, chain: String) -> Bool {
+        if let universalMarker = "universal host compatibility v2".data(using: .utf8),
+           binaryData.range(of: universalMarker) != nil {
+            return true
+        }
         let lowerChain = chain.lowercased()
         guard isValidShaderChainHex(lowerChain) else { return false }
         var needleBytes: [UInt8] = [0]
@@ -665,10 +669,10 @@ public final class LibraryScanner {
 
         var candidateSources: [URL] = []
         for root in searchRoots {
-            candidateSources.append(root.appendingPathComponent("engine/0400486024DEC000/dmhost-\(appChain)"))
+            candidateSources.append(root.appendingPathComponent("engine/0400486024DEC000/dmhost"))
         }
         for root in searchRoots {
-            candidateSources.append(root.appendingPathComponent("engine/0400486024DEC000/dmhost"))
+            candidateSources.append(root.appendingPathComponent("engine/0400486024DEC000/dmhost-\(appChain)"))
         }
 
         var matchedSource: (url: URL, data: Data)?

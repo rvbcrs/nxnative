@@ -202,6 +202,9 @@ public struct GameSettingsSheetView: View {
                     if isOot {
                         ootEnhancedSection(rowIndex: 5)
                             .id("setting_row_5")
+
+                        ootMotionBlurSection(rowIndex: 13)
+                            .id("setting_row_13")
                     } else {
                         settingCard(
                             rowIndex: 5,
@@ -528,6 +531,34 @@ public struct GameSettingsSheetView: View {
         }
     }
     
+    @ViewBuilder
+    private func ootMotionBlurSection(rowIndex: Int) -> some View {
+        let isRowFocused = viewModel.settingsModalFocusIndex == rowIndex
+        settingCard(
+            rowIndex: rowIndex,
+            title: viewModel.tr("settings_modal.oot_motion_blur_title"),
+            icon: "camera.aperture",
+            iconColor: Color(red: 0.35, green: 0.78, blue: 1.0)
+        ) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(viewModel.activeSettingsConfig.ootMotionBlur
+                         ? viewModel.tr("settings_modal.oot_motion_blur_enabled")
+                         : viewModel.tr("settings_modal.oot_motion_blur_disabled"))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text(viewModel.tr("settings_modal.oot_motion_blur_desc"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(isRowFocused ? .white : NXTheme.modalDescription)
+                }
+                Spacer(minLength: 12)
+                Toggle("", isOn: $viewModel.activeSettingsConfig.ootMotionBlur)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+            }
+        }
+    }
+
     @ViewBuilder
     private func framegenToggleSection(isRowFocused: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {

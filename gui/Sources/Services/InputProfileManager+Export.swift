@@ -22,11 +22,18 @@ extension InputProfileManager {
         for idx in profiles.indices {
             profiles[idx].keyboardBindings = source.keyboardBindings
             profiles[idx].keyboardMovement = normalizedMovement
+            profiles[idx].mouseMode = source.mouseMode
             profiles[idx].mouseAsRightStick = source.mouseAsRightStick
             profiles[idx].mouseSensitivity = source.mouseSensitivity
             profiles[idx].mouseInvertX = source.mouseInvertX
             profiles[idx].mouseInvertY = source.mouseInvertY
             profiles[idx].mouseRightStickMode = source.mouseRightStickMode
+            profiles[idx].mouseSwitch2Enabled = source.mouseSwitch2Enabled
+            profiles[idx].mouseSwitch2PointerSpeed = source.mouseSwitch2PointerSpeed
+            profiles[idx].mouseSwitch2LockCursor = source.mouseSwitch2LockCursor
+            profiles[idx].mouseSwitch2PrimaryButton = source.mouseSwitch2PrimaryButton
+            profiles[idx].mouseSwitch2Side = source.mouseSwitch2Side
+            profiles[idx].mouseSwitch2InvertY = source.mouseSwitch2InvertY
             saveProfileToDisk(profiles[idx])
         }
         exportActiveMappingToDisk()

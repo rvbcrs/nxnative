@@ -137,14 +137,276 @@ void front_screen_match(int fps) {
 }
 // The pointer hides on game input while it is over the picture of the active game window (issue #675): AppKit shows it again when the mouse moves, input_release when
 // the window loses focus. The title bar, other windows and other apps keep theirs; the mouse is the touch screen (DmGameView), and moving it shows the pointer
+static int g_mouse_rx = 0, g_mouse_ry = 0;
+static int g_cursor_locked = 0;
+static int g_display_cursor_hidden = 0;
+
 static void cursor_hide_for_input(void) {
+    if (g_cursor_locked) return; // Cursor is locked and hidden by hardware; never re-enable setHiddenUntilMouseMoves!
     if (!g_win.isKeyWindow || !NSApp.isActive) return;
     NSView *v = g_win.contentView;
     if (NSPointInRect([v convertPoint:g_win.mouseLocationOutsideOfEventStream fromView:nil], v.bounds)) [NSCursor setHiddenUntilMouseMoves:YES];
 }
+
+static int front_mouse_mode(void) {
+    static int m = -1;
+    if (m < 0) {
+        const char *sw2 = getenv("DM_SWITCH2_MOUSE");
+        const char *rstick = getenv("DM_MOUSE_RIGHT_STICK");
+        if (sw2 && atoi(sw2)) {
+            m = 2; // Switch 2 Native
+        } else if (rstick && atoi(rstick)) {
+            m = 1; // Switch 1 R-Stick
+        } else {
+            m = 0; // Touchscreen / standard
+        }
+    }
+    // Dynamic override: if the running game initializes Switch 2 mouse (dm_joy_mouse_wanted), activate Switch 2 mouse
+    if (m != 1 && dm_joy_mouse_wanted()) return 2;
+    return m;
+}
+
+static void push(void);
+
+static void set_cursor_locked(int locked) {
+    if (g_cursor_locked == locked) return;
+    g_cursor_locked = locked;
+    if (locked) {
+        if (g_win) {
+            NSRect frame = g_win.frame;
+            NSScreen *primaryScreen = NSScreen.screens.firstObject;
+            CGFloat primaryH = primaryScreen ? primaryScreen.frame.size.height : 1080.0;
+            CGPoint center = CGPointMake(NSMidX(frame), primaryH - NSMidY(frame));
+            CGWarpMouseCursorPosition(center);
+        }
+        CGAssociateMouseAndMouseCursorPosition(false);
+        if (!g_display_cursor_hidden) {
+            CGDisplayHideCursor(kCGNullDirectDisplay);
+            g_display_cursor_hidden = 1;
+        }
+        [NSCursor hide];
+    } else {
+        CGAssociateMouseAndMouseCursorPosition(true);
+        if (g_display_cursor_hidden) {
+            CGDisplayShowCursor(kCGNullDirectDisplay);
+            g_display_cursor_hidden = 0;
+        }
+        [NSCursor unhide];
+        g_mouse_rx = 0; g_mouse_ry = 0;
+        push();
+    }
+}
+
+static int sw2_side(void) {
+    static int sd = -1;
+    if (sd < 0) {
+        const char *s = getenv("DM_SWITCH2_SIDE");
+        sd = (s && strcmp(s, "left") == 0) ? 0 : 1;
+    }
+    return sd;
+}
+
+static int sw2_lock_pref(void) {
+    static int lock_pref = -1;
+    if (lock_pref < 0) {
+        const char *l = getenv("DM_SWITCH2_LOCK_CURSOR");
+        lock_pref = (l && strcmp(l, "0") == 0) ? 0 : 1;
+    }
+    return lock_pref;
+}
+
+static int should_lock_mouse(void) {
+    int m = front_mouse_mode();
+    if (m == 1) {
+        const char *dm = getenv("DM_MOUSE_MODE");
+        if (dm && strcmp(dm, "rightDrag") == 0) return 0;
+        return 1;
+    }
+    if (m == 2) {
+        return sw2_lock_pref();
+    }
+    return 0;
+}
+
+static uint64_t parse_btn_name(const char *name) {
+    if (!name || !*name) return 0;
+    if (strcasecmp(name, "A") == 0) return DM_BTN_A;
+    if (strcasecmp(name, "B") == 0) return DM_BTN_B;
+    if (strcasecmp(name, "X") == 0) return DM_BTN_X;
+    if (strcasecmp(name, "Y") == 0) return DM_BTN_Y;
+    if (strcasecmp(name, "L") == 0) return DM_BTN_L;
+    if (strcasecmp(name, "R") == 0) return DM_BTN_R;
+    if (strcasecmp(name, "ZL") == 0) return DM_BTN_ZL;
+    if (strcasecmp(name, "ZR") == 0) return DM_BTN_ZR;
+    if (strcasecmp(name, "+") == 0 || strcasecmp(name, "plus") == 0) return DM_BTN_PLUS;
+    if (strcasecmp(name, "-") == 0 || strcasecmp(name, "minus") == 0 || strcmp(name, "−") == 0) return DM_BTN_MINUS;
+    if (strcasecmp(name, "L3") == 0 || strcasecmp(name, "LS") == 0) return DM_BTN_LS;
+    if (strcasecmp(name, "R3") == 0 || strcasecmp(name, "RS") == 0) return DM_BTN_RS;
+    if (strcasecmp(name, "UP") == 0 || strcasecmp(name, "D-Pad Up") == 0) return DM_BTN_UP;
+    if (strcasecmp(name, "DOWN") == 0 || strcasecmp(name, "D-Pad Down") == 0) return DM_BTN_DOWN;
+    if (strcasecmp(name, "LEFT") == 0 || strcasecmp(name, "D-Pad Left") == 0) return DM_BTN_LEFT;
+    if (strcasecmp(name, "RIGHT") == 0 || strcasecmp(name, "D-Pad Right") == 0) return DM_BTN_RIGHT;
+    return 0;
+}
+
+static uint64_t mouse_left_fullkey_btn(int mode) {
+    static uint64_t btn = 0;
+    static int cached = 0;
+    if (!cached) {
+        const char *custom = getenv("DM_MOUSE_BTN_LEFT");
+        if (custom && *custom) {
+            btn = parse_btn_name(custom);
+        }
+        if (!btn) {
+            if (mode == 2) {
+                const char *s = getenv("DM_SWITCH2_SWAP_BTNS");
+                int swap = (s && atoi(s)) ? 1 : 0;
+                btn = swap ? (1ull << 8) /* ZL */ : (1ull << 9) /* ZR */;
+            } else {
+                btn = (1ull << 9); // ZR
+            }
+        }
+        cached = 1;
+    }
+    return btn;
+}
+
+static uint64_t mouse_right_fullkey_btn(int mode) {
+    static uint64_t btn = 0;
+    static int cached = 0;
+    if (!cached) {
+        const char *custom = getenv("DM_MOUSE_BTN_RIGHT");
+        if (custom && *custom) {
+            btn = parse_btn_name(custom);
+        }
+        if (!btn) {
+            if (mode == 2) {
+                const char *s = getenv("DM_SWITCH2_SWAP_BTNS");
+                int swap = (s && atoi(s)) ? 1 : 0;
+                btn = swap ? (1ull << 9) /* ZR */ : (1ull << 8) /* ZL */;
+            } else {
+                btn = (1ull << 8); // ZL
+            }
+        }
+        cached = 1;
+    }
+    return btn;
+}
+
+static uint64_t sw2_primary_joy_btn(void) {
+    static int swap = -1;
+    if (swap < 0) {
+        const char *s = getenv("DM_SWITCH2_SWAP_BTNS");
+        swap = (s && atoi(s)) ? 1 : 0;
+    }
+    int sd = sw2_side();
+    uint64_t base = (sd == 1) ? (swap ? DM_BTN_ZR : DM_BTN_R) : (swap ? DM_BTN_ZL : DM_BTN_L);
+    uint64_t custom = mouse_left_fullkey_btn(2);
+    return base | custom;
+}
+
+static uint64_t sw2_secondary_joy_btn(void) {
+    static int swap = -1;
+    if (swap < 0) {
+        const char *s = getenv("DM_SWITCH2_SWAP_BTNS");
+        swap = (s && atoi(s)) ? 1 : 0;
+    }
+    int sd = sw2_side();
+    uint64_t base = (sd == 1) ? (swap ? DM_BTN_R : DM_BTN_ZR) : (swap ? DM_BTN_L : DM_BTN_ZL);
+    uint64_t custom = mouse_right_fullkey_btn(2);
+    return base | custom;
+}
+
+static void front_handle_sw2_mouse_delta(float dx, float dy) {
+    if (!g_input_on) return;
+    static float sp = -1.0f;
+    static int inv_y = -1;
+    if (sp < 0.0f) {
+        const char *s = getenv("DM_SWITCH2_MOUSE_SPEED");
+        sp = s ? (float)atof(s) : 1.0f;
+        if (sp <= 0.05f) sp = 1.0f;
+        
+        const char *iy = getenv("DM_SWITCH2_INVERT_Y");
+        inv_y = (iy && atoi(iy)) ? 1 : 0;
+    }
+    float eff_dy = inv_y ? -dy : dy;
+    int32_t idx = (int32_t)lrintf(dx * sp * 4.0f);
+    int32_t idy = (int32_t)lrintf(eff_dy * sp * 4.0f);
+    dm_joy_mouse(0, sw2_side(), idx, idy, DM_JOYMOUSE_CONNECTED | DM_JOYMOUSE_ON_SURFACE);
+}
+
+static uint64_t g_mouse_last_move_ns = 0;
+static dispatch_source_t g_mouse_ticker = NULL;
+static pthread_mutex_t g_mouse_mu = PTHREAD_MUTEX_INITIALIZER;
+
+static void mouse_ticker_tick(void) {
+    pthread_mutex_lock(&g_mouse_mu);
+    uint64_t now = now_ns();
+    if (now - g_mouse_last_move_ns > 18000000ull) {
+        if (g_mouse_rx != 0 || g_mouse_ry != 0) {
+            g_mouse_rx = 0;
+            g_mouse_ry = 0;
+            push();
+        }
+    }
+    pthread_mutex_unlock(&g_mouse_mu);
+}
+
+static void mouse_start_ticker(void) {
+    if (g_mouse_ticker) return;
+    g_mouse_ticker = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(g_mouse_ticker, DISPATCH_TIME_NOW, 8333333ull /* 120Hz */, 1000000ull);
+    dispatch_source_set_event_handler(g_mouse_ticker, ^{
+        mouse_ticker_tick();
+    });
+    dispatch_resume(g_mouse_ticker);
+}
+
+static void front_handle_rstick_mouse_delta(float dx, float dy) {
+    if (!g_input_on) return;
+    if (fabsf(dx) < 0.01f && fabsf(dy) < 0.01f) return;
+    
+    mouse_start_ticker();
+    
+    static int inv_x = -1, inv_y = -1;
+    static float sens = -1.0f;
+    if (sens < 0.0f) {
+        const char *ix = getenv("DM_MOUSE_INVERT_X");
+        const char *iy = getenv("DM_MOUSE_INVERT_Y");
+        const char *ms = getenv("DM_MOUSE_SENSITIVITY");
+        inv_x = ix ? atoi(ix) : 0;
+        inv_y = iy ? atoi(iy) : 0;
+        sens = ms ? (float)atof(ms) : 5.0f;
+        if (sens <= 0.05f) sens = 5.0f;
+    }
+    
+    float eff_dx = inv_x ? -dx : dx;
+    float eff_dy = inv_y ? dy : -dy;
+    
+    float speed = sqrtf(eff_dx * eff_dx + eff_dy * eff_dy);
+    if (speed < 0.01f) return;
+    
+    float dir_x = eff_dx / speed;
+    float dir_y = eff_dy / speed;
+    
+    float base_deadzone = 3600.0f;
+    float gain = sens * 140.0f;
+    float deflection = base_deadzone + speed * gain;
+    if (deflection > 32767.0f) deflection = 32767.0f;
+    
+    pthread_mutex_lock(&g_mouse_mu);
+    g_mouse_rx = (int32_t)(dir_x * deflection);
+    g_mouse_ry = (int32_t)(dir_y * deflection);
+    g_mouse_last_move_ns = now_ns();
+    push();
+    pthread_mutex_unlock(&g_mouse_mu);
+}
+
 static void push(void) {
     int32_t lx = (g_d - g_a) * 32767, ly = (g_w - g_s) * 32767;
-    int32_t rx = (g_rr - g_rl) * 32767, ry = (g_ru - g_rd) * 32767;
+    int32_t rx = (g_rr - g_rl) * 32767 + g_mouse_rx, ry = (g_ru - g_rd) * 32767 + g_mouse_ry;
+    if (rx > 32767) rx = 32767; else if (rx < -32767) rx = -32767;
+    if (ry > 32767) ry = 32767; else if (ry < -32767) ry = -32767;
     dm_input_set(g_btn, lx, ly, rx, ry);
 }
 static int key_bit(unsigned short code) {
@@ -167,6 +429,10 @@ static int cp_poll(void);
 static void on_key(NSEvent *e, int down) {
     if (!g_input_on) return;
     unsigned short c = e.keyCode;
+    if (c == 53 && down && g_cursor_locked) {
+        set_cursor_locked(0);
+        return;
+    }
     if (cp_blocks_input(g_cp.phase)) {   // the prompt has the keyboard: Return or J (A) is done, Escape or K (B) closes it, no key reaches the game
         if (down && g_cp.phase == CP_OPEN) { if (c == 53 || c == 40) g_cp_cancel = 1; else if (c == 36 || c == 38) g_cp_confirm = 1; cp_poll(); }
         return;
@@ -347,6 +613,9 @@ static void input_release(void) {
     g_input_on = 0;
     dm_motion_pro_active(0); hidpad_motion_clear();
     dm_switch2_active(0); dm_jc1_active(0);
+    if (g_cursor_locked) set_cursor_locked(0);
+    g_mouse_rx = 0; g_mouse_ry = 0;
+    if (front_mouse_mode() == 2) dm_joy_set(0, sw2_side(), 0, 0, 0);
     g_btn = 0; g_w = g_a = g_s = g_d = 0; g_rl = g_ru = g_rr = g_rd = 0; push();
     if (g_mouse_down) { g_mouse_down = 0; dm_touch_set(NULL, 0); }
     pads_release();
@@ -357,6 +626,12 @@ static void input_resume(void) {
     dm_motion_pro_active(1);
     dm_switch2_active(1); dm_jc1_active(1);
     pads_reread();
+    if (front_mouse_mode() == 2) {
+        dm_joy_mouse(0, sw2_side(), 0, 0, DM_JOYMOUSE_CONNECTED | DM_JOYMOUSE_ON_SURFACE);
+    }
+    if (should_lock_mouse()) {
+        set_cursor_locked(1);
+    }
 }
 // Raw HID gamepads (pad_hid_mac.h): a player slot each, as a GameController controller, named by the device's product name. Identical pads that GameController lists
 // fewer of are read the same way, an identical Pro Controller from its report 0x30.
@@ -672,9 +947,151 @@ static _Atomic double g_picture_aspect = 16.0 / 9.0;
 void front_picture_shape(int w, int h) { if (w > 0 && h > 0) g_picture_aspect = (double)w / h; }
 @interface DmGameView : NSView @end
 @implementation DmGameView
-- (void)mouseDown:(NSEvent *)e { [self mouseDragged:e]; }
+- (BOOL)acceptsFirstResponder { return YES; }
+
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    for (NSTrackingArea *ta in self.trackingAreas) {
+        [self removeTrackingArea:ta];
+    }
+    NSTrackingAreaOptions opts = NSTrackingMouseMoved | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect;
+    NSTrackingArea *ta = [[NSTrackingArea alloc] initWithRect:self.bounds options:opts owner:self userInfo:nil];
+    [self addTrackingArea:ta];
+}
+
+- (void)mouseDown:(NSEvent *)e {
+    int mode = front_mouse_mode();
+    if (mode == 2) {
+        if (!g_cursor_locked && sw2_lock_pref()) set_cursor_locked(1);
+        uint64_t fullkey_btn = mouse_left_fullkey_btn(2);
+        g_btn |= fullkey_btn;
+        push();
+        dm_joy_set(0, sw2_side(), sw2_primary_joy_btn(), 0, 0);
+        return;
+    } else if (mode == 1) {
+        if (!g_cursor_locked && should_lock_mouse()) set_cursor_locked(1);
+        uint64_t fullkey_btn = mouse_left_fullkey_btn(1);
+        g_btn |= fullkey_btn;
+        push();
+        return;
+    }
+    [self mouseDragged:e];
+}
+
+- (void)mouseUp:(NSEvent *)e {
+    int mode = front_mouse_mode();
+    if (mode == 2) {
+        uint64_t fullkey_btn = mouse_left_fullkey_btn(2);
+        g_btn &= ~fullkey_btn;
+        push();
+        dm_joy_set(0, sw2_side(), 0, 0, 0);
+        return;
+    } else if (mode == 1) {
+        uint64_t fullkey_btn = mouse_left_fullkey_btn(1);
+        g_btn &= ~fullkey_btn;
+        push();
+        return;
+    }
+    (void)e; if (g_mouse_down) { g_mouse_down = 0; dm_touch_set(NULL, 0); }
+}
+
+- (void)rightMouseDown:(NSEvent *)e {
+    int mode = front_mouse_mode();
+    if (mode == 2) {
+        if (!g_cursor_locked && sw2_lock_pref()) set_cursor_locked(1);
+        uint64_t fullkey_btn = mouse_right_fullkey_btn(2);
+        g_btn |= fullkey_btn;
+        push();
+        dm_joy_set(0, sw2_side(), sw2_secondary_joy_btn(), 0, 0);
+        return;
+    } else if (mode == 1) {
+        const char *dm = getenv("DM_MOUSE_MODE");
+        if (dm && strcmp(dm, "rightDrag") == 0) {
+            set_cursor_locked(1);
+        } else {
+            if (!g_cursor_locked && should_lock_mouse()) set_cursor_locked(1);
+            uint64_t fullkey_btn = mouse_right_fullkey_btn(1);
+            g_btn |= fullkey_btn;
+            push();
+        }
+        return;
+    }
+}
+
+- (void)rightMouseUp:(NSEvent *)e {
+    int mode = front_mouse_mode();
+    if (mode == 2) {
+        uint64_t fullkey_btn = mouse_right_fullkey_btn(2);
+        g_btn &= ~fullkey_btn;
+        push();
+        dm_joy_set(0, sw2_side(), 0, 0, 0);
+        return;
+    } else if (mode == 1) {
+        const char *dm = getenv("DM_MOUSE_MODE");
+        if (dm && strcmp(dm, "rightDrag") == 0) {
+            set_cursor_locked(0);
+        } else {
+            uint64_t fullkey_btn = mouse_right_fullkey_btn(1);
+            g_btn &= ~fullkey_btn;
+            push();
+        }
+        return;
+    }
+}
+
+- (void)otherMouseDown:(NSEvent *)e {
+    if (e.buttonNumber == 2) {
+        const char *custom = getenv("DM_MOUSE_BTN_MIDDLE");
+        if (custom && *custom) {
+            uint64_t b = parse_btn_name(custom);
+            if (b) {
+                g_btn |= b;
+                push();
+                return;
+            }
+        }
+    }
+    [super otherMouseDown:e];
+}
+
+- (void)otherMouseUp:(NSEvent *)e {
+    if (e.buttonNumber == 2) {
+        const char *custom = getenv("DM_MOUSE_BTN_MIDDLE");
+        if (custom && *custom) {
+            uint64_t b = parse_btn_name(custom);
+            if (b) {
+                g_btn &= ~b;
+                push();
+                return;
+            }
+        }
+    }
+    [super otherMouseUp:e];
+}
+
+- (void)mouseMoved:(NSEvent *)e {
+    int mode = front_mouse_mode();
+    if (g_cursor_locked || (mode == 2 && !sw2_lock_pref())) {
+        if (mode == 2) {
+            front_handle_sw2_mouse_delta((float)e.deltaX, (float)e.deltaY);
+            front_handle_rstick_mouse_delta((float)e.deltaX, (float)e.deltaY);
+        } else if (mode == 1 && g_cursor_locked) {
+            front_handle_rstick_mouse_delta((float)e.deltaX, (float)e.deltaY);
+        }
+    }
+}
+
 - (void)mouseDragged:(NSEvent *)e {
     if (!g_input_on) return;
+    int mode = front_mouse_mode();
+    if (mode == 2) {
+        front_handle_sw2_mouse_delta((float)e.deltaX, (float)e.deltaY);
+        front_handle_rstick_mouse_delta((float)e.deltaX, (float)e.deltaY);
+        return;
+    } else if (mode == 1) {
+        front_handle_rstick_mouse_delta((float)e.deltaX, (float)e.deltaY);
+        return;
+    }
     NSPoint p = [self convertPoint:e.locationInWindow fromView:nil]; NSSize b = self.bounds.size;
     double w = b.width, h = b.height;
     if (w <= 0 || h <= 0) return;
@@ -683,7 +1100,17 @@ void front_picture_shape(int w, int h) { if (w > 0 && h > 0) g_picture_aspect = 
     dm_touch t = {0, (float)fmin(fmax((p.x - x0) / w, 0), 0.999), (float)fmin(fmax(1 - (p.y - y0) / h, 0), 0.999)};   // The AppKit view origin is at bottom left, the touchscreen origin is at top left
     dm_touch_set(&t, 1); g_mouse_down = 1;
 }
-- (void)mouseUp:(NSEvent *)e { (void)e; if (g_mouse_down) { g_mouse_down = 0; dm_touch_set(NULL, 0); } }
+
+- (void)rightMouseDragged:(NSEvent *)e {
+    if (!g_input_on) return;
+    int mode = front_mouse_mode();
+    if (mode == 2) {
+        front_handle_sw2_mouse_delta((float)e.deltaX, (float)e.deltaY);
+        front_handle_rstick_mouse_delta((float)e.deltaX, (float)e.deltaY);
+    } else if (mode == 1) {
+        front_handle_rstick_mouse_delta((float)e.deltaX, (float)e.deltaY);
+    }
+}
 // The drawable follows the view in pixels: a layer assigned to a layer-backed view kept the drawable at the first window's 1280x720 in fullscreen too, so the game picture was
 // scaled down to it and up again by the compositor
 - (void)fitDrawable {
@@ -1573,6 +2000,7 @@ void front_run(void (*guest)(void)) {
         // Fullscreen: without FullScreenPrimary the green button only zooms the window. The present path already scales
         // the game picture to fit the drawable with black bars around it, so fullscreen keeps the game's aspect ratio.
         win.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
+        win.acceptsMouseMovedEvents = YES;
         NSView *v = win.contentView = [[DmGameView alloc] initWithFrame:r];
         v.wantsLayer = YES;
         g_layer = [CAMetalLayer layer];
@@ -1585,9 +2013,18 @@ void front_run(void (*guest)(void)) {
         v.layer = g_layer; [(DmGameView *)v fitDrawable];
         [win center];
         [win makeKeyAndOrderFront:nil];
+        [win makeFirstResponder:v];
         screen_refresh(win.screen ?: NSScreen.mainScreen);
         g_win = win;
         [NSApp activateIgnoringOtherApps:YES];
+        if (front_mouse_mode() == 2) {
+            dm_joy_mouse(0, sw2_side(), 0, 0, DM_JOYMOUSE_CONNECTED | DM_JOYMOUSE_ON_SURFACE);
+        }
+        if (should_lock_mouse()) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                set_cursor_locked(1);
+            });
+        }
         // A host another process starts (scripts/regress.py) is not activated (its focus state stays 2), so its window opened wherever it landed in the window order, and behind
         // another app's window macOS fires its display link about once a second: Breath of the Wild stepped up to 3 vsyncs at boot and never came back (20 fps runs).
         // DM_WINDOW_TOP=1 orders it in front without activation and keeps it above other apps' windows; the log names every change of the window's visibility either way
@@ -1654,6 +2091,21 @@ void front_run(void (*guest)(void)) {
             if (e.type == NSEventTypeKeyDown && fn_shortcut(e)) return e;   // fn (Globe) + a letter is the system's (fn+F full screen, GitHub issue #873), not the game's F
             if (!e.isARepeat) on_key(e, e.type == NSEventTypeKeyDown);
             return nil;   // Swallow it to avoid the system beep
+        }];
+        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged | NSEventMaskOtherMouseDragged handler:^NSEvent *(NSEvent *e) {
+            if (e.window != nil && e.window != win && !win.isKeyWindow && !g_cursor_locked) return e;
+            int mode = front_mouse_mode();
+            if (g_cursor_locked || (mode == 2 && !sw2_lock_pref() && win.isKeyWindow)) {
+                if (mode == 2) {
+                    front_handle_sw2_mouse_delta((float)e.deltaX, (float)e.deltaY);
+                    front_handle_rstick_mouse_delta((float)e.deltaX, (float)e.deltaY);
+                    return nil;
+                } else if (mode == 1 && g_cursor_locked) {
+                    front_handle_rstick_mouse_delta((float)e.deltaX, (float)e.deltaY);
+                    return nil;
+                }
+            }
+            return e;
         }];
         [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification object:win queue:nil
                                                       usingBlock:^(NSNotification *n) { (void)n; exit(0); }];
