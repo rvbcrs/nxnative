@@ -20,9 +20,11 @@ public struct SystemToolsCard: View {
                     
                     Spacer()
                     
+                    let isAllReady = viewModel.prerequisites.allSatisfied(for: viewModel.selectedOnboardingPlatforms)
+                    let missingCount = viewModel.prerequisites.missingList(for: viewModel.selectedOnboardingPlatforms).count
                     StatusBadge(
-                        isPositive: viewModel.prerequisites.allSatisfied,
-                        text: viewModel.prerequisites.allSatisfied ? viewModel.tr("system.deps_ready") : viewModel.tr("system.deps_missing_count", viewModel.prerequisites.missingList.count)
+                        isPositive: isAllReady,
+                        text: isAllReady ? viewModel.tr("system.deps_ready") : viewModel.tr("system.deps_missing_count", missingCount)
                     )
                 }
                 
@@ -39,7 +41,7 @@ public struct SystemToolsCard: View {
     @ViewBuilder
     private var simpleModeContent: some View {
         VStack(spacing: 12) {
-            if !viewModel.prerequisites.allSatisfied {
+            if !viewModel.prerequisites.allSatisfied(for: viewModel.selectedOnboardingPlatforms) {
                 // Single button to install all
                 Button(action: {
                     SoundEffectService.shared.play(.click)
@@ -140,14 +142,15 @@ public struct SystemToolsCard: View {
     private var developerModeContent: some View {
         VStack(spacing: 12) {
             // Missing Dependencies Action Callout
-            if !viewModel.prerequisites.allSatisfied {
+            let scopedMissing = viewModel.prerequisites.missingList(for: viewModel.selectedOnboardingPlatforms)
+            if !scopedMissing.isEmpty {
                 HStack(spacing: 12) {
                     Image(systemName: "arrow.down.circle.fill")
                         .font(.system(size: 22))
                         .foregroundColor(NXTheme.tertiary)
                     
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(viewModel.tr("system.missing_deps_title", viewModel.prerequisites.missingList.count))
+                        Text(viewModel.tr("system.missing_deps_title", scopedMissing.count))
                             .font(.system(size: 13, weight: .bold, design: .rounded))
                             .foregroundColor(NXTheme.textPrimary)
                         Text(viewModel.tr("system.missing_deps_desc"))

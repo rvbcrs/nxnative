@@ -14,8 +14,8 @@
   </p>
   <h1 align="center">NxNative Launcher (NativePort)</h1>
   <p align="center">
-    <strong>Apple Liquid Glass macOS &amp; iOS/iPadOS Launcher for <code>nxnative</code></strong><br>
-    Native ARM64 Nintendo Switch 1 &amp; 2 recompiled games on <strong>Apple Silicon (<code>macOS 26.6+ Tahoe</code> &amp; <code>iOS 26.0+ / iPadOS 26.0+</code>)</strong> powered by <strong>Apple Metal 4</strong>
+    <strong>Apple Liquid Glass macOS, iOS/iPadOS &amp; Android Launcher for <code>nxnative</code> &amp; <code>nx2android</code></strong><br>
+    Native ARM64 Nintendo Switch 1 &amp; 2 recompiled games on <strong>Apple Silicon (<code>macOS 26.6+ Tahoe</code> &amp; <code>iOS 26.0+ / iPadOS 26.0+</code>)</strong> powered by <strong>Apple Metal 4</strong>, plus native <strong>Android APK</strong> porting powered by <strong>Vulkan</strong>
   </p>
 </div>
 
@@ -28,7 +28,8 @@
 
 - [Overview](#overview)
 - [iOS and iPadOS Companion App](#ios-and-ipados-companion-app)
-- [What's New in v2.1.0](#whats-new-in-v210)
+- [Android Porting Support (`nx2android`)](#android-porting-support-nx2android)
+- [What's New in v2.2.9](#whats-new-in-v229)
 - [Supported Games & Hardware Tiers](#supported-games-and-hardware-tiers)
 - [Quick Start & Upgrade Guide](#quick-start-and-upgrade-guide)
 - [Zelda: Ocarina of Time (Switch 2) Optimizations](#zelda-ocarina-of-time-switch-2-optimizations)
@@ -40,7 +41,7 @@
 
 ## Overview
 
-**NxNative Launcher** wraps [`seedds/nxnative`](https://github.com/seedds/nxnative) in a controller-friendly macOS & iOS/iPadOS experience built with **SwiftUI + Apple Liquid Glass**. Instead of traditional JIT emulation, games are ahead-of-time recompiled into native ARM64 Mach-O binaries with SPIR-V shaders translated to **Apple Metal 4**.
+**NxNative Launcher** wraps [`seedds/nxnative`](https://github.com/seedds/nxnative) and [`shirai91/nx2android`](https://github.com/shirai91/nx2android) in a controller-friendly macOS experience built with **SwiftUI + Apple Liquid Glass**. Instead of traditional JIT emulation, games are ahead-of-time recompiled into native ARM64 binaries — Mach-O with SPIR-V shaders translated to **Apple Metal 4** for macOS and iOS/iPadOS, or native **Android APKs & Data Packs** with NVN graphics replayed on **Vulkan** for compatible Android devices.
 
 <p align="center">
   <img src="docs/images/gifs/general_ui.gif" width="88%" alt="NxNative Launcher macOS Platform UI Demo">
@@ -71,15 +72,28 @@ Alongside macOS, **NxNative includes a native companion app (`frontend-ios` / `D
 
 ---
 
-## What's New in v2.1.0
+## Android Porting Support (`nx2android`)
 
-- **Guided Onboarding Wizard**: Checks Xcode Command Line Tools, Homebrew, `.NET`, Python (`zbic`), Switch encryption keys (`prod.keys`), and local artwork on first launch.
-- **Direct DMG Auto-Updater**: Downloads and installs GitLab `.dmg` releases directly inside the launcher (even when running from a standalone `.app` outside a git checkout), with animated Liquid Glass progress and automatic relaunch.
-- **Rate-Limit-Safe GitLab Sync**: Adds a 30-minute cooldown between background `git fetch` checks, eliminates duplicate mirror retries against the same GitLab remote, respects HTTP `429 Retry-After` headers, and caps unauthenticated API tag lookups.
-- **iOS AFC USB Transfer & IPA Health/Repair**: Transfers RomFS over USB via Apple File Conduit with cryptographic identity verification, device verification caching, IPA bundle integrity repair, and updated iOS shell visual themes.
-- **Zelda: Ocarina of Time (`0400486024DEC000`) Enhancements**: Adds a dedicated render-scale patcher (`720p`, `1080p`, `1440p`, `4K`, `Ultrawide`), a prebuilt `dmhost` binary, and isolated per-title patching.
-- **Upstream Engine Sync (`seedds/nxnative`)**: Merges NativeAOT, Vulkan/MSAA, counter report, sampler CRC-16, atomic memory ordering, and 155+ game profile updates.
-- **Localized Menu Bar**: Synchronizes native macOS menu bar items with the active launcher language.
+NxNative Launcher integrates [`shirai91/nx2android`](https://github.com/shirai91/nx2android) directly into the **Port** modal and **Compatibility** browser, allowing you to compile native Android `.apk` packages and game data packs alongside macOS and iOS/iPadOS ports:
+
+1. **Optional Android Toolchain Setup**:
+   - Android porting tools (**Android NDK** and **ADB**) are **optional** and never forced on startup — install or remove them anytime from **System → Tools** or directly inside the Port modal when selecting **Android**.
+2. **Unified Port Modal & ADB Deployment**:
+   - Select **macOS**, **iOS/iPadOS**, or **Android** directly in the Port modal (`scripts/port_android.py` bridges `nx2android` progress events seamlessly into the launcher build pipeline).
+3. **Live `nx2android` Compatibility Sync**:
+   - The **Compatibility** tab fetches live updates from both [`seedds/nxnative`](https://github.com/seedds/nxnative) (macOS / iOS / iPadOS) and [`shirai91/nx2android`](https://github.com/shirai91/nx2android) (Android), and lets you filter games across **macOS**, **iOS**, **iPadOS**, and **Android**.
+4. **Supported Android Hardware**:
+   - Requires a Snapdragon (**Adreno** 6xx/7xx/830, with Turnip Vulkan driver support where noted) or Exynos (**Xclipse** RDNA) GPU capable of BC-compressed textures. **Mali** and **PowerVR** GPUs are unsupported. Switch 2 (`0400...` / NUP) packages are currently macOS-only for Android.
+
+---
+
+## What's New in v2.2.9
+
+- **Live `nx2android` Compatibility Sync & Platform Filter**: Synchronizes Android compatibility directly with [`shirai91/nx2android`](https://github.com/shirai91/nx2android) alongside `seedds/nxnative`, adds a **macOS / iOS / iPadOS / Android** platform filter on the Compatibility screen, and cleans up compatibility badges without emojis.
+- **Automatic Missing Cover Art Discovery**: Automatically searches and caches missing game covers for newly added compatibility titles using official Nintendo eShop search (`searching.nintendo-europe.com`), `docs/images/covers`, and Steam store library fallback.
+- **Optional Android APK Porting (`nx2android`)**: Adds optional Android NDK/ADB provisioning in System Settings and unified macOS / iOS/iPadOS / Android platform selection in the Port modal (`scripts/port_android.py`).
+- **Upstream Engine & OoT Updates**: Includes `seedds/nxnative` MSL 3.2 barrier and texture alias fixes, Universal Shader Chain Compatibility v2, Switch 2 Native Mouse mode, and per-game Camera Motion Blur toggle for Zelda: Ocarina of Time (`0400486024DEC000`).
+- **Guided Onboarding Wizard & Direct DMG Auto-Updater**: Checks prerequisites on first launch and installs GitLab `.dmg` updates automatically with animated Liquid Glass progress and relaunch.
 
 ---
 
@@ -117,15 +131,16 @@ See the complete 155-title compatibility matrix and chronological feature histor
 
 ### Requirements
 - **macOS 26.6+ (Tahoe)** on Apple Silicon (`M1`–`M5`) with **Xcode 27.2+** (Metal 4 SDK)
-- **iOS 26.0+ / iPadOS 26.0+** (for mobile deployment)
+- **iOS 26.0+ / iPadOS 26.0+** (for Apple mobile `.ipa` deployment)
+- **Android 10+ (Optional)** with Snapdragon **Adreno** or Exynos **Xclipse** GPU + optional **Android NDK / ADB** (installed from System → Tools when porting to Android)
 - Legally dumped game files (`.nsp` / `.xci` or extracted `ExeFS` + `RomFS`) and user-supplied Switch encryption keys (`prod.keys`)
 
 ### How to Play
 1. Download **`NxNative_Launcher.dmg`** from the [**Latest GitLab Release**](https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases/permalink/latest).
 2. Open the DMG and drag **`NxNative_Launcher.app`** into `/Applications` (or your preferred workspace folder).
 3. Launch **`NxNative_Launcher.app`** and complete the **Guided Onboarding Wizard** to verify Homebrew, `.NET`, Python, Xcode CLI tools, and keys.
-4. Open the **Port** tab, select your legally dumped game directory or ROM, and click **Port Game**.
-5. Launch directly from the **Library** deck with keyboard, mouse, or any Switch / PlayStation / Xbox controller.
+4. Open the **Port** tab, select your legally dumped game directory or ROM, pick **macOS**, **iOS/iPadOS**, or **Android**, and click **Port Game**.
+5. Launch macOS ports directly from the **Library** deck with keyboard, mouse, or any Switch / PlayStation / Xbox controller, or deploy `.ipa` / `.apk` builds to your mobile device.
 
 ### Upgrading an Existing Setup
 - **From inside the Launcher (v2.0.1+)**: Open **System → Updates** (or accept the update banner) and click **Download & Install DMG Update** to swap the app bundle and relaunch automatically.
@@ -173,6 +188,7 @@ Dedicated per-title runtime support for **`0400486024DEC000`** keeps upstream ru
 ## Acknowledgements and Legal Notice
 
 - Core ahead-of-time recompiler and runtime engine by [`seedds/nxnative`](https://github.com/seedds/nxnative).
+- Android Vulkan porting backend and compatibility profiles by [`shirai91/nx2android`](https://github.com/shirai91/nx2android).
 - Community testing and repository contributions from `kidwithasword` and `swordboi`.
 - See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on submitting clean-room profiles and patches.
 

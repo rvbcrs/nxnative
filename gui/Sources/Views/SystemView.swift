@@ -82,14 +82,15 @@ public struct SystemView: View {
             
             // Developer Mode Quick Actions
             if viewModel.isDeveloperMode {
-                if !viewModel.prerequisites.missingList.isEmpty {
+                let scopedMissing = viewModel.prerequisites.missingList(for: viewModel.selectedOnboardingPlatforms)
+                if !scopedMissing.isEmpty {
                     Button(action: {
                         SoundEffectService.shared.play(.click)
                         viewModel.installAllMissingDependencies()
                     }) {
                         HStack(spacing: 6) {
                             Image(systemName: "arrow.down.circle.fill")
-                            Text(viewModel.tr("system.install_all_missing", viewModel.prerequisites.missingList.count))
+                            Text(viewModel.tr("system.install_all_missing", scopedMissing.count))
                         }
                     }
                     .buttonStyle(NXAccentButtonStyle())

@@ -412,6 +412,20 @@ public final class GameCoverService: ObservableObject {
             }
         }
 
+        // Local repo clean covers check (docs/images/covers)
+        if let localRepoCover = findLocalRepoCover(forGameName: gameName, titleId: resolvedId),
+           let rawImg = ImageDownsampler.downsample(url: localRepoCover, maxPixelSize: 384) ?? NSImage(contentsOf: localRepoCover),
+           rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
+            if let tid = resolvedId, !tid.isEmpty {
+                let cached = cacheDirectory.appendingPathComponent("\(tid).jpg")
+                if !fileManager.fileExists(atPath: cached.path) {
+                    try? fileManager.copyItem(at: localRepoCover, to: cached)
+                }
+            }
+            cacheImage(rawImg, forKeys: lookupKeys)
+            return rawImg
+        }
+
         // Switch 2 local promotional artwork check
         if isSwitch2 {
             if let localCover = findLocalSwitch2Cover(forGameName: gameName, titleId: resolvedId) {
@@ -554,11 +568,18 @@ public final class GameCoverService: ObservableObject {
 
     private lazy var urlSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 3.0
-        config.timeoutIntervalForResource = 6.0
-        config.httpMaximumConnectionsPerHost = 4
+        config.timeoutIntervalForRequest = 6.0
+        config.timeoutIntervalForResource = 12.0
+        config.httpMaximumConnectionsPerHost = 8
         return URLSession(configuration: config)
     }()
+
+    private let prefetchQueue = DispatchQueue(label: "com.nxnative.coverPrefetch", qos: .utility)
+
+    private struct CoverCandidate {
+        let url: URL
+        let skipStoreBrandingCheck: Bool
+    }
 
     private var updateTimer: Timer? = nil
     private func scheduleBatchUpdateNotification() {
@@ -572,102 +593,376 @@ public final class GameCoverService: ObservableObject {
         }
     }
 
-    private func fetchOfficialCoverAsync(titleId: String?, gameName: String, targetAppURL: URL?, gameKey: String? = nil) {
+    /// Proactively searches and caches cover artwork for any compatible game that does not have a cover on disk yet.
+    public func ensureCoversForCompatibleGames(_ games: [CompatibleGameItem], forceRetryFailed: Bool = false) {
+        if forceRetryFailed {
+            lock.lock()
+            failedLookups.removeAll()
+            lock.unlock()
+        }
+
+        prefetchQueue.async { [weak self] in
+            guard let self = self else { return }
+            let semaphore = DispatchSemaphore(value: 4)
+
+            for game in games {
+                let tid = game.titleId.uppercased()
+                let cached = self.cacheDirectory.appendingPathComponent("\(tid).jpg")
+                if self.fileManager.fileExists(atPath: cached.path) {
+                    continue
+                }
+
+                // Check local repo clean cover first (zero network needed)
+                if let localRepoCover = self.findLocalRepoCover(forGameName: game.title, titleId: tid),
+                   let data = try? Data(contentsOf: localRepoCover),
+                   let img = ImageDownsampler.downsample(data: data, maxPixelSize: 384) ?? NSImage(data: data),
+                   img.isValid, img.size.width >= 32, img.size.height >= 32 {
+                    try? data.write(to: cached, options: .atomic)
+                    self.cacheImage(img, forKeys: [tid])
+                    self.scheduleBatchUpdateNotification()
+                    ArtworkStore.shared.notifyArtworkUpdated(for: tid, titleId: tid)
+                    continue
+                }
+
+                self.lock.lock()
+                let shouldSkip = self.inFlightDownloads.contains(tid) || self.failedLookups.contains(tid)
+                self.lock.unlock()
+                if shouldSkip { continue }
+
+                semaphore.wait()
+                self.fetchOfficialCoverAsync(titleId: tid, gameName: game.title, targetAppURL: nil, gameKey: tid) {
+                    semaphore.signal()
+                }
+            }
+        }
+    }
+
+    private func cleanTitleForArtworkSearch(_ title: String) -> String {
+        var cleaned = title
+        let suffixes = [
+            ", Asian release",
+            ", Japanese release",
+            ", Chinese release",
+            " (Asian release)",
+            " (Japanese release)",
+            " (Chinese release)",
+            " (Asian)",
+            " (Japan)",
+            " (base)"
+        ]
+        for sfx in suffixes {
+            cleaned = cleaned.replacingOccurrences(of: sfx, with: "", options: .caseInsensitive)
+        }
+        return cleaned
+            .replacingOccurrences(of: "\u{2122}", with: "")
+            .replacingOccurrences(of: "\u{00AE}", with: "")
+            .replacingOccurrences(of: "\u{00A9}", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func normalizeForTitleMatch(_ raw: String) -> String {
+        raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .unicodeScalars
+            .filter { CharacterSet.alphanumerics.contains($0) }
+            .map { String($0).lowercased() }
+            .joined()
+    }
+
+    private func fetchOfficialCoverAsync(
+        titleId: String?,
+        gameName: String,
+        targetAppURL: URL?,
+        gameKey: String? = nil,
+        onComplete: (() -> Void)? = nil
+    ) {
         let tidUpper = titleId?.uppercased()
         let searchKey = (gameKey ?? tidUpper ?? gameName).uppercased()
 
         lock.lock()
         if inFlightDownloads.contains(searchKey) || failedLookups.contains(searchKey) {
             lock.unlock()
+            onComplete?()
             return
         }
         inFlightDownloads.insert(searchKey)
         lock.unlock()
 
-        var candidates: [URL] = []
-
-        // 1. TOP PRIORITY: Official Nintendo CDN high-res (1024x1024) clean promotional icon & banner (29,000+ titles)
-        // Clean game illustration and logo only, zero console banners, zero retail plastic headers, zero eShop badges.
-        if let tid = tidUpper, let entry = ArtworkStore.shared.lookupTitleDbEntry(for: tid) {
-            if let iconUrlStr = entry["icon"], let iconUrl = URL(string: iconUrlStr) {
-                candidates.append(iconUrl)
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let self = self else {
+                onComplete?()
+                return
             }
-            if let bannerUrlStr = entry["banner"], let bannerUrl = URL(string: bannerUrlStr) {
-                candidates.append(bannerUrl)
-            }
-        }
 
-        // 2. High-Probability Libretro Named_Boxarts (Clean box arts)
-        let cleanTitle = gameName
-            .replacingOccurrences(of: ":", with: " -")
-            .replacingOccurrences(of: "\u{2122}", with: "")
-            .replacingOccurrences(of: "\u{00AE}", with: "")
-        for suffix in ["", " (World)", " (USA)"] {
-            if let encoded = "\(cleanTitle)\(suffix).png".addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-               let libretroURL = URL(string: "https://thumbnails.libretro.com/Nintendo%20-%20Switch/Named_Boxarts/\(encoded)") {
-                candidates.append(libretroURL)
-            }
-        }
+            let cleanedName = self.cleanTitleForArtworkSearch(gameName)
+            var candidates: [CoverCandidate] = []
 
-        // 3. Fallback GameTDB Box Arts (Switch 1 only, priority: coverHQ then cover)
-        if let tid = tidUpper, tid.hasPrefix("0100") {
-            let gids = Self.verifiedGameTDBIds[tid] ?? []
-            for gid in gids {
-                for sub in ["coverHQ", "cover"] {
-                    for reg in ["US", "EN", "JA"] {
-                        if let u = URL(string: "https://art.gametdb.com/switch/\(sub)/\(reg)/\(gid).jpg") {
-                            candidates.append(u)
+            // 1. TOP PRIORITY: Official Nintendo CDN clean promotional icon & banner (switch_titles_artwork.json)
+            var lookupTids: [String] = []
+            if let tid = tidUpper { lookupTids.append(tid) }
+            if !cleanedName.isEmpty,
+               let baseTid = CompatibilityService.shared.findTitleId(forGameTitle: cleanedName)?.uppercased(),
+               !lookupTids.contains(baseTid) {
+                lookupTids.append(baseTid)
+            }
+
+            for lookupTid in lookupTids {
+                if let entry = ArtworkStore.shared.lookupTitleDbEntry(for: lookupTid) {
+                    if let iconUrlStr = entry["icon"], let iconUrl = URL(string: iconUrlStr) {
+                        candidates.append(CoverCandidate(url: iconUrl, skipStoreBrandingCheck: true))
+                    }
+                    if let bannerUrlStr = entry["banner"], let bannerUrl = URL(string: bannerUrlStr) {
+                        candidates.append(CoverCandidate(url: bannerUrl, skipStoreBrandingCheck: true))
+                    }
+                }
+            }
+
+            // 2. Upstream nxnative clean covers directory
+            if let tid = tidUpper, !tid.isEmpty,
+               let repoCoverURL = URL(string: "https://raw.githubusercontent.com/seedds/nxnative/main/docs/images/covers/\(tid).jpg") {
+                candidates.append(CoverCandidate(url: repoCoverURL, skipStoreBrandingCheck: true))
+            }
+
+            // 3. High-Probability Libretro Named_Boxarts (Clean box arts)
+            let libretroTitle = cleanedName.replacingOccurrences(of: ":", with: " -")
+            if !libretroTitle.isEmpty {
+                for suffix in ["", " (World)", " (USA)"] {
+                    if let encoded = "\(libretroTitle)\(suffix).png".addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+                       let libretroURL = URL(string: "https://thumbnails.libretro.com/Nintendo%20-%20Switch/Named_Boxarts/\(encoded)") {
+                        candidates.append(CoverCandidate(url: libretroURL, skipStoreBrandingCheck: false))
+                    }
+                }
+            }
+
+            // 4. Fallback GameTDB Box Arts (Switch 1 only, priority: coverHQ then cover)
+            for lookupTid in lookupTids where lookupTid.hasPrefix("0100") {
+                let gids = Self.verifiedGameTDBIds[lookupTid] ?? []
+                for gid in gids {
+                    for sub in ["coverHQ", "cover"] {
+                        for reg in ["US", "EN", "JA"] {
+                            if let u = URL(string: "https://art.gametdb.com/switch/\(sub)/\(reg)/\(gid).jpg") {
+                                candidates.append(CoverCandidate(url: u, skipStoreBrandingCheck: false))
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // 4. Switch 2 Promotional Artwork
-        if let tid = tidUpper, tid.hasPrefix("0400") {
-            if let switch2URL = findLocalSwitch2Cover(forGameName: gameName, titleId: tid) {
-                candidates.append(switch2URL)
+            let finishWithResult: (Data?, NSImage?) -> Void = { [weak self] data, img in
+                guard let self = self else {
+                    onComplete?()
+                    return
+                }
+                defer {
+                    self.lock.lock()
+                    self.inFlightDownloads.remove(searchKey)
+                    self.lock.unlock()
+                    onComplete?()
+                }
+
+                guard let data = data, let img = img else {
+                    self.lock.lock()
+                    self.failedLookups.insert(searchKey)
+                    self.lock.unlock()
+                    return
+                }
+
+                if let tid = tidUpper {
+                    let target = self.cacheDirectory.appendingPathComponent("\(tid).jpg")
+                    try? data.write(to: target, options: .atomic)
+                }
+                if let appURL = targetAppURL {
+                    self.injectCoverIfPossible(sourceImageData: data, targetAppURL: appURL)
+                }
+
+                var keysToCache = [searchKey]
+                if let tid = tidUpper { keysToCache.append(tid) }
+                self.cacheImage(img, forKeys: keysToCache)
+
+                DispatchQueue.main.async {
+                    self.scheduleBatchUpdateNotification()
+                    ArtworkStore.shared.notifyArtworkUpdated(for: searchKey, titleId: tidUpper)
+                }
+            }
+
+            self.tryFetchCandidate(candidates: candidates, index: 0, titleId: tidUpper) { [weak self] data, img in
+                guard let self = self else {
+                    onComplete?()
+                    return
+                }
+                if let data = data, let img = img {
+                    finishWithResult(data, img)
+                    return
+                }
+
+                // 5. Dynamic Online Search Fallback (Nintendo eShop EU + Steam Store) for newly added titles
+                self.searchOnlineCoverCandidates(gameName: cleanedName, titleId: tidUpper) { dynamicCandidates in
+                    guard !dynamicCandidates.isEmpty else {
+                        // Last-resort Switch 2 local promotional key art
+                        if let tid = tidUpper, tid.hasPrefix("0400"),
+                           let switch2URL = self.findLocalSwitch2Cover(forGameName: gameName, titleId: tid) {
+                            self.tryFetchCandidate(
+                                candidates: [CoverCandidate(url: switch2URL, skipStoreBrandingCheck: true)],
+                                index: 0,
+                                titleId: tidUpper,
+                                completion: finishWithResult
+                            )
+                            return
+                        }
+                        finishWithResult(nil, nil)
+                        return
+                    }
+
+                    self.tryFetchCandidate(candidates: dynamicCandidates, index: 0, titleId: tidUpper) { dynData, dynImg in
+                        if let dynData = dynData, let dynImg = dynImg {
+                            finishWithResult(dynData, dynImg)
+                            return
+                        }
+                        if let tid = tidUpper, tid.hasPrefix("0400"),
+                           let switch2URL = self.findLocalSwitch2Cover(forGameName: gameName, titleId: tid) {
+                            self.tryFetchCandidate(
+                                candidates: [CoverCandidate(url: switch2URL, skipStoreBrandingCheck: true)],
+                                index: 0,
+                                titleId: tidUpper,
+                                completion: finishWithResult
+                            )
+                            return
+                        }
+                        finishWithResult(nil, nil)
+                    }
+                }
             }
         }
+    }
 
-        guard !candidates.isEmpty else {
-            lock.lock()
-            inFlightDownloads.remove(searchKey)
-            lock.unlock()
+    private func searchOnlineCoverCandidates(
+        gameName: String,
+        titleId: String?,
+        completion: @escaping ([CoverCandidate]) -> Void
+    ) {
+        let targetNorm = normalizeForTitleMatch(gameName)
+        guard !targetNorm.isEmpty,
+              let encodedQuery = gameName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
+            completion([])
             return
         }
 
-        tryFetchCandidate(candidates: candidates, index: 0, titleId: tidUpper) { [weak self] data, img in
-            guard let self = self else { return }
-            defer {
-                self.lock.lock()
-                self.inFlightDownloads.remove(searchKey)
-                self.lock.unlock()
-            }
+        let isSwitch2 = (titleId?.hasPrefix("0400") == true)
+        var results: [CoverCandidate] = []
+        let group = DispatchGroup()
+        let resultsLock = NSLock()
 
-            guard let data = data, let img = img else {
-                self.lock.lock()
-                self.failedLookups.insert(searchKey)
-                self.lock.unlock()
-                return
-            }
+        // A. Nintendo Europe Official Search (supports Switch 1 & Switch 2)
+        if let nintendoSearchURL = URL(string: "https://searching.nintendo-europe.com/en/select?q=\(encodedQuery)&fq=type:GAME&rows=8&wt=json") {
+            group.enter()
+            var req = URLRequest(url: nintendoSearchURL)
+            req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+            urlSession.dataTask(with: req) { [weak self] data, response, _ in
+                defer { group.leave() }
+                guard let self = self,
+                      let http = response as? HTTPURLResponse, http.statusCode == 200,
+                      let data = data,
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let respObj = json["response"] as? [String: Any],
+                      let docs = respObj["docs"] as? [[String: Any]] else {
+                    return
+                }
 
-            if let tid = tidUpper {
-                let target = self.cacheDirectory.appendingPathComponent("\(tid).jpg")
-                try? data.write(to: target, options: .atomic)
-            }
-            if let appURL = targetAppURL {
-                self.injectCoverIfPossible(sourceImageData: data, targetAppURL: appURL)
-            }
+                var scored: [(score: Int, urls: [URL])] = []
+                for doc in docs {
+                    let docTitle = (doc["title"] as? String) ?? ""
+                    let docNorm = self.normalizeForTitleMatch(docTitle)
+                    guard !docNorm.isEmpty else { continue }
 
-            var keysToCache = [searchKey]
-            if let tid = tidUpper { keysToCache.append(tid) }
-            self.cacheImage(img, forKeys: keysToCache)
+                    var score = 0
+                    if docNorm == targetNorm {
+                        score += 100
+                    } else if docNorm.hasPrefix(targetNorm) || targetNorm.hasPrefix(docNorm) {
+                        let minLen = min(docNorm.count, targetNorm.count)
+                        let maxLen = max(docNorm.count, targetNorm.count)
+                        guard maxLen > 0, Double(minLen) / Double(maxLen) >= 0.72 else { continue }
+                        score += 65
+                    } else if (docNorm.contains(targetNorm) && targetNorm.count >= 6) || (targetNorm.contains(docNorm) && docNorm.count >= 6) {
+                        score += 45
+                    } else {
+                        continue
+                    }
 
-            DispatchQueue.main.async {
-                self.scheduleBatchUpdateNotification()
-                ArtworkStore.shared.notifyArtworkUpdated(for: searchKey, titleId: tidUpper)
-            }
+                    let systems = (doc["system_names_txt"] as? [String]) ?? []
+                    let hasSwitch2 = systems.contains { $0.localizedCaseInsensitiveContains("Switch 2") }
+                    let hasSwitch1 = systems.contains { $0.localizedCaseInsensitiveContains("Nintendo Switch") && !$0.localizedCaseInsensitiveContains("Switch 2") }
+                    if isSwitch2 && hasSwitch2 {
+                        score += 30
+                    } else if !isSwitch2 && hasSwitch1 {
+                        score += 30
+                    } else if hasSwitch1 || hasSwitch2 {
+                        score += 15
+                    }
+
+                    var docUrls: [URL] = []
+                    for field in ["image_url_sq_s", "image_url"] {
+                        if var rawStr = doc[field] as? String, !rawStr.isEmpty {
+                            if rawStr.hasPrefix("//") { rawStr = "https:" + rawStr }
+                            if let u = URL(string: rawStr) {
+                                docUrls.append(u)
+                            }
+                        }
+                    }
+                    if !docUrls.isEmpty {
+                        scored.append((score: score, urls: docUrls))
+                    }
+                }
+
+                scored.sort { $0.score > $1.score }
+                let picked = scored.prefix(2).flatMap { $0.urls }.map { CoverCandidate(url: $0, skipStoreBrandingCheck: true) }
+                resultsLock.lock()
+                results.insert(contentsOf: picked, at: 0)
+                resultsLock.unlock()
+            }.resume()
+        }
+
+        // B. Steam Store Search API (multiplatform fallback for portrait 600x900 library covers)
+        if let steamSearchURL = URL(string: "https://store.steampowered.com/api/storesearch/?term=\(encodedQuery)&l=english&cc=US") {
+            group.enter()
+            var req = URLRequest(url: steamSearchURL)
+            req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+            urlSession.dataTask(with: req) { [weak self] data, response, _ in
+                defer { group.leave() }
+                guard let self = self,
+                      let http = response as? HTTPURLResponse, http.statusCode == 200,
+                      let data = data,
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let items = json["items"] as? [[String: Any]] else {
+                    return
+                }
+
+                var steamCandidates: [CoverCandidate] = []
+                for item in items.prefix(5) {
+                    guard let appId = item["id"] as? Int,
+                          let itemName = item["name"] as? String else { continue }
+                    let itemNorm = self.normalizeForTitleMatch(itemName)
+                    let isCloseMatch = itemNorm == targetNorm ||
+                        (targetNorm.count >= 6 && (itemNorm.hasPrefix(targetNorm) || targetNorm.hasPrefix(itemNorm)))
+                    guard isCloseMatch else { continue }
+
+                    if let u2x = URL(string: "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/\(appId)/library_600x900_2x.jpg") {
+                        steamCandidates.append(CoverCandidate(url: u2x, skipStoreBrandingCheck: true))
+                    }
+                    if let uCap = URL(string: "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/\(appId)/library_capsule.jpg") {
+                        steamCandidates.append(CoverCandidate(url: uCap, skipStoreBrandingCheck: true))
+                    }
+                    break
+                }
+
+                if !steamCandidates.isEmpty {
+                    resultsLock.lock()
+                    results.append(contentsOf: steamCandidates)
+                    resultsLock.unlock()
+                }
+            }.resume()
+        }
+
+        group.notify(queue: DispatchQueue.global(qos: .utility)) {
+            completion(results)
         }
     }
 
@@ -762,7 +1057,7 @@ public final class GameCoverService: ObservableObject {
     }
 
     private func tryFetchCandidate(
-        candidates: [URL],
+        candidates: [CoverCandidate],
         index: Int,
         titleId: String? = nil,
         completion: @escaping (Data?, NSImage?) -> Void
@@ -771,34 +1066,53 @@ public final class GameCoverService: ObservableObject {
             completion(nil, nil)
             return
         }
-        let url = candidates[index]
+        let candidate = candidates[index]
+        let url = candidate.url
+
+        let processLoadedData: (Data) -> Void = { [weak self] d in
+            guard let self = self else { return }
+            guard !d.isEmpty,
+                  let rawImg = ImageDownsampler.downsample(data: d, maxPixelSize: 512) ?? NSImage(data: d),
+                  rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 else {
+                self.tryFetchCandidate(candidates: candidates, index: index + 1, titleId: titleId, completion: completion)
+                return
+            }
+
+            // Real-time Guard: reject in-game screenshots for non-Switch-2 titles
+            if self.isScreenshotImage(rawImg, titleId: titleId) {
+                self.tryFetchCandidate(candidates: candidates, index: index + 1, titleId: titleId, completion: completion)
+                return
+            }
+
+            let (cleanedData, cleanedImg): (Data, NSImage)
+            if rawImg.size.height >= rawImg.size.width * 1.15 {
+                (cleanedData, cleanedImg) = self.cleanArtworkForCleanPresentation(from: rawImg, originalData: d)
+            } else {
+                (cleanedData, cleanedImg) = (d, rawImg)
+            }
+
+            // Real-time Vision Guard for retail box art scans (Libretro/GameTDB)
+            if !candidate.skipStoreBrandingCheck && self.containsForbiddenStoreBranding(in: cleanedImg) {
+                self.tryFetchCandidate(candidates: candidates, index: index + 1, titleId: titleId, completion: completion)
+                return
+            }
+
+            completion(cleanedData, cleanedImg)
+        }
+
+        if url.isFileURL {
+            if let d = try? Data(contentsOf: url) {
+                processLoadedData(d)
+            } else {
+                tryFetchCandidate(candidates: candidates, index: index + 1, titleId: titleId, completion: completion)
+            }
+            return
+        }
+
         let task = urlSession.dataTask(with: url) { [weak self] data, response, _ in
             guard let self = self else { return }
-            if let http = response as? HTTPURLResponse, http.statusCode == 200,
-               let d = data, !d.isEmpty,
-               let rawImg = ImageDownsampler.downsample(data: d, maxPixelSize: 512) ?? NSImage(data: d),
-               rawImg.isValid, rawImg.size.width >= 32, rawImg.size.height >= 32 {
-                
-                // Real-time Guard: reject in-game screenshots for non-Switch-2 titles
-                if self.isScreenshotImage(rawImg, titleId: titleId) {
-                    self.tryFetchCandidate(candidates: candidates, index: index + 1, titleId: titleId, completion: completion)
-                    return
-                }
-
-                let (cleanedData, cleanedImg): (Data, NSImage)
-                if rawImg.size.height >= rawImg.size.width * 1.15 {
-                    (cleanedData, cleanedImg) = self.cleanArtworkForCleanPresentation(from: rawImg, originalData: d)
-                } else {
-                    (cleanedData, cleanedImg) = (d, rawImg)
-                }
-
-                // Real-time Vision Guard: reject candidate if it has Nintendo, Switch, or eShop marks
-                if self.containsForbiddenStoreBranding(in: cleanedImg) {
-                    self.tryFetchCandidate(candidates: candidates, index: index + 1, titleId: titleId, completion: completion)
-                    return
-                }
-
-                completion(cleanedData, cleanedImg)
+            if let http = response as? HTTPURLResponse, http.statusCode == 200, let d = data {
+                processLoadedData(d)
             } else {
                 self.tryFetchCandidate(candidates: candidates, index: index + 1, titleId: titleId, completion: completion)
             }

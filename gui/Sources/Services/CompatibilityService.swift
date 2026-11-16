@@ -5,6 +5,7 @@ public final class CompatibilityService {
     public static let shared = CompatibilityService()
     
     private let githubRawURL = URL(string: "https://raw.githubusercontent.com/seedds/nxnative/main/dm/games/README.md")!
+    private let nx2androidRawURL = URL(string: "https://raw.githubusercontent.com/shirai91/nx2android/main/README.md")!
     public private(set) var cachedGames: [CompatibleGameItem] = []
     
     // Switch Titles Master Database (memory-mapped compact TSV index, 0 KB heap allocation)
@@ -163,41 +164,364 @@ public final class CompatibilityService {
         localNxnativePath: String? = nil,
         completion: @escaping ([CompatibleGameItem], Bool) -> Void
     ) {
-        // Try network fetch first
-        var request = URLRequest(url: githubRawURL)
-        request.timeoutInterval = 7.0
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        
-        let task = URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
-            guard let self = self else { return }
-            
+        let group = DispatchGroup()
+        let syncLock = NSLock()
+
+        var seeddsMarkdown: String? = nil
+        var nx2aMarkdown: String? = nil
+
+        // 1. Fetch seedds/nxnative (Mac & iOS) live from GitHub
+        var req1 = URLRequest(url: githubRawURL)
+        req1.timeoutInterval = 7.0
+        req1.cachePolicy = .reloadIgnoringLocalCacheData
+        group.enter()
+        URLSession.shared.dataTask(with: req1) { data, _, _ in
+            defer { group.leave() }
             if let d = data, let text = String(data: d, encoding: .utf8), !text.isEmpty {
-                var games = self.parseMarkdownTable(text)
-                if !games.isEmpty {
-                    self.loadFromLocal(nxnativePath: localNxnativePath) { localGames in
-                        let existingIds = Set(games.map { $0.titleId.uppercased() })
-                        let extras = localGames.filter { !existingIds.contains($0.titleId.uppercased()) }
-                        if !extras.isEmpty {
-                            games.append(contentsOf: extras)
-                            games.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-                        }
-                        self.cachedGames = games
-                        DispatchQueue.main.async {
-                            completion(games, true) // Online + local profile merge
-                        }
-                    }
-                    return
-                }
+                syncLock.lock()
+                seeddsMarkdown = text
+                syncLock.unlock()
             }
-            
-            // Fallback to local README.md
+        }.resume()
+
+        // 2. Fetch shirai91/nx2android (Android) live from GitHub
+        var req2 = URLRequest(url: nx2androidRawURL)
+        req2.timeoutInterval = 7.0
+        req2.cachePolicy = .reloadIgnoringLocalCacheData
+        group.enter()
+        URLSession.shared.dataTask(with: req2) { data, _, _ in
+            defer { group.leave() }
+            if let d = data, let text = String(data: d, encoding: .utf8), !text.isEmpty {
+                syncLock.lock()
+                nx2aMarkdown = text
+                syncLock.unlock()
+            }
+        }.resume()
+
+        group.notify(queue: DispatchQueue.global(qos: .userInitiated)) { [weak self] in
+            guard let self = self else { return }
+
+            let isOnline = (seeddsMarkdown != nil || nx2aMarkdown != nil)
+            var baseGames: [CompatibleGameItem] = []
+
+            if let text = seeddsMarkdown {
+                baseGames = self.parseMarkdownTable(text)
+            }
+
             self.loadFromLocal(nxnativePath: localNxnativePath) { localGames in
+                if baseGames.isEmpty {
+                    baseGames = localGames
+                } else {
+                    let existingIds = Set(baseGames.map { $0.titleId.uppercased() })
+                    let extras = localGames.filter { !existingIds.contains($0.titleId.uppercased()) }
+                    if !extras.isEmpty {
+                        baseGames.append(contentsOf: extras)
+                    }
+                }
+
+                let resolvedNx2aText = nx2aMarkdown ?? self.loadLocalNx2AndroidReadme(nxnativePath: localNxnativePath)
+                let androidEntries = resolvedNx2aText.map { self.parseNx2AndroidMarkdown($0) } ?? []
+                let merged = self.mergeAndroidCompatibility(
+                    into: baseGames,
+                    androidEntries: androidEntries,
+                    nxnativePath: localNxnativePath
+                )
+
+                self.cachedGames = merged
                 DispatchQueue.main.async {
-                    completion(localGames, false) // Offline cache
+                    completion(merged, isOnline)
                 }
             }
         }
-        task.resume()
+    }
+
+    public struct AndroidCompatEntry {
+        public let title: String
+        public let versionSummary: String
+        public let gpuTier: AndroidGpuTier
+        public let androidReq: String
+    }
+
+    private func loadLocalNx2AndroidReadme(nxnativePath: String?) -> String? {
+        var candidates: [String] = []
+        if let p = nxnativePath, !p.isEmpty {
+            candidates.append(URL(fileURLWithPath: p).appendingPathComponent("tools/nx2android/README.md").path)
+        }
+        let detected = SystemDetector.shared.detectNxnativeDirectory().path
+        if !detected.isEmpty {
+            candidates.append(URL(fileURLWithPath: detected).appendingPathComponent("tools/nx2android/README.md").path)
+        }
+        candidates.append(
+            SystemDetector.shared.appSupportDirectory
+                .deletingLastPathComponent()
+                .appendingPathComponent("nx2android/README.md").path
+        )
+        candidates.append("/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/tools/nx2android/README.md")
+
+        for path in candidates where FileManager.default.fileExists(atPath: path) {
+            if let text = try? String(contentsOfFile: path, encoding: .utf8), !text.isEmpty {
+                return text
+            }
+        }
+        return nil
+    }
+
+    private func loadNx2AndroidLocalTitleIdMap(nxnativePath: String?) -> [String: String] {
+        var baseCandidates: [String] = []
+        if let p = nxnativePath, !p.isEmpty {
+            baseCandidates.append(URL(fileURLWithPath: p).appendingPathComponent("tools/nx2android/nxnative/dm/games").path)
+        }
+        let detected = SystemDetector.shared.detectNxnativeDirectory().path
+        if !detected.isEmpty {
+            baseCandidates.append(URL(fileURLWithPath: detected).appendingPathComponent("tools/nx2android/nxnative/dm/games").path)
+        }
+        baseCandidates.append("/Volumes/SSD FN501 PRO/Emulations/NativePort/nxnative/tools/nx2android/nxnative/dm/games")
+
+        let fm = FileManager.default
+        var map: [String: String] = [:]
+        guard let gamesDir = baseCandidates.first(where: { fm.fileExists(atPath: $0) }),
+              let subdirs = try? fm.contentsOfDirectory(atPath: gamesDir) else {
+            return map
+        }
+
+        for dir in subdirs {
+            let tid = dir.uppercased()
+            guard tid.count == 16 else { continue }
+            let gameTsv = URL(fileURLWithPath: gamesDir).appendingPathComponent(dir).appendingPathComponent("game.tsv").path
+            guard let content = try? String(contentsOfFile: gameTsv, encoding: .utf8) else { continue }
+            for line in content.components(separatedBy: .newlines) {
+                if line.hasPrefix("name\t") {
+                    let rawName = String(line.dropFirst(5)).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let norm = strictAlphaNum(rawName)
+                    if !norm.isEmpty {
+                        map[norm] = tid
+                    }
+                    // Handle multilingual titles like "歧路旅人0 OCTOPATH TRAVELER 0"
+                    let asciiParts = rawName.components(separatedBy: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789:-' ").inverted)
+                        .joined(separator: " ")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    let asciiNorm = strictAlphaNum(asciiParts)
+                    if !asciiNorm.isEmpty && map[asciiNorm] == nil {
+                        map[asciiNorm] = tid
+                    }
+                    break
+                }
+            }
+        }
+        return map
+    }
+
+    public func parseNx2AndroidMarkdown(_ markdown: String) -> [AndroidCompatEntry] {
+        // Scope strictly to the ## Games section of shirai91/nx2android README.md
+        let sectionText: String
+        if let startRange = markdown.range(of: "## Games") {
+            let tail = markdown[startRange.upperBound...]
+            if let endRange = tail.range(of: "\n## ") {
+                sectionText = String(tail[..<endRange.lowerBound])
+            } else {
+                sectionText = String(tail)
+            }
+        } else {
+            sectionText = markdown
+        }
+
+        let pattern = #"!\[[^\]]*\]\([^)]+\)<br>([^<\n]+)<br><sub>([^<]+)</sub>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
+            return []
+        }
+
+        let ns = sectionText as NSString
+        let matches = regex.matches(in: sectionText, options: [], range: NSRange(location: 0, length: ns.length))
+        var results: [AndroidCompatEntry] = []
+
+        for m in matches {
+            guard m.numberOfRanges >= 3 else { continue }
+            let rawTitle = ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawSub = ns.substring(with: m.range(at: 2))
+                .replacingOccurrences(of: "`", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+
+            guard !rawTitle.isEmpty else { continue }
+
+            let subLower = rawSub.lowercased()
+            let gpuTier: AndroidGpuTier
+            if subLower.contains("adreno 830") || subLower.contains("snapdragon 8 elite") {
+                gpuTier = .adrenoElite
+            } else if subLower.contains("adreno 640") || subLower.contains("adreno 6xx") {
+                gpuTier = .adrenoMid
+            } else if subLower.contains("xclipse") {
+                gpuTier = .xclipse
+            } else {
+                gpuTier = .adrenoHigh
+            }
+
+            // Build concise version string (e.g. "v0.4.0 · update 1.0.7")
+            let parts = rawSub.components(separatedBy: " · ")
+            let conciseVer = parts.prefix(2).joined(separator: " · ").trimmingCharacters(in: .whitespacesAndNewlines)
+
+            results.append(
+                AndroidCompatEntry(
+                    title: rawTitle,
+                    versionSummary: conciseVer.isEmpty ? "nx2android" : conciseVer,
+                    gpuTier: gpuTier,
+                    androidReq: "Android: \(gpuTier.rawValue)"
+                )
+            )
+        }
+        return results
+    }
+
+    private func strictAlphaNum(_ raw: String) -> String {
+        raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .unicodeScalars
+            .filter { CharacterSet.alphanumerics.contains($0) }
+            .map { String($0).lowercased() }
+            .joined()
+    }
+
+    private func stripRegionalSuffix(_ title: String) -> String {
+        var s = title
+        let suffixes = [
+            ", Asian release",
+            ", Japanese release",
+            ", Chinese release",
+            " (Asian release)",
+            " (Japanese release)",
+            " (Chinese release)",
+            " (Asian)",
+            " (Japan)"
+        ]
+        for sfx in suffixes {
+            s = s.replacingOccurrences(of: sfx, with: "", options: .caseInsensitive)
+        }
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func mergeAndroidCompatibility(
+        into baseGames: [CompatibleGameItem],
+        androidEntries: [AndroidCompatEntry],
+        nxnativePath: String?
+    ) -> [CompatibleGameItem] {
+        var merged = baseGames.map { item -> CompatibleGameItem in
+            var copy = item
+            copy.isAndroidSupported = false
+            return copy
+        }
+
+        // If nx2android list couldn't be parsed at all, return baseGames with isAndroidSupported = false
+        guard !androidEntries.isEmpty else {
+            return merged
+        }
+
+        let nx2aTidMap = loadNx2AndroidLocalTitleIdMap(nxnativePath: nxnativePath)
+        var tidToIndex: [String: Int] = [:]
+        var normToIndex: [String: Int] = [:]
+        for (idx, item) in merged.enumerated() {
+            tidToIndex[item.titleId.uppercased()] = idx
+            let lowerTitle = item.title.lowercased()
+            let isRegionalVariant = lowerTitle.contains("asian release") || lowerTitle.contains("japanese release") || lowerTitle.contains("chinese release")
+            if !isRegionalVariant {
+                let n = strictAlphaNum(item.title)
+                if !n.isEmpty && normToIndex[n] == nil {
+                    normToIndex[n] = idx
+                }
+            }
+        }
+
+        for entry in androidEntries {
+            let entryLower = entry.title.lowercased()
+            let isChinese = entryLower.contains("chinese release")
+            let isAsian = entryLower.contains("asian release")
+            let isJapanese = entryLower.contains("japanese release")
+            let cleanTitle = stripRegionalSuffix(entry.title)
+            let entryStrictNorm = strictAlphaNum(cleanTitle)
+
+            var matchedIdx: Int? = nil
+
+            // 1. Direct normalized match against seedds/nxnative items (skip regional override unless entry specifies region)
+            if !isChinese && !isAsian && !isJapanese {
+                matchedIdx = normToIndex[entryStrictNorm]
+            }
+
+            // 2. Try local nx2android game.tsv Title ID lookup (handles Chinese/regional releases and exact profiles)
+            var resolvedTid: String? = nil
+            if isChinese {
+                // e.g. "OCTOPATH TRAVELER 0 (Chinese release)" -> 01001300232F4000
+                for (k, tid) in nx2aTidMap where k.contains(entryStrictNorm) && tid != "01005270232F2000" {
+                    resolvedTid = tid
+                    break
+                }
+            }
+            if resolvedTid == nil {
+                resolvedTid = nx2aTidMap[entryStrictNorm]
+            }
+            if resolvedTid == nil, let colonIdx = cleanTitle.firstIndex(of: ":") {
+                let prefixNorm = strictAlphaNum(String(cleanTitle[..<colonIdx]))
+                if prefixNorm.count >= 5 {
+                    resolvedTid = nx2aTidMap[prefixNorm]
+                }
+            }
+
+            if matchedIdx == nil, let tid = resolvedTid {
+                matchedIdx = tidToIndex[tid.uppercased()]
+            }
+
+            // 3. Fallback Title ID resolution via 29k Switch Titles database (only for non-seedds items)
+            if matchedIdx == nil && resolvedTid == nil {
+                if let tid = findTitleId(forGameTitle: cleanTitle)?.uppercased() {
+                    resolvedTid = tid
+                    matchedIdx = tidToIndex[tid]
+                } else if let colonIdx = cleanTitle.firstIndex(of: ":") {
+                    let prefixTitle = String(cleanTitle[..<colonIdx]).trimmingCharacters(in: .whitespaces)
+                    if prefixTitle.count >= 5, let tid = findTitleId(forGameTitle: prefixTitle)?.uppercased() {
+                        resolvedTid = tid
+                        matchedIdx = tidToIndex[tid]
+                    }
+                }
+            }
+
+            if let idx = matchedIdx {
+                merged[idx].isAndroidSupported = true
+                merged[idx].androidGpuTier = entry.gpuTier
+                merged[idx].androidReq = entry.androidReq
+            } else {
+                let finalTid = resolvedTid ?? "NX2A-\(entryStrictNorm.uppercased())"
+                // Avoid duplicate if same Title ID was already inserted
+                if let existingIdx = tidToIndex[finalTid.uppercased()] {
+                    merged[existingIdx].isAndroidSupported = true
+                    merged[existingIdx].androidGpuTier = entry.gpuTier
+                    merged[existingIdx].androidReq = entry.androidReq
+                } else {
+                    let newItem = CompatibleGameItem(
+                        title: entry.title,
+                        titleId: finalTid,
+                        versionTested: entry.versionSummary,
+                        sdk: "nx2android",
+                        engine: "NVN / Vulkan",
+                        graphicsApi: "Vulkan",
+                        readmeRelPath: "https://github.com/shirai91/nx2android#games",
+                        macReq: "",
+                        iosReq: "",
+                        androidReq: entry.androidReq,
+                        androidGpuTier: entry.gpuTier,
+                        storageReq: "HD: ~6 GB",
+                        minRamGB: 8,
+                        minChipTier: .a17Pro,
+                        isNew: false,
+                        addedTimestamp: 0,
+                        isMacSupported: false,
+                        isIosSupported: false,
+                        isIpadOsSupported: false,
+                        isAndroidSupported: true
+                    )
+                    tidToIndex[finalTid.uppercased()] = merged.count
+                    merged.append(newItem)
+                }
+            }
+        }
+
+        merged.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        return merged
     }
     
     public func loadFromLocal(nxnativePath: String?, completion: @escaping ([CompatibleGameItem]) -> Void) {

@@ -36,6 +36,11 @@ extension AppViewModel {
             list = list.filter { $0.isSwitch2 }
         }
 
+        if compatibilityPlatformFilter != .all {
+            let platformFilter = compatibilityPlatformFilter
+            list = list.filter { $0.supports(platformFilter) }
+        }
+
         if compatibilityOnlyMyDevice {
             let myRam = macPhysicalMemoryGB
             list = list.filter { $0.minRamGB <= myRam }
@@ -94,7 +99,7 @@ extension AppViewModel {
 
     public func handleCompatibilityNavigateRight() {
         if compatibilityFocusArea == .filters {
-            if compatibilityToolbarFocusIndex < 4 {
+            if compatibilityToolbarFocusIndex < 5 {
                 compatibilityToolbarFocusIndex += 1
                 SoundEffectService.shared.play(.focus)
             }
@@ -231,13 +236,18 @@ extension AppViewModel {
                 compatibilityNameFilter = "All"
                 focusedCompatibilityIndex = 0
             case 2:
+                let platforms = CompatibilityPlatformFilter.allCases
+                let idx = platforms.firstIndex(of: compatibilityPlatformFilter) ?? 0
+                compatibilityPlatformFilter = platforms[(idx + 1) % platforms.count]
+                focusedCompatibilityIndex = 0
+            case 3:
                 let rams: [Int?] = [nil, 4, 6, 8, 16]
                 let idx = rams.firstIndex(where: { $0 == compatibilityRamFilter }) ?? 0
                 compatibilityRamFilter = rams[(idx + 1) % rams.count]
                 focusedCompatibilityIndex = 0
-            case 3:
-                compatibilityDisplayMode = (compatibilityDisplayMode == .list) ? .grid : .list
             case 4:
+                compatibilityDisplayMode = (compatibilityDisplayMode == .list) ? .grid : .list
+            case 5:
                 loadCompatibleGames(forceRefresh: true)
             default:
                 if !games.isEmpty {

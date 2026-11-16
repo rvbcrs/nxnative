@@ -103,6 +103,9 @@ public struct CompatibilityView: View {
                 if !viewModel.cloudSources.isEmpty && viewModel.cloudAvailableGames.isEmpty {
                     viewModel.syncCloudSources()
                 }
+                if !viewModel.compatibleGames.isEmpty {
+                    GameCoverService.shared.ensureCoversForCompatibleGames(viewModel.compatibleGames)
+                }
             }
         }
     }

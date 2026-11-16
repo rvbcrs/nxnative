@@ -146,7 +146,7 @@ extension AppViewModel {
                     }
                 }
             } else if systemHeaderFocusIndex == 1 && isDeveloperMode {
-                if !prerequisites.missingList.isEmpty {
+                if !prerequisites.missingList(for: selectedOnboardingPlatforms).isEmpty {
                     installAllMissingDependencies()
                 } else {
                     repairAllDependencies()
@@ -176,7 +176,7 @@ extension AppViewModel {
                     isInsideSystemCard = true
                 }
             } else {
-                if !prerequisites.allSatisfied {
+                if !prerequisites.allSatisfied(for: selectedOnboardingPlatforms) {
                     installAllMissingDependencies()
                 } else {
                     repairAllDependencies()

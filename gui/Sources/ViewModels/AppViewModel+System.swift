@@ -163,6 +163,7 @@ extension AppViewModel {
             self.isCompatibilityFromOnline = isOnline
             self.compatibilityLastUpdated = Date()
             self.isLoadingCompatibility = false
+            GameCoverService.shared.ensureCoversForCompatibleGames(games, forceRetryFailed: forceRefresh)
             if !self.cloudSources.isEmpty {
                 self.syncCloudSources()
             }
@@ -255,7 +256,7 @@ extension AppViewModel {
                 guard let self = self else { return }
                 self.prerequisites = res
                 self.isCheckingPrerequisites = false
-                if !self.isInstallingDependency && !self.isCloningRepository && !self.isProvisioningBusy && res.missingList.isEmpty && self.isNxnativeValid {
+                if !self.isInstallingDependency && !self.isCloningRepository && !self.isProvisioningBusy && res.missingList(for: self.selectedOnboardingPlatforms).isEmpty && self.isNxnativeValid {
                     self.provisioningStatus = ""
                 }
                 if self.isShowingOnboarding {
@@ -297,7 +298,7 @@ extension AppViewModel {
     
     // MARK: - Tool Installer / Repair / Uninstall
     public func installAllMissingDependencies(openSheet: Bool? = nil) {
-        let missing = prerequisites.missingList
+        let missing = prerequisites.missingList(for: selectedOnboardingPlatforms)
         guard !missing.isEmpty else { return }
         let shouldOpenSheet = openSheet ?? (selectedTab != 4)
         if shouldOpenSheet {
@@ -314,6 +315,30 @@ extension AppViewModel {
                 self?.logs.append(LogEntry(level: .success, message: "All missing dependencies installed successfully."))
             } else {
                 self?.logs.append(LogEntry(level: .warning, message: "Some dependencies could not be installed."))
+            }
+        }
+    }
+
+    /// Explicitly opts into Android porting and installs only missing Android toolchain packages on demand.
+    public func installMissingAndroidToolchain() {
+        selectedOnboardingPlatforms.insert(.android)
+        let missingAndroid = prerequisites.missingList(for: [.android]).filter { $0.category == .android }
+        guard !missingAndroid.isEmpty else {
+            refreshPrerequisites()
+            return
+        }
+        showInstallerSheet = true
+        isInstallingDependency = true
+        installerLogs.removeAll()
+        installerLogs.append("Installing Android Toolchain (\(missingAndroid.map(\.name).joined(separator: ", ")))...")
+
+        installer.installAll(dependencies: missingAndroid) { [weak self] success in
+            self?.isInstallingDependency = false
+            self?.refreshPrerequisites()
+            if success {
+                self?.logs.append(LogEntry(level: .success, message: "Android toolchain installed successfully."))
+            } else {
+                self?.logs.append(LogEntry(level: .warning, message: "Some Android toolchain packages could not be installed."))
             }
         }
     }
@@ -367,13 +392,25 @@ extension AppViewModel {
         installerLogs.append("Uninstalling \(dep.name)...")
         
         installer.uninstall(dependency: dep) { [weak self] success in
-            self?.isInstallingDependency = false
-            self?.refreshPrerequisites()
+            guard let self = self else { return }
+            self.isInstallingDependency = false
             if success {
-                self?.logs.append(LogEntry(level: .warning, message: "\(dep.name) was uninstalled."))
+                if dep.category == .android, self.selectedOnboardingPlatforms.contains(.android) {
+                    self.selectedOnboardingPlatforms.remove(.android)
+                    if self.selectedOnboardingPlatforms.isEmpty {
+                        self.selectedOnboardingPlatforms.insert(.macApp)
+                    }
+                } else if dep.category == .ios, self.selectedOnboardingPlatforms.contains(.ios) {
+                    self.selectedOnboardingPlatforms.remove(.ios)
+                    if self.selectedOnboardingPlatforms.isEmpty {
+                        self.selectedOnboardingPlatforms.insert(.macApp)
+                    }
+                }
+                self.logs.append(LogEntry(level: .warning, message: "\(dep.name) was uninstalled."))
             } else {
-                self?.logs.append(LogEntry(level: .error, message: "Failed to uninstall \(dep.name)."))
+                self.logs.append(LogEntry(level: .error, message: "Failed to uninstall \(dep.name)."))
             }
+            self.refreshPrerequisites()
         }
     }
     
@@ -383,7 +420,7 @@ extension AppViewModel {
         installerLogs.removeAll()
         installerLogs.append("Repairing all environment tools...")
         
-        installer.repairAll(dependencies: prerequisites.list) { [weak self] success in
+        installer.repairAll(dependencies: prerequisites.list(for: selectedOnboardingPlatforms)) { [weak self] success in
             self?.isInstallingDependency = false
             self?.refreshPrerequisites()
             if success {

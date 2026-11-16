@@ -13,7 +13,7 @@ public struct BuildReadinessPill: View {
                 missingNxnativeCard
             } else if !viewModel.isProdKeysValid && viewModel.selectedGame?.isSwitch2 != true && viewModel.selectedGame?.isNup != true && viewModel.selectedGame?.isDumpFolder != true {
                 missingKeysCard
-            } else if !viewModel.prerequisites.allSatisfied {
+            } else if !viewModel.prerequisites.allSatisfied(for: viewModel.selectedOnboardingPlatforms) {
                 missingToolsCard
             } else {
                 readyStatusPill

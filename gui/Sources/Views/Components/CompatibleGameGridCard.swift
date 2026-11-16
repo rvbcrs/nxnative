@@ -7,6 +7,8 @@ public struct CompatibleGameGridCard: View {
     public let focusedButton: CompatibilityButtonFocus?
     public let viewModel: AppViewModel?
     public let onNotes: () -> Void
+    @ObservedObject private var coverService = GameCoverService.shared
+    @ObservedObject private var artworkStore = ArtworkStore.shared
     
     public init(
         item: CompatibleGameItem,
@@ -54,7 +56,7 @@ public struct CompatibleGameGridCard: View {
                     .lineLimit(2)
                     .frame(height: 28, alignment: .topLeading)
                 
-                // MARK: - Hardware Requirements (Mac & iOS Specs)
+                // MARK: - Hardware Requirements (Mac, iOS & Android Specs)
                 VStack(alignment: .leading, spacing: 2.5) {
                     HStack(spacing: 3) {
                         if item.isSwitch2 {
@@ -67,14 +69,22 @@ public struct CompatibleGameGridCard: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 3.5))
                         }
 
-                        let isMacReady = item.minRamGB <= Int(ProcessInfo.processInfo.physicalMemory / (1024 * 1024 * 1024))
-                        Text(isMacReady ? "✓ Mac" : item.macReq)
+                        if item.isMacSupported {
+                            let isMacReady = item.minRamGB <= Int(ProcessInfo.processInfo.physicalMemory / (1024 * 1024 * 1024))
+                            HStack(spacing: 2.5) {
+                                if isMacReady {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 6.5, weight: .bold))
+                                }
+                                Text(isMacReady ? "Mac" : item.macReq)
+                            }
                             .font(.system(size: 7.5, weight: .semibold, design: .rounded))
                             .padding(.horizontal, 4.5)
                             .padding(.vertical, 1.5)
                             .background(isMacReady ? Color(red: 0.13, green: 0.77, blue: 0.37).opacity(0.40) : Color.blue.opacity(0.35))
                             .foregroundColor(.white)
                             .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                        }
                         
                         Text(item.storageReq)
                             .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
@@ -86,17 +96,23 @@ public struct CompatibleGameGridCard: View {
                     }
                     
                     HStack(spacing: 3) {
-                        Text(item.iosReq)
-                            .font(.system(size: 7.5, weight: .medium, design: .rounded))
-                            .padding(.horizontal, 4.5)
-                            .padding(.vertical, 1.5)
-                            .background(Color.orange.opacity(0.35))
-                            .foregroundColor(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                        if item.isIosSupported && !item.iosReq.isEmpty {
+                            Text(item.iosReq)
+                                .font(.system(size: 7.5, weight: .medium, design: .rounded))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .padding(.horizontal, 4.5)
+                                .padding(.vertical, 1.5)
+                                .background(Color.orange.opacity(0.35))
+                                .foregroundColor(.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 3.5))
+                        }
                         
                         if item.isAndroidSupported {
-                            Text("🤖 \(item.androidGpuTier.shortName)")
+                            Text("Android: \(item.androidGpuTier.shortName)")
                                 .font(.system(size: 7.5, weight: .medium, design: .rounded))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.70)
                                 .padding(.horizontal, 4.5)
                                 .padding(.vertical, 1.5)
                                 .background(Color.green.opacity(0.35))
@@ -185,8 +201,10 @@ public struct CompatibleGameGridCard: View {
     // MARK: - Game Cover Art (Clean Steam / Playnite / RetroArch style)
     @ViewBuilder
     private var coverArtView: some View {
-        let coverImg = GameCoverService.shared.coverImage(titleId: item.titleId, gameName: item.title)
-            ?? ArtworkStore.shared.loadSquareIcon(titleId: item.titleId, gameName: item.title)
+        let _ = coverService.refreshRevision
+        let _ = artworkStore.refreshTrigger
+        let coverImg = coverService.coverImage(titleId: item.titleId, gameName: item.title)
+            ?? artworkStore.loadSquareIcon(titleId: item.titleId, gameName: item.title)
         
         Color.clear
             .aspectRatio(1.0, contentMode: .fit)

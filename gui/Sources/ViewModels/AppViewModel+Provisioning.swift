@@ -41,8 +41,9 @@ extension AppViewModel {
             return
         }
 
-        // 2. Missing tools in strict topological order (Xcode CLT first -> Homebrew -> Git/Python -> libimobiledevice -> SDK/compilers).
-        let rawMissing = prerequisites.missingList.filter {
+        // 2. Missing tools in strict topological order, scoped ONLY to the user's enabled target platforms.
+        // Android (NDK/adb) and iOS (libimobiledevice) are strictly opt-in and never auto-downloaded unless selected.
+        let rawMissing = prerequisites.missingList(for: selectedOnboardingPlatforms).filter {
             $0.id != "xcode" && !($0.installCommand ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
         let missing = SystemPrerequisites.ordered(rawMissing)

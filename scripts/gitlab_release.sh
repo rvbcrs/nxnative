@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.8")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.9")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -132,7 +132,7 @@ direct_url = os.environ.get("DIRECT_DOWNLOAD_URL", "")
 
 desc = f"""### NxNative Launcher {tag_name} - Official Release
 
-Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4 and Xcode 27.2+, including iOS 26.0+ / iPadOS 26.0+ companion deployment support.
+Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4 and Xcode 27.2+, including iOS 26.0+ / iPadOS 26.0+ companion deployment and optional Android APK (`nx2android`) porting support.
 
 - Package: `{dmg_name}` ({dmg_size})
 - Direct Download: [{dmg_name}]({direct_url})
@@ -143,40 +143,28 @@ Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4
 
 ### Highlights and Fixes in {tag_name}
 
-- Upstream `seedds/nxnative` Engine Sync & Black-Screen Rendering Fixes:
-  - Merged upstream engine updates (`c8744e4f`) with **Metal Shading Language (MSL) 3.2** shader output, keeping `BAR.SYNC` execution barriers intact after `MEMBAR` to prevent GPU hangs and stalled/black frames in compute-heavy scenes (including **Fire Emblem: Three Houses**).
-  - Fixed lazy clear pass ordering (`nvn/clears`), ensuring pending clears apply to every opened render pass instead of dropping onto a later pass.
-  - Added GPU write synchronization for BC compressed/uncompressed texture aliases, 4-sample/single-sample shared heap handling, execution-pool descriptor resolution, and sparse pool stand-ins.
-
-- Universal Shader Chain Compatibility v2:
-  - Extended active bundled shader chain detection (`g_active_chain`) across pipeline prewarm descriptors, stamps, and offline prebuild archives so existing Mac `.app` ports continue running across engine updates without requiring a full re-port.
-
-- Switch 2 Native Mouse & Enhanced Right-Stick Camera Controls:
-  - Added smart **Mouse Input Mode** (`Auto`, `Switch 2 Native`, `R-Stick`, `Touchscreen`) with direct Switch 2 optical sensor and pointer (`Nmouse` / `JCMS`) support, optional window cursor locking (`Esc` to release), customizable left/right/middle mouse button mappings, pointer speed, and Y-axis inversion.
-
-- Zelda: Ocarina of Time (`0400486024DEC000`) Motion Blur Toggle & Patcher Update:
-  - Added a per-game **Camera Motion Blur** toggle (`DM_OOT_MOTION_BLUR`) in Game Settings, including an in-memory compatibility fallback for already-ported bundles.
-  - Updated `scripts/apply_oot_patches.py` to support the updated upstream upscaler path (`UP_COLOR_ROOT`) while remaining strictly isolated to Ocarina of Time builds.
-
-- Apple String Catalog (`.xcstrings`) Localization & UI Polish:
-  - Migrated all 1,095 launcher localization keys across all 14 supported languages into compiled `Localizable.xcstrings` bundles with verified 100% parity.
-
-- Cloud Sources, Built-in Download Manager & Android Porting Support:
-  - Added configurable **Cloud Sources** and an integrated download manager in the Compatibility & Library view.
-  - Added **Android** target platform support (`scripts/port_android.py`) and Android NDK/ADB dependency checks in System Setup.
+- Live `shirai91/nx2android` Android Compatibility Sync:
+  - Synchronizes the Compatibility browser's Android support matrix directly with [`shirai91/nx2android`](https://github.com/shirai91/nx2android) on refresh and startup (matching Mac and iOS live upstream sync), accurately distinguishing Android-supported titles and merging Android-exclusive `nx2android` ports.
+- Compatibility Platform Filter & Emoji-Free Badges:
+  - Added a dedicated **macOS / iOS / iPadOS / Android** platform filter (`CompatibilityPlatformFilter`) with full controller navigation support and filtered counts in the toolbar.
+  - Removed emojis from compatibility hardware badges across both grid cards and list rows in favor of crisp text and SF Symbols.
+- Automatic Missing Cover Art Discovery:
+  - Proactively searches and caches covers for newly added compatibility titles missing local artwork, adding Nintendo Europe official eShop search (`searching.nintendo-europe.com`), `docs/images/covers` lookup, regional Title ID resolution, Steam library cover fallback, and reactive SwiftUI cover observers.
+- Optional Android Porting Setup & Port Modal UI Polish:
+  - Made Android NDK/ADB toolchain provisioning strictly optional on startup (available anytime via System -> Tools or the Port modal) and streamlined the Port modal platform selector (`macOS`, `iOS/iPadOS`, `Android`) with custom vector icons.
 
 ---
 
 ### Previous Release Highlights (Last 3 Releases)
+
+- v2.2.8 - Upstream Engine Sync (`c8744e4f`), Switch 2 Native Mouse, `.xcstrings` Localization & Android Bridge:
+  - Merged MSL 3.2 barrier and lazy clear fixes, added Universal Shader Chain Compatibility v2, Switch 2 Native Mouse mode, Camera Motion Blur toggle for Zelda: Ocarina of Time (`0400486024DEC000`), Cloud Sources, and initial `scripts/port_android.py` support.
 
 - v2.2.7 - Isolated OoT Patcher, Self-Updating DMG Relaunch Fix & Save Icon Crash Fix:
   - Strictly isolated `apply_oot_patches.py` to Ocarina of Time builds (`#10`), fixed the in-app updater relaunch deadlock (`#3`), and fixed off-main-thread save folder icon rendering crashes.
 
 - v2.2.6 - Automated Shader Prebuild HUD, Recovery & `--depth zero` Pipeline Fix:
   - Added real-time shader prebuild progress monitoring, premature exit recovery prompts, one-click optimization in Game Settings, and `--depth zero` offline pipeline support.
-
-- v2.2.5 - Console-First Controller Navigation Overhaul, Zelda OoT Argument-Table Heap Crash Fix & Smooth 60 Presets:
-  - Fixed controller D-pad and keyboard grid navigation freeze across all library shelves, fixed Zelda OoT Frame Generation heap crash, and added Smooth 60 presets.
 
 ---
 
@@ -185,7 +173,7 @@ Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4
 #### First-Time Setup (New Port):
 1. Download {dmg_name}, open it, and drag NxNative_Launcher.app into `/Applications` (or your NativePort folder).
 2. Open NxNative Launcher and complete the Onboarding Wizard to verify tools and Switch keys.
-3. Open the Port tab, select your legally dumped game directory (`.nsp`/`.xci` for Switch 1 or unpacked/NUP folder for Switch 2), choose macOS `.app` or iOS `.ipa` / NxN Launcher, and start porting.
+3. Open the Port tab, select your legally dumped game directory (`.nsp`/`.xci` for Switch 1 or unpacked/NUP folder for Switch 2), choose `macOS`, `iOS/iPadOS`, or `Android`, and start porting.
 4. Launch directly from your Library with mouse, keyboard, or game controller.
 
 #### Existing Setup (Previously Ported `.app` / `.ipa` - No Re-Port Needed):

@@ -1,6 +1,72 @@
 import SwiftUI
 import AppKit
 
+// MARK: - Android Robot Logo (Vector)
+private struct AndroidDomeWithEyesShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let s = min(rect.width, rect.height)
+        let ox = rect.midX - s / 2
+        let oy = rect.midY - s / 2
+
+        var path = Path()
+        let cx = ox + s * 0.50
+        let baseY = oy + s * 0.80
+        let r = s * 0.39
+
+        // Dome semicircle (180° -> 270° -> 360° in y-down SwiftUI coordinates)
+        path.addArc(
+            center: CGPoint(x: cx, y: baseY),
+            radius: r,
+            startAngle: .degrees(180),
+            endAngle: .degrees(0),
+            clockwise: false
+        )
+        path.closeSubpath()
+
+        // Eye cutouts (used with eoFill: true)
+        let eyeR = s * 0.048
+        let eyeOffsetX = r * 0.43
+        let eyeY = baseY - r * 0.42
+        path.addEllipse(in: CGRect(x: cx - eyeOffsetX - eyeR, y: eyeY - eyeR, width: eyeR * 2, height: eyeR * 2))
+        path.addEllipse(in: CGRect(x: cx + eyeOffsetX - eyeR, y: eyeY - eyeR, width: eyeR * 2, height: eyeR * 2))
+
+        return path
+    }
+}
+
+private struct AndroidAntennaeShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let s = min(rect.width, rect.height)
+        let ox = rect.midX - s / 2
+        let oy = rect.midY - s / 2
+        let cx = ox + s * 0.50
+        let baseY = oy + s * 0.80
+        let r = s * 0.39
+
+        var path = Path()
+        path.move(to: CGPoint(x: cx - r * 0.46, y: baseY - r * 0.90))
+        path.addLine(to: CGPoint(x: cx - r * 0.74, y: baseY - r * 1.34))
+        path.move(to: CGPoint(x: cx + r * 0.46, y: baseY - r * 0.90))
+        path.addLine(to: CGPoint(x: cx + r * 0.74, y: baseY - r * 1.34))
+        return path
+    }
+}
+
+private struct AndroidLogoIcon: View {
+    let color: Color
+    var size: CGFloat = 17
+
+    var body: some View {
+        ZStack {
+            AndroidDomeWithEyesShape()
+                .fill(color, style: FillStyle(eoFill: true))
+            AndroidAntennaeShape()
+                .stroke(color, style: StrokeStyle(lineWidth: max(1.3, size * 0.085), lineCap: .round))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 // MARK: - Platform Selector View
 public struct PortPlatformSelectorView: View {
     @ObservedObject public var viewModel: AppViewModel
@@ -11,30 +77,26 @@ public struct PortPlatformSelectorView: View {
     
     public var body: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                platformChoiceButton(
-                    platform: .macApp,
-                    icon: "macbook.and.display",
-                    title: viewModel.tr("port_modal.platform_mac_title"),
-                    desc: viewModel.tr("port_modal.platform_mac_desc"),
-                    index: 0
-                )
-                
-                platformChoiceButton(
-                    platform: .ios,
-                    icon: "iphone.and.arrow.forward",
-                    title: viewModel.tr("port_modal.platform_ios_title"),
-                    desc: viewModel.tr("port_modal.platform_ios_desc"),
-                    index: 1
-                )
+            NXGlassContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    platformChoiceButton(
+                        platform: .macApp,
+                        title: "macOS",
+                        index: 0
+                    )
+                    
+                    platformChoiceButton(
+                        platform: .ios,
+                        title: "iOS/iPadOS",
+                        index: 1
+                    )
 
-                platformChoiceButton(
-                    platform: .android,
-                    icon: "candybarphone",
-                    title: viewModel.tr("port_modal.platform_android_title"),
-                    desc: viewModel.tr("port_modal.platform_android_desc"),
-                    index: 2
-                )
+                    platformChoiceButton(
+                        platform: .android,
+                        title: "Android",
+                        index: 2
+                    )
+                }
             }
 
             if viewModel.platform == .ios && (viewModel.selectedGame?.isSwitch2 == true || viewModel.selectedGame?.isNup == true) {
@@ -83,6 +145,47 @@ public struct PortPlatformSelectorView: View {
                     )
                     .transition(.opacity)
                 } else {
+                    if !viewModel.prerequisites.androidNdk.isAvailable || !viewModel.prerequisites.androidAdb.isAvailable {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .foregroundColor(Color.orange)
+                                .font(.system(size: 12, weight: .bold))
+                            Text(viewModel.tr("port_modal.android_toolchain_missing_notice"))
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .foregroundColor(NXTheme.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 4)
+                            Button(action: {
+                                SoundEffectService.shared.play(.click)
+                                viewModel.installMissingAndroidToolchain()
+                            }) {
+                                HStack(spacing: 4) {
+                                    if viewModel.isInstallingDependency {
+                                        ProgressView().controlSize(.mini)
+                                    } else {
+                                        Image(systemName: "arrow.down.circle")
+                                    }
+                                    Text(viewModel.tr("common.install"))
+                                }
+                                .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            }
+                            .buttonStyle(NXPrimaryButtonStyle())
+                            .controlSize(.small)
+                            .disabled(viewModel.isInstallingDependency)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.orange.opacity(0.10))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(Color.orange.opacity(0.32), lineWidth: 1)
+                                )
+                        )
+                        .transition(.opacity)
+                    }
+
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "info.circle.fill")
                             .foregroundColor(NXTheme.primary)
@@ -108,68 +211,87 @@ public struct PortPlatformSelectorView: View {
             }
         }
     }
+
+    @ViewBuilder
+    private func platformLogo(for platform: TargetPlatform, isSelected: Bool) -> some View {
+        let androidGreen = Color(red: 0.24, green: 0.86, blue: 0.52)
+        let appleColor: Color = isSelected ? (NXTheme.isNeonBlack ? .white : NXTheme.primary) : NXTheme.textSecondary
+        switch platform {
+        case .macApp, .nonSwitch:
+            Image(systemName: "apple.logo")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(appleColor)
+        case .ios:
+            Image(systemName: "ipad.and.iphone")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(appleColor)
+        case .android:
+            AndroidLogoIcon(color: isSelected ? androidGreen : NXTheme.textSecondary, size: 17)
+        }
+    }
     
-    private func platformChoiceButton(platform: TargetPlatform, icon: String, title: String, desc: String, index: Int) -> some View {
+    private func platformChoiceButton(platform: TargetPlatform, title: String, index: Int) -> some View {
         let isSelected = viewModel.platform == platform
         let isFocused = viewModel.portModalFocusIndex == index
         let isSwitch2 = viewModel.selectedGame?.isSwitch2 == true
         let isNup = viewModel.selectedGame?.isNup == true
         let isSwitch2OrNup = isSwitch2 || isNup
         let isIosExperimental = (platform == .ios && isSwitch2OrNup)
+        let androidGreen = Color(red: 0.24, green: 0.86, blue: 0.52)
+        let activeTint: Color = (platform == .android) ? androidGreen : NXTheme.primary
 
         return Button(action: {
             SoundEffectService.shared.play(.click)
             viewModel.platform = platform
             viewModel.portModalFocusIndex = index
         }) {
-            ZStack {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Image(systemName: icon)
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(isSelected ? (NXTheme.isNeonBlack ? .white : NXTheme.primary) : NXTheme.textSecondary)
-                        Text(title)
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundColor(NXTheme.textPrimary)
+            HStack(spacing: 7) {
+                platformLogo(for: platform, isSelected: isSelected)
 
-                        if isIosExperimental {
-                            Text(viewModel.tr("port_modal.experimental"))
-                                .font(.system(size: 8.5, weight: .heavy, design: .rounded))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.orange.opacity(0.85))
-                                .clipShape(Capsule())
-                        }
+                Text(title)
+                    .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                    .foregroundColor(NXTheme.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
 
-                        Spacer()
-                        if isSelected {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundColor(Color.green)
-                                .font(.system(size: 13))
-                        }
-                    }
-                    Text(desc)
-                        .font(.system(size: 10))
-                        .foregroundColor(NXTheme.modalDescription)
-                        .lineLimit(2)
+                if isIosExperimental {
+                    Text(viewModel.tr("port_modal.experimental"))
+                        .font(.system(size: 8, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Color.orange.opacity(0.85))
+                        .clipShape(Capsule())
+                }
+
+                Spacer(minLength: 0)
+
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(platform == .android ? androidGreen : Color.green)
+                        .font(.system(size: 13))
                 }
             }
-            .padding(10)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isSelected ? NXTheme.primary.opacity(0.18) : NXTheme.glassSurfaceElevated.opacity(0.5))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(
-                        isFocused ? AnyShapeStyle(NXTheme.secondary) : (isSelected ? AnyShapeStyle(NXTheme.primary.opacity(0.7)) : AnyShapeStyle(NXTheme.specularRim)),
-                        lineWidth: isFocused ? 2 : 1
-                    )
-            )
-            .shadow(color: isFocused ? NXTheme.secondary.opacity(0.6) : Color.clear, radius: 6)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity)
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(NXPressableButtonStyle())
+        .nxGlassInteractive(
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous),
+            tint: isSelected ? activeTint.opacity(0.45) : nil,
+            isSelected: isSelected,
+            isFocused: isFocused
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(
+                    isFocused ? AnyShapeStyle(NXTheme.secondary) : (isSelected ? AnyShapeStyle(activeTint.opacity(0.75)) : AnyShapeStyle(Color.clear)),
+                    lineWidth: isFocused ? 2 : 1
+                )
+        )
+        .shadow(color: isFocused ? NXTheme.secondary.opacity(0.55) : Color.clear, radius: 6)
         .nxNoFocusRing()
     }
 }
@@ -196,10 +318,10 @@ public struct PortIosDeployChoiceView: View {
                         subtitle: deviceService.selectedDevice != nil ? "\(deviceService.selectedDevice!.name) (\(deviceService.selectedDevice!.model))" : viewModel.tr("port_modal.ios_deploy_now_desc"),
                         icon: "bolt.fill",
                         isSelected: viewModel.autoDeployToDeviceOnFinish,
-                        index: 2
+                        index: 3
                     ) {
                         viewModel.autoDeployToDeviceOnFinish = true
-                        viewModel.portModalFocusIndex = 2
+                        viewModel.portModalFocusIndex = 3
                     }
                     
                     deployChoiceRow(
@@ -207,10 +329,10 @@ public struct PortIosDeployChoiceView: View {
                         subtitle: viewModel.tr("port_modal.ios_deploy_later_desc"),
                         icon: "clock.arrow.circlepath",
                         isSelected: !viewModel.autoDeployToDeviceOnFinish,
-                        index: 3
+                        index: 4
                     ) {
                         viewModel.autoDeployToDeviceOnFinish = false
-                        viewModel.portModalFocusIndex = 3
+                        viewModel.portModalFocusIndex = 4
                     }
                 }
                 
@@ -367,12 +489,12 @@ public struct PortAdvancedSettingsView: View {
     
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            let isAdvFocused = viewModel.portModalFocusIndex == 4
+            let isAdvFocused = viewModel.portModalFocusIndex == 5
             Button(action: {
                 SoundEffectService.shared.play(.click)
                 withAnimation(.spring(response: 0.30, dampingFraction: 0.78)) {
                     viewModel.isPortAdvancedExpanded.toggle()
-                    viewModel.portModalFocusIndex = 4
+                    viewModel.portModalFocusIndex = 5
                 }
             }) {
                 HStack(spacing: 6) {
@@ -395,12 +517,12 @@ public struct PortAdvancedSettingsView: View {
             }
             .buttonStyle(PlainButtonStyle())
             .nxNoFocusRing()
-            .id("port_row_4")
+            .id("port_row_5")
             
             if viewModel.isPortAdvancedExpanded {
                 VStack(alignment: .leading, spacing: 10) {
                     // RomFS Split Slider
-                    let isSliderFocused = viewModel.portModalFocusIndex == 5
+                    let isSliderFocused = viewModel.portModalFocusIndex == 6
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text(String(format: viewModel.tr("port_modal.romfs_split_title"), Int(viewModel.autoRomfsSplitLimitGB)))
@@ -428,18 +550,18 @@ public struct PortAdvancedSettingsView: View {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .strokeBorder(isSliderFocused ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
                         )
-                        .id("port_row_5")
+                        .id("port_row_6")
                     }
                     
                     Divider().opacity(0.15)
                     
                     // Technical Toggles
                     VStack(alignment: .leading, spacing: 6) {
-                        portToggleRow(title: viewModel.tr("build.opt_fps"), isOn: $viewModel.showFps, index: 6)
-                        portToggleRow(title: viewModel.tr("build.opt_keep_extracted"), isOn: $viewModel.keepExtracted, index: 7)
+                        portToggleRow(title: viewModel.tr("build.opt_fps"), isOn: $viewModel.showFps, index: 7)
+                        portToggleRow(title: viewModel.tr("build.opt_keep_extracted"), isOn: $viewModel.keepExtracted, index: 8)
                         
                         VStack(alignment: .leading, spacing: 3) {
-                            portToggleRow(title: viewModel.tr("build.opt_allow_other_metal"), isOn: $viewModel.allowOtherMetal, index: 8)
+                            portToggleRow(title: viewModel.tr("build.opt_allow_other_metal"), isOn: $viewModel.allowOtherMetal, index: 9)
                             
                             if let metal = viewModel.metalToolchainInfo {
                                 HStack(spacing: 5) {
@@ -470,7 +592,7 @@ public struct PortAdvancedSettingsView: View {
                             }
                         }
                         
-                        portToggleRow(title: viewModel.tr("build.opt_survey_only"), isOn: $viewModel.surveyOnly, index: 9)
+                        portToggleRow(title: viewModel.tr("build.opt_survey_only"), isOn: $viewModel.surveyOnly, index: 10)
                     }
                     
                     Divider().opacity(0.15)

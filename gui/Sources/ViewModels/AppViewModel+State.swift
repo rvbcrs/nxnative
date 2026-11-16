@@ -106,7 +106,7 @@ extension AppViewModel {
             (isProvisioningBusy && !provisioningStatus.isEmpty)
         if isActiveTask { return true }
         let needsClt = !prerequisites.xcode.isAvailable &&
-            !prerequisites.allSatisfied &&
+            !prerequisites.allSatisfied(for: selectedOnboardingPlatforms) &&
             provisioningStatus == tr("provisioning.needs_clt")
         return needsClt
     }

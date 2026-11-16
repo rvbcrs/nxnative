@@ -21,7 +21,7 @@ public struct BuildPrerequisiteBanners: View {
                 cltMissingBanner
             } else if !viewModel.prerequisites.homebrew.isAvailable {
                 homebrewMissingBanner
-            } else if !viewModel.prerequisites.allSatisfied {
+            } else if !viewModel.prerequisites.allSatisfied(for: viewModel.selectedOnboardingPlatforms) {
                 dependenciesMissingBanner
             }
         }
@@ -151,7 +151,7 @@ public struct BuildPrerequisiteBanners: View {
                 .foregroundColor(NXTheme.tertiary)
             
             VStack(alignment: .leading, spacing: 2) {
-                Text(viewModel.tr("build.deps_missing_title", viewModel.prerequisites.missingList.count))
+                Text(viewModel.tr("build.deps_missing_title", viewModel.prerequisites.missingList(for: viewModel.selectedOnboardingPlatforms).count))
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundColor(NXTheme.textPrimary)
                 Text(viewModel.tr("build.deps_missing_desc"))

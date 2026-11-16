@@ -386,6 +386,7 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
     @Published public var compatibilityChipFilter: IphoneChipTier? = nil
     @Published public var compatibilityAndroidGpuFilter: AndroidGpuTier? = nil
     @Published public var compatibilityGenerationFilter: SwitchGenerationFilter = .all
+    @Published public var compatibilityPlatformFilter: CompatibilityPlatformFilter = .all
     @Published public var compatibilityOnlyMyDevice: Bool = false
     @Published public var compatibilityNameFilter: String = "All"
     @Published public var compatibilitySearchText: String = ""

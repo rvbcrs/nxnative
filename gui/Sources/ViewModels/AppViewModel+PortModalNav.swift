@@ -3,15 +3,15 @@ import SwiftUI
 
 extension AppViewModel {
     public func validPortModalIndices() -> [Int] {
-        var indices = [0, 1] // Platform Mac / iOS
+        var indices = [0, 1, 2] // Platform macOS / iOS/iPadOS / Android
         if platform == .ios {
-            indices.append(contentsOf: [2, 3]) // Deploy Now / Later
+            indices.append(contentsOf: [3, 4]) // Deploy Now / Later
         }
-        indices.append(4) // Advanced toggle
+        indices.append(5) // Advanced toggle
         if isPortAdvancedExpanded {
-            indices.append(contentsOf: [5, 6, 7, 8, 9]) // RomFS and toggles
+            indices.append(contentsOf: [6, 7, 8, 9, 10]) // RomFS and toggles
         }
-        indices.append(contentsOf: [10, 11]) // Cancel / Start Port
+        indices.append(contentsOf: [11, 12]) // Cancel / Start Port
         return indices
     }
 
@@ -77,13 +77,16 @@ extension AppViewModel {
             case 1:
                 platform = .macApp
                 portModalFocusIndex = 0
-            case 3:
+            case 2:
+                platform = .ios
+                portModalFocusIndex = 1
+            case 4:
                 autoDeployToDeviceOnFinish = true
-                portModalFocusIndex = 2
-            case 5:
+                portModalFocusIndex = 3
+            case 6:
                 autoRomfsSplitLimitGB = max(2.0, autoRomfsSplitLimitGB - 1.0)
-            case 11:
-                portModalFocusIndex = 10
+            case 12:
+                portModalFocusIndex = 11
             default:
                 break
             }
@@ -97,13 +100,16 @@ extension AppViewModel {
             case 0:
                 platform = .ios
                 portModalFocusIndex = 1
-            case 2:
+            case 1:
+                platform = .android
+                portModalFocusIndex = 2
+            case 3:
                 autoDeployToDeviceOnFinish = false
-                portModalFocusIndex = 3
-            case 5:
+                portModalFocusIndex = 4
+            case 6:
                 autoRomfsSplitLimitGB = min(16.0, autoRomfsSplitLimitGB + 1.0)
-            case 10:
-                portModalFocusIndex = 11
+            case 11:
+                portModalFocusIndex = 12
             default:
                 break
             }
@@ -119,28 +125,30 @@ extension AppViewModel {
             case 1:
                 platform = .ios
             case 2:
-                autoDeployToDeviceOnFinish = true
+                platform = .android
             case 3:
-                autoDeployToDeviceOnFinish = false
+                autoDeployToDeviceOnFinish = true
             case 4:
-                isPortAdvancedExpanded.toggle()
+                autoDeployToDeviceOnFinish = false
             case 5:
+                isPortAdvancedExpanded.toggle()
+            case 6:
                 if autoRomfsSplitLimitGB >= 16.0 {
                     autoRomfsSplitLimitGB = 2.0
                 } else {
                     autoRomfsSplitLimitGB += 1.0
                 }
-            case 6:
-                showFps.toggle()
             case 7:
-                keepExtracted.toggle()
+                showFps.toggle()
             case 8:
-                allowOtherMetal.toggle()
+                keepExtracted.toggle()
             case 9:
-                surveyOnly.toggle()
+                allowOtherMetal.toggle()
             case 10:
-                gameForPortModal = nil
+                surveyOnly.toggle()
             case 11:
+                gameForPortModal = nil
+            case 12:
                 if canStartBuild {
                     let targetGame = gameForPortModal
                     gameForPortModal = nil

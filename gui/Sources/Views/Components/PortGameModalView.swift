@@ -40,7 +40,7 @@ public struct PortGameModalView: View {
                         // If iOS: Immediate Auto-Deploy vs Later prompt
                         if viewModel.platform == .ios {
                             PortIosDeployChoiceView(viewModel: viewModel)
-                                .id("port_row_2")
+                                .id("port_row_3")
                         }
                         
                         // Discreet Advanced Settings Collapsible Section
@@ -51,10 +51,10 @@ public struct PortGameModalView: View {
                 .frame(maxHeight: 480)
                 .onChange(of: viewModel.portModalFocusIndex) { newIdx in
                     let targetId: String
-                    if newIdx == 1 {
+                    if newIdx == 1 || newIdx == 2 {
                         targetId = "port_row_0"
-                    } else if newIdx == 3 {
-                        targetId = "port_row_2"
+                    } else if newIdx == 4 {
+                        targetId = "port_row_3"
                     } else {
                         targetId = "port_row_\(newIdx)"
                     }
@@ -396,7 +396,7 @@ public struct PortGameModalView: View {
     // MARK: - Footer Bar
     private var footerBar: some View {
         HStack {
-            let isCancelFocused = viewModel.portModalFocusIndex == 10
+            let isCancelFocused = viewModel.portModalFocusIndex == 11
             Button(viewModel.tr("library.cancel")) {
                 SoundEffectService.shared.play(.click)
                 viewModel.gameForPortModal = nil
@@ -418,7 +418,7 @@ public struct PortGameModalView: View {
                 .padding(.trailing, 4)
             }
             
-            let isStartFocused = viewModel.portModalFocusIndex == 11
+            let isStartFocused = viewModel.portModalFocusIndex == 12
             Button(action: {
                 SoundEffectService.shared.play(.click)
                 viewModel.gameForPortModal = nil

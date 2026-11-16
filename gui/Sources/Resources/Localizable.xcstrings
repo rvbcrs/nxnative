@@ -97455,6 +97455,451 @@
           }
         }
       }
+    },
+    "port_modal.android_toolchain_missing_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android Toolchain (NDK r27c & adb, ~1.12 GB) is optional and not installed yet."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Toolchain Android (NDK r27c e adb, ~1,12 GB) é opcional e ainda não está instalado."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Toolchain Android (NDK r27c e adb, ~1,12 GB) é opcional e ainda não está instalado."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Toolchain de Android (NDK r27c y adb, ~1,12 GB) es opcional y aún no está instalado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La chaîne d'outils Android (NDK r27c et adb, ~1,12 Go) est optionnelle et n'est pas encore installée."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Android-Toolchain (NDK r27c & adb, ~1,12 GB) ist optional und noch nicht installiert."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La toolchain Android (NDK r27c e adb, ~1,12 GB) è opzionale e non è ancora installata."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android ツールチェーン（NDK r27c・adb、約 1.12 GB）はオプションであり、まだインストールされていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android 툴체인(NDK r27c 및 adb, ~1.12 GB)은 선택 사항이며 아직 설치되지 않았습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android 工具链（NDK r27c 与 adb，约 1.12 GB）为可选项，尚未安装。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android 工具鏈（NDK r27c 與 adb，約 1.12 GB）為選用項目，尚未安裝。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zestaw narzędzi Android (NDK r27c i adb, ~1,12 GB) jest opcjonalny i nie został jeszcze zainstalowany."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Набор инструментов Android (NDK r27c и adb, ~1,12 ГБ) не является обязательным и ещё не установлен."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android-verktygskedjan (NDK r27c & adb, ~1,12 GB) är valfri och ännu inte installerad."
+          }
+        }
+      }
+    },
+    "port_modal.android_gpu_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android Vulkan porting requires Snapdragon (Adreno) or Exynos (Xclipse) GPUs. Mali / PowerVR GPUs are unsupported."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A portagem Vulkan para Android requer GPUs Snapdragon (Adreno) ou Exynos (Xclipse). GPUs Mali / PowerVR não são compatíveis."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A portagem Vulkan para Android requer GPUs Snapdragon (Adreno) ou Exynos (Xclipse). GPUs Mali / PowerVR não são compatíveis."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La adaptación Vulkan para Android requiere GPUs Snapdragon (Adreno) o Exynos (Xclipse). Las GPUs Mali / PowerVR no son compatibles."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le portage Vulkan sur Android nécessite un GPU Snapdragon (Adreno) ou Exynos (Xclipse). Les GPU Mali / PowerVR ne sont pas pris en charge."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android-Vulkan-Portierung erfordert Snapdragon (Adreno) oder Exynos (Xclipse) GPUs. Mali / PowerVR GPUs werden nicht unterstützt."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il porting Vulkan su Android richiede GPU Snapdragon (Adreno) o Exynos (Xclipse). Le GPU Mali / PowerVR non sono supportate."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android Vulkan 移植には Snapdragon（Adreno）または Exynos（Xclipse）GPU が必要です。Mali / PowerVR GPU は非対応です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android Vulkan 포팅에는 Snapdragon(Adreno) 또는 Exynos(Xclipse) GPU가 필요합니다. Mali / PowerVR GPU는 지원되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android Vulkan 移植需要 Snapdragon (Adreno) 或 Exynos (Xclipse) GPU，不支持 Mali / PowerVR GPU。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android Vulkan 移植需要 Snapdragon (Adreno) 或 Exynos (Xclipse) GPU，不支援 Mali / PowerVR GPU。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portowanie Android Vulkan wymaga układów GPU Snapdragon (Adreno) lub Exynos (Xclipse). Układy Mali / PowerVR nie są obsługiwane."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Портирование Vulkan на Android требует GPU Snapdragon (Adreno) или Exynos (Xclipse). GPU Mali / PowerVR не поддерживаются."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android Vulkan-portning kräver Snapdragon (Adreno) eller Exynos (Xclipse) GPU. Mali / PowerVR stöds inte."
+          }
+        }
+      }
+    },
+    "port_modal.switch2_android_unsupported_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nintendo Switch 2 / NUP packages are not supported for Android APK porting yet."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pacotes Nintendo Switch 2 / NUP ainda não são compatíveis com portagem para Android APK."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pacotes Nintendo Switch 2 / NUP ainda não são compatíveis com portagem para Android APK."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los paquetes de Nintendo Switch 2 / NUP aún no son compatibles con el portado a APK de Android."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les paquets Nintendo Switch 2 / NUP ne sont pas encore pris en charge pour le portage APK Android."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nintendo Switch 2 / NUP-Pakete werden für die Android-APK-Portierung noch nicht unterstützt."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I pacchetti Nintendo Switch 2 / NUP non sono ancora supportati per il porting APK su Android."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nintendo Switch 2 / NUP パッケージは現在 Android APK 移植に対応していません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nintendo Switch 2 / NUP 패키지는 아직 Android APK 포팅을 지원하지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前尚不支持将 Nintendo Switch 2 / NUP 游戏包移植为 Android APK。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前尚未支援將 Nintendo Switch 2 / NUP 遊戲包移植為 Android APK。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pakiety Nintendo Switch 2 / NUP nie są jeszcze obsługiwane w portowaniu na Android APK."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пакеты Nintendo Switch 2 / NUP пока не поддерживаются для портирования в Android APK."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nintendo Switch 2 / NUP-paket stöds ännu inte för Android APK-portning."
+          }
+        }
+      }
+    },
+    "compatibility.platform_filter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platform"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plataforma"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plataforma"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plataforma"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plateforme"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plattform"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piattaforma"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プラットフォーム"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "플랫폼"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平台"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platforma"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Платформа"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plattform"
+          }
+        }
+      }
+    },
+    "hover.filter_platform": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter compatible games by platform (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrar jogos compatíveis por plataforma (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrar jogos compatíveis por plataforma (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrar juegos compatibles por plataforma (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrer les jeux compatibles par plateforme (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kompatible Spiele nach Plattform filtern (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtra i giochi compatibili per piattaforma (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プラットフォーム別に対応ゲームを絞り込む (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "플랫폼별로 호환 게임 필터링 (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按平台筛选兼容游戏 (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依平台篩選相容遊戲 (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtruj kompatybilne gry według platformy (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр совместимых игр по платформе (macOS, iOS, iPadOS, Android)"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrera kompatibla spel efter plattform (macOS, iOS, iPadOS, Android)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

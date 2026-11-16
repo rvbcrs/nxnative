@@ -7,6 +7,8 @@ public struct CompatibleGameRow: View {
     public let focusedButton: CompatibilityButtonFocus?
     public let viewModel: AppViewModel?
     public let onNotes: () -> Void
+    @ObservedObject private var coverService = GameCoverService.shared
+    @ObservedObject private var artworkStore = ArtworkStore.shared
     
     public init(
         game: CompatibleGameItem,
@@ -56,7 +58,7 @@ public struct CompatibleGameRow: View {
                 
                 Spacer(minLength: 12)
                 
-                // Hardware Specs Badges (Switch 2, Mac, iOS, Storage)
+                // Hardware Specs Badges (Switch 2, Mac, iOS, Android, Storage)
                 HStack(spacing: 6) {
                     if game.isSwitch2 {
                         Text("Switch 2")
@@ -68,25 +70,35 @@ public struct CompatibleGameRow: View {
                             .clipShape(RoundedRectangle(cornerRadius: 5))
                     }
 
-                    let isMacReady = game.minRamGB <= Int(ProcessInfo.processInfo.physicalMemory / (1024 * 1024 * 1024))
-                    Text(isMacReady ? "✓ \(game.macReq)" : game.macReq)
+                    if game.isMacSupported {
+                        let isMacReady = game.minRamGB <= Int(ProcessInfo.processInfo.physicalMemory / (1024 * 1024 * 1024))
+                        HStack(spacing: 3) {
+                            if isMacReady {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 7.5, weight: .bold))
+                            }
+                            Text(game.macReq)
+                        }
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(isMacReady ? Color(red: 0.13, green: 0.77, blue: 0.37).opacity(0.40) : Color.blue.opacity(0.35))
                         .foregroundColor(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 5))
+                    }
                     
-                    Text(game.iosReq)
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(Color.orange.opacity(0.35))
-                        .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                    if game.isIosSupported && !game.iosReq.isEmpty {
+                        Text(game.iosReq)
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Color.orange.opacity(0.35))
+                            .foregroundColor(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                    }
                     
                     if game.isAndroidSupported {
-                        Text("🤖 \(game.androidGpuTier.shortName)")
+                        Text("Android: \(game.androidGpuTier.shortName)")
                             .font(.system(size: 9, weight: .semibold, design: .rounded))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
@@ -185,7 +197,10 @@ public struct CompatibleGameRow: View {
     // MARK: - Cover Art Loader
     @ViewBuilder
     private var coverArtView: some View {
-        if let localImg = GameCoverService.shared.coverImage(titleId: game.titleId, gameName: game.title) {
+        let _ = coverService.refreshRevision
+        let _ = artworkStore.refreshTrigger
+        if let localImg = coverService.coverImage(titleId: game.titleId, gameName: game.title)
+            ?? artworkStore.loadSquareIcon(titleId: game.titleId, gameName: game.title) {
             Image(nsImage: localImg)
                 .resizable()
                 .aspectRatio(contentMode: .fill)

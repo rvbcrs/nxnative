@@ -180,15 +180,19 @@ public struct CompatibleGameItem: Identifiable, Hashable {
     public let engine: String
     public let graphicsApi: String
     public let readmeRelPath: String
-    public let macReq: String
-    public let iosReq: String
-    public let androidReq: String
-    public let androidGpuTier: AndroidGpuTier
+    public var macReq: String
+    public var iosReq: String
+    public var androidReq: String
+    public var androidGpuTier: AndroidGpuTier
     public let storageReq: String
     public let minRamGB: Int
     public let minChipTier: IphoneChipTier
     public var isNew: Bool
     public let addedTimestamp: TimeInterval
+    public var isMacSupported: Bool
+    public var isIosSupported: Bool
+    public var isIpadOsSupported: Bool
+    public var isAndroidSupported: Bool
 
     public var isSwitch2: Bool {
         titleId.uppercased().hasPrefix("0400")
@@ -198,8 +202,19 @@ public struct CompatibleGameItem: Identifiable, Hashable {
         !isSwitch2
     }
 
-    public var isAndroidSupported: Bool {
-        isSwitch1 && androidGpuTier.isSupported
+    public var isIosBlocked: Bool {
+        let ver = versionTested.lowercased()
+        return ver.contains("ios address space") || ver.contains("mac only") || ver.contains("mac-only")
+    }
+
+    public func supports(_ platform: CompatibilityPlatformFilter) -> Bool {
+        switch platform {
+        case .all: return true
+        case .macOS: return isMacSupported
+        case .iOS: return isIosSupported
+        case .iPadOS: return isIpadOsSupported
+        case .android: return isAndroidSupported
+        }
     }
     
     public init(
@@ -218,7 +233,11 @@ public struct CompatibleGameItem: Identifiable, Hashable {
         minRamGB: Int = 8,
         minChipTier: IphoneChipTier = .a17Pro,
         isNew: Bool = false,
-        addedTimestamp: TimeInterval = 0
+        addedTimestamp: TimeInterval = 0,
+        isMacSupported: Bool = true,
+        isIosSupported: Bool? = nil,
+        isIpadOsSupported: Bool? = nil,
+        isAndroidSupported: Bool = false
     ) {
         self.title = title
         self.titleId = titleId
@@ -236,9 +255,21 @@ public struct CompatibleGameItem: Identifiable, Hashable {
         self.minChipTier = minChipTier
         self.isNew = isNew
         self.addedTimestamp = addedTimestamp
+        self.isMacSupported = isMacSupported
+
+        let tidUpper = titleId.uppercased()
+        let switch1 = !tidUpper.hasPrefix("0400")
+        let verLower = versionTested.lowercased()
+        let blocked = verLower.contains("ios address space") || verLower.contains("mac only") || verLower.contains("mac-only")
+        self.isIosSupported = isIosSupported ?? (switch1 && !blocked)
+        self.isIpadOsSupported = isIpadOsSupported ?? (switch1 && !blocked)
+        self.isAndroidSupported = isAndroidSupported
     }
     
     public var githubUrl: URL? {
+        if readmeRelPath.hasPrefix("https://") || readmeRelPath.hasPrefix("http://") {
+            return URL(string: readmeRelPath)
+        }
         let base = "https://github.com/seedds/nxnative/blob/main/dm/games/"
         return URL(string: base + readmeRelPath)
     }

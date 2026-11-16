@@ -37,14 +37,18 @@ public struct CompatibilityToolbarView: View {
     
     // MARK: - Title Section
     private var titleSection: some View {
-        HStack(spacing: 8) {
+        let totalCount = viewModel.compatibleGames.count
+        let filteredCount = viewModel.currentFilteredCompatibleGames().count
+        let countText = filteredCount == totalCount ? "\(totalCount)" : "\(filteredCount)/\(totalCount)"
+
+        return HStack(spacing: 8) {
             Text(viewModel.tr("nav.compatibility"))
                 .font(.system(size: 15, weight: .bold, design: .rounded))
                 .foregroundColor(NXTheme.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             
-            Text("\(viewModel.compatibleGames.count)")
+            Text(countText)
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2)
@@ -63,11 +67,12 @@ public struct CompatibilityToolbarView: View {
         viewModel.focusZone == .content && viewModel.compatibilityFocusArea == .filters && !viewModel.isAnyModalPresented
     }
 
-    // MARK: - Filters: New, All, RAM, Cloud
+    // MARK: - Filters: New, All, Platform, RAM, Cloud
     private var filtersSection: some View {
         HStack(spacing: 6) {
             newFilterButton
             allGenerationDropdownMenu
+            platformDropdownMenu
             ramDropdownMenu
             if !viewModel.cloudAvailableGames.isEmpty {
                 cloudAvailableFilterButton
@@ -195,6 +200,84 @@ public struct CompatibilityToolbarView: View {
         .help(viewModel.tr("hover.filter_switch_gen"))
     }
     
+    // MARK: - Platform Dropdown (macOS, iOS, iPadOS, Android)
+    private var platformDropdownMenu: some View {
+        let selected = viewModel.compatibilityPlatformFilter
+        let isFiltered = selected != .all
+        let displayText: String = isFiltered ? selected.rawValue : viewModel.tr("compatibility.platform_filter")
+
+        return Menu {
+            Button {
+                SoundEffectService.shared.play(.click)
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                    viewModel.compatibilityFocusArea = .filters
+                    viewModel.compatibilityToolbarFocusIndex = 2
+                    viewModel.compatibilityPlatformFilter = .all
+                    viewModel.focusedCompatibilityIndex = 0
+                }
+            } label: {
+                HStack {
+                    Text("\(viewModel.tr("compatibility.all")) (\(viewModel.compatibleGames.count))")
+                    if selected == .all {
+                        Image(systemName: "checkmark")
+                    }
+                }
+            }
+
+            Divider()
+
+            ForEach([CompatibilityPlatformFilter.macOS, .iOS, .iPadOS, .android]) { platform in
+                let count = viewModel.compatibleGames.filter { $0.supports(platform) }.count
+                Button {
+                    SoundEffectService.shared.play(.click)
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                        viewModel.compatibilityFocusArea = .filters
+                        viewModel.compatibilityToolbarFocusIndex = 2
+                        viewModel.compatibilityPlatformFilter = platform
+                        viewModel.focusedCompatibilityIndex = 0
+                    }
+                } label: {
+                    HStack {
+                        Image(systemName: platform.iconName)
+                        Text("\(platform.rawValue) (\(count))")
+                        if selected == platform {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: isFiltered ? selected.iconName : "desktopcomputer")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(isFiltered ? NXTheme.primary : NXTheme.secondary)
+                Text(displayText)
+                    .font(.system(size: 11, weight: isFiltered ? .bold : .semibold, design: .rounded))
+                    .foregroundColor(isFiltered ? NXTheme.primary : .white)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundColor(isFiltered ? NXTheme.primary.opacity(0.85) : .white.opacity(0.65))
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .nxGlassBar(
+                in: Capsule(),
+                fallbackFill: isFiltered ? NXTheme.primary.opacity(0.24) : NXTheme.glassSurfaceElevated.opacity(0.65),
+                fallbackStroke: isFiltered ? NXTheme.primary.opacity(0.50) : NXTheme.borderSubtle
+            )
+            .nxGlassInteractive(
+                in: Capsule(),
+                tint: isFiltered ? NXTheme.primary.opacity(0.35) : nil
+            )
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .nxNoFocusRing()
+        .nxConsoleFocusRing(in: Capsule(), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 2)
+        .help(viewModel.tr("hover.filter_platform"))
+    }
+
     // MARK: - RAM Dropdown
     private var ramDropdownMenu: some View {
         let isFiltered = viewModel.compatibilityRamFilter != nil
@@ -269,7 +352,7 @@ public struct CompatibilityToolbarView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .nxNoFocusRing()
-        .nxConsoleFocusRing(in: Capsule(), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 2)
+        .nxConsoleFocusRing(in: Capsule(), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 3)
         .help(viewModel.compatibilityRamFilter == nil ? viewModel.tr("hover.filter_min_ram") : viewModel.tr("hover.filtered_ram_limit", viewModel.compatibilityRamFilter!))
     }
 
@@ -301,7 +384,7 @@ public struct CompatibilityToolbarView: View {
             }
             .padding(2)
             .nxGlassCard(cornerRadius: 9, isNested: true)
-            .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 9, style: .continuous), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 3)
+            .nxConsoleFocusRing(in: RoundedRectangle(cornerRadius: 9, style: .continuous), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 4)
         }
     }
     
@@ -417,6 +500,6 @@ public struct CompatibilityToolbarView: View {
         .buttonStyle(NXPressableButtonStyle())
         .help(viewModel.tr("common.refresh"))
         .nxNoFocusRing()
-        .nxConsoleFocusRing(in: Circle(), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 4)
+        .nxConsoleFocusRing(in: Circle(), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 5)
     }
 }

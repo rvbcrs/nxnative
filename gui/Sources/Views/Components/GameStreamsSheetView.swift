@@ -4,6 +4,8 @@ import AppKit
 public struct GameStreamsSheetView: View {
     public let game: CompatibleGameItem
     @ObservedObject public var viewModel: AppViewModel
+    @ObservedObject private var coverService = GameCoverService.shared
+    @ObservedObject private var artworkStore = ArtworkStore.shared
     @Environment(\.dismiss) private var dismiss
     
     @State private var customMagnetInput: String = ""
@@ -48,8 +50,10 @@ public struct GameStreamsSheetView: View {
     // MARK: - Header
     @ViewBuilder
     private var headerView: some View {
-        let coverImg = GameCoverService.shared.coverImage(titleId: game.titleId, gameName: game.title)
-            ?? ArtworkStore.shared.loadSquareIcon(titleId: game.titleId, gameName: game.title)
+        let _ = coverService.refreshRevision
+        let _ = artworkStore.refreshTrigger
+        let coverImg = coverService.coverImage(titleId: game.titleId, gameName: game.title)
+            ?? artworkStore.loadSquareIcon(titleId: game.titleId, gameName: game.title)
         
         HStack(alignment: .top, spacing: 14) {
             Group {
