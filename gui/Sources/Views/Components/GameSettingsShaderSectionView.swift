@@ -107,7 +107,7 @@ public struct GameSettingsShaderSectionView: View {
         case .needsPrebuild:
             HStack(spacing: 4) {
                 Circle().fill(Color.orange).frame(width: 6, height: 6)
-                Text("Prebuild Required")
+                Text(viewModel.tr("shader.prebuild_required"))
                     .font(.system(size: 10.5, weight: .bold, design: .rounded))
                     .foregroundColor(.orange)
             }

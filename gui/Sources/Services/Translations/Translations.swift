@@ -20,16 +20,22 @@ public enum Translations {
                 .merging(provisioningTranslations(for: .en)) { _, new in new }
                 .merging(onboardingTranslations(for: .en)) { _, new in new }
                 .merging(uiFixTranslations(for: .en)) { _, new in new }
+                .merging(hoverFixTranslations(for: .en)) { _, new in new }
+                .merging(comprehensiveAdditionsTranslations(for: .en)) { _, new in new }
                 .merging(releaseNotesTranslations(for: .en)) { _, new in new }
         } else {
             built = buildDictionary(for: resolved)
                 .merging(provisioningTranslations(for: .en)) { _, new in new }
                 .merging(onboardingTranslations(for: .en)) { _, new in new }
                 .merging(uiFixTranslations(for: .en)) { _, new in new }
+                .merging(hoverFixTranslations(for: .en)) { _, new in new }
+                .merging(comprehensiveAdditionsTranslations(for: .en)) { _, new in new }
                 .merging(releaseNotesTranslations(for: .en)) { _, new in new }
                 .merging(provisioningTranslations(for: resolved)) { _, new in new }
                 .merging(onboardingTranslations(for: resolved)) { _, new in new }
                 .merging(uiFixTranslations(for: resolved)) { _, new in new }
+                .merging(hoverFixTranslations(for: resolved)) { _, new in new }
+                .merging(comprehensiveAdditionsTranslations(for: resolved)) { _, new in new }
                 .merging(releaseNotesTranslations(for: resolved)) { _, new in new }
         }
         cacheLock.lock()

@@ -240,7 +240,7 @@ public struct SystemUpdatesCard: View {
                             HStack(spacing: 5) {
                                 Image(systemName: "arrow.triangle.merge")
                                     .foregroundColor(Color.cyan)
-                                Text("Pull Requests")
+                                Text(viewModel.tr("updates.pull_requests"))
                             }
                         }
                         .buttonStyle(NXSecondaryButtonStyle())

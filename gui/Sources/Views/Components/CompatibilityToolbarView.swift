@@ -107,7 +107,7 @@ public struct CompatibilityToolbarView: View {
         .buttonStyle(NXPressableButtonStyle())
         .nxNoFocusRing()
         .nxConsoleFocusRing(in: Capsule(), isFocused: isFocused)
-        .help("Filter newly verified games")
+        .help(viewModel.tr("hover.filter_new_verified"))
     }
     
     // MARK: - All Generation Dropdown Menu
@@ -188,7 +188,7 @@ public struct CompatibilityToolbarView: View {
         .fixedSize()
         .nxNoFocusRing()
         .nxConsoleFocusRing(in: Capsule(), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 1)
-        .help("Filter by Switch generation")
+        .help(viewModel.tr("hover.filter_switch_gen"))
     }
     
     // MARK: - RAM Dropdown
@@ -266,7 +266,7 @@ public struct CompatibilityToolbarView: View {
         .fixedSize()
         .nxNoFocusRing()
         .nxConsoleFocusRing(in: Capsule(), isFocused: toolbarFocused && viewModel.compatibilityToolbarFocusIndex == 2)
-        .help(viewModel.compatibilityRamFilter == nil ? "Filter games by minimum RAM" : "Filtered: up to \(viewModel.compatibilityRamFilter!)GB RAM")
+        .help(viewModel.compatibilityRamFilter == nil ? viewModel.tr("hover.filter_min_ram") : viewModel.tr("hover.filtered_ram_limit", viewModel.compatibilityRamFilter!))
     }
 
     // MARK: - Display Mode Toggle

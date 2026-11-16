@@ -67,7 +67,7 @@ public struct ProfileHapticsSection: View {
                     }
                     .buttonStyle(NXPressableButtonStyle())
                     .disabled(!profile.enableRumble || !controllerService.isGamepadConnected)
-                    .help(controllerService.isGamepadConnected ? "Dispara pulso de vibração de teste no controle ativo" : "Nenhum controle conectado")
+                    .help(controllerService.isGamepadConnected ? i18n.t("hover.test_rumble_connected") : i18n.t("hover.test_rumble_disconnected"))
                     .fixedSize(horizontal: true, vertical: false)
                 }
 

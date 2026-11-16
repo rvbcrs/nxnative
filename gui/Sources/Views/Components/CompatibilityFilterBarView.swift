@@ -147,7 +147,7 @@ public struct CompatibilityFilterBarView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .nxNoFocusRing()
-        .help(viewModel.compatibilityRamFilter == nil ? "Filter games by minimum RAM" : "Filtered: up to \(viewModel.compatibilityRamFilter!)GB RAM")
+        .help(viewModel.compatibilityRamFilter == nil ? viewModel.tr("hover.filter_min_ram") : viewModel.tr("hover.filtered_ram_limit", viewModel.compatibilityRamFilter!))
     }
     
     private func ramMenuLabel(isFiltered: Bool, displayText: String) -> some View {
@@ -255,7 +255,7 @@ public struct CompatibilityFilterBarView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .nxNoFocusRing()
-        .help(viewModel.compatibilityChipFilter?.deviceSummary ?? "Filter games by Apple Silicon chip (iPhone / iPad)")
+        .help(viewModel.compatibilityChipFilter?.deviceSummary ?? viewModel.tr("hover.filter_apple_chip"))
     }
     
     private func chipMenuLabel(isFiltered: Bool, displayText: String) -> some View {
@@ -319,7 +319,7 @@ public struct CompatibilityFilterBarView: View {
         }
         .buttonStyle(NXPressableButtonStyle())
         .nxNoFocusRing()
-        .help("Show only games compatible with this Mac (\(viewModel.macPhysicalMemoryGB)GB RAM)")
+        .help(viewModel.tr("hover.compat_mac_ram", viewModel.macPhysicalMemoryGB))
     }
 
     // MARK: - Reset Button

@@ -62,7 +62,7 @@ public struct SystemRepoCard: View {
                                 .font(.system(size: 11, weight: .semibold))
                         }
                         .buttonStyle(NXSecondaryButtonStyle())
-                        .help("Reset to automatic Core repository path")
+                        .help(viewModel.tr("hover.reset_core_repo"))
                     }
                     
                     if !viewModel.isNxnativeValid {
