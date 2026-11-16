@@ -2,6 +2,7 @@ import Foundation
 
 public final class PatchService {
     public static let shared = PatchService()
+    private static let ootTitleId = "0400486024DEC000"
     
     private init() {}
     
@@ -83,9 +84,44 @@ public final class PatchService {
         return files
     }
     
+    /// Removes duplicate copy_t2t_draw_sq / copy_t2t_draw wrapper definitions left by earlier patcher runs.
+    @discardableResult
+    public func repairCorruptedNvnMtlIfNeeded(
+        nxnativePath: String,
+        logger: ((String, Bool) -> Void)? = nil
+    ) -> Bool {
+        let nvnURL = URL(fileURLWithPath: nxnativePath).appendingPathComponent("dm/gfx/nvn/nvn_mtl.m")
+        guard let content = try? String(contentsOf: nvnURL, encoding: .utf8) else { return false }
+
+        let poisonedBlock = """
+
+static int copy_t2t_draw_sq(id<MTLTexture> s, id<MTLTexture> d, unsigned sl, unsigned ss, unsigned dl, unsigned ds, const NVNcopyRegion *sr, const NVNcopyRegion *dr, int linear, int mirror, int square) {
+    return copy_t2t_draw_x(s, d, sl, ss, dl, ds, sr, dr, linear, mirror, square, 0);
+}
+static int copy_t2t_draw(id<MTLTexture> s, id<MTLTexture> d, unsigned sl, unsigned ss, unsigned dl, unsigned ds, const NVNcopyRegion *sr, const NVNcopyRegion *dr, int linear, int mirror) {
+    return copy_t2t_draw_x(s, d, sl, ss, dl, ds, sr, dr, linear, mirror, 0, 0);
+}
+"""
+        guard content.contains("static inline int copy_t2t_draw_sq("),
+              content.contains(poisonedBlock) else {
+            return false
+        }
+
+        let repaired = content.replacingOccurrences(of: poisonedBlock, with: "")
+        guard repaired != content else { return false }
+        do {
+            try repaired.write(to: nvnURL, atomically: true, encoding: .utf8)
+            logger?("[Patch] Auto-healed duplicate copy_t2t_draw wrappers in dm/gfx/nvn/nvn_mtl.m", true)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     @discardableResult
     public func applyPatchesIfNeeded(
         nxnativePath: String,
+        includeOotPatches: Bool = false,
         logger: ((String, Bool) -> Void)? = nil
     ) -> (applied: Int, skipped: Int, errors: [String]) {
         let root = URL(fileURLWithPath: nxnativePath)
@@ -99,17 +135,26 @@ public final class PatchService {
         for f in repaired {
             logger?("[Repo] Restored \(f) from upstream (resolved merge conflict)", true)
         }
-        
-        // First run idempotent Python protector for isolated Zelda: Ocarina of Time (0400486024DEC000) patches
-        let ootResult = runOotPatchScript(nxnativePath: nxnativePath, apply: true)
-        if let msg = ootResult.message {
-            logger?(msg, ootResult.repaired)
+
+        if repairCorruptedNvnMtlIfNeeded(nxnativePath: nxnativePath, logger: logger) {
+            appliedCount += 1
         }
-        if !ootResult.ok, let err = ootResult.error {
-            errorMessages.append(err)
+
+        // Strictly isolate scripts/apply_oot_patches.py to Zelda: Ocarina of Time (0400486024DEC000) builds
+        if includeOotPatches {
+            let ootResult = runOotPatchScript(nxnativePath: nxnativePath, apply: true)
+            if let msg = ootResult.message {
+                logger?(msg, ootResult.repaired)
+            }
+            if !ootResult.ok, let err = ootResult.error {
+                errorMessages.append(err)
+            }
         }
         
         for def in EnginePatchRegistry.patches {
+            if !includeOotPatches && def.id.hasPrefix("oot_") {
+                continue
+            }
             let fileURL = root.appendingPathComponent(def.relativePath)
             guard fm.fileExists(atPath: fileURL.path) else {
                 let msg = "Skipped \(def.name): file not found at \(def.relativePath)"

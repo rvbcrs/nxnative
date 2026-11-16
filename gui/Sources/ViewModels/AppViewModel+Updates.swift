@@ -396,6 +396,7 @@ extension AppViewModel {
     }
     
     public func relaunchUpdatedLauncher(sourceAppPath: String? = nil) {
+        showUpdateSheet = false
         updateChecker.relaunchLauncher(
             nxnativePath: nxnativePath,
             sourceAppPath: sourceAppPath ?? updateChecker.stagedUpdateAppPath

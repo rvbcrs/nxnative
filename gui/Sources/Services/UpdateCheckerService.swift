@@ -9,6 +9,7 @@ public final class UpdateCheckerService {
     public weak var delegate: UpdateCheckerDelegate?
     private var isChecking = false
     private var isUpdating = false
+    private var isRelaunching = false
 
     private let stagedLock = NSLock()
     private var _stagedUpdateAppPath: String? = nil
@@ -610,6 +611,9 @@ public final class UpdateCheckerService {
     
     /// Relaunches the updated NxNative_Launcher.app bundle and terminates the current process safely
     public func relaunchLauncher(nxnativePath: String, sourceAppPath: String? = nil) {
+        if isRelaunching { return }
+        isRelaunching = true
+
         let fm = FileManager.default
         let workspaceRoot = nxnativePath.isEmpty
             ? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("NativePort")
@@ -636,6 +640,10 @@ public final class UpdateCheckerService {
         
         let pid = ProcessInfo.processInfo.processIdentifier
         let esc: (String) -> String = { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let logDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/nxnative").path
+        try? fm.createDirectory(atPath: logDir, withIntermediateDirectories: true)
+        let logFile = URL(fileURLWithPath: logDir).appendingPathComponent("updater.log").path
+
         let applicationsBundle = "/Applications/NxNative_Launcher.app"
         var secondaryTargets: [String] = []
         if workspaceBundle != currentBundle && workspaceBundle != sourceApp && fm.fileExists(atPath: workspaceBundle) {
@@ -645,41 +653,116 @@ public final class UpdateCheckerService {
             secondaryTargets.append(applicationsBundle)
         }
         let secondaryCopyScript = secondaryTargets.map { target in
-            "rm -rf \(esc(target)) 2>/dev/null || true; ditto \(esc(sourceApp)) \(esc(target)) 2>/dev/null || cp -Rf \(esc(sourceApp)) \(esc(target)) 2>/dev/null || true; xattr -dr com.apple.quarantine \(esc(target)) 2>/dev/null || true"
+            """
+            replace_bundle \(esc(sourceApp)) \(esc(target)) || true
+            """
         }.joined(separator: "\n")
         let cleanupStaged = (sourceApp == tempStagedBundle) ? "rm -rf \(esc(tempStagedBundle)) 2>/dev/null || true" : ""
-        
+
+        let atomicHelper = """
+        replace_bundle() {
+          src="$1"
+          dst="$2"
+          tmp="${dst}.updating.$$"
+          bak="${dst}.backup.$$"
+          rm -rf "$tmp" "$bak" 2>/dev/null || true
+          if ditto "$src" "$tmp" 2>>\(esc(logFile)) || cp -Rf "$src" "$tmp" 2>>\(esc(logFile)); then
+            xattr -dr com.apple.quarantine "$tmp" 2>/dev/null || true
+            if [ -e "$dst" ]; then
+              mv "$dst" "$bak" 2>>\(esc(logFile)) || { rm -rf "$tmp" 2>/dev/null || true; return 1; }
+            fi
+            if mv "$tmp" "$dst" 2>>\(esc(logFile)); then
+              rm -rf "$bak" 2>/dev/null || true
+              xattr -dr com.apple.quarantine "$dst" 2>/dev/null || true
+              echo "[updater] Replaced $dst" >>\(esc(logFile))
+              return 0
+            else
+              [ -e "$bak" ] && mv "$bak" "$dst" 2>/dev/null || true
+              rm -rf "$tmp" 2>/dev/null || true
+              return 1
+            fi
+          fi
+          rm -rf "$tmp" 2>/dev/null || true
+          return 1
+        }
+        """
+
         let script: String
         if currentBundle.hasSuffix(".app") && currentBundle != sourceApp && fm.fileExists(atPath: sourceApp) {
-            // Once the running process exits and unlocks Mach-O executable memory, replace target bundle(s) and launch
             script = """
-            while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
+            echo "[updater] Waiting for PID \(pid) to exit..." >>\(esc(logFile))
+            waited=0
+            while kill -0 \(pid) 2>/dev/null; do
+              sleep 0.1
+              waited=$((waited + 1))
+              if [ "$waited" -ge 100 ]; then
+                echo "[updater] PID \(pid) still alive after 10s; sending SIGKILL" >>\(esc(logFile))
+                kill -9 \(pid) 2>/dev/null || true
+                sleep 0.2
+                break
+              fi
+            done
+            \(atomicHelper)
             xattr -dr com.apple.quarantine \(esc(sourceApp)) 2>/dev/null || true
-            rm -rf \(esc(currentBundle))
-            ditto \(esc(sourceApp)) \(esc(currentBundle)) || cp -Rf \(esc(sourceApp)) \(esc(currentBundle))
-            xattr -dr com.apple.quarantine \(esc(currentBundle)) 2>/dev/null || true
+            replace_bundle \(esc(sourceApp)) \(esc(currentBundle))
             \(secondaryCopyScript)
             \(cleanupStaged)
             sleep 0.3
-            open \(esc(currentBundle))
+            echo "[updater] Launching \(esc(currentBundle))" >>\(esc(logFile))
+            open -n \(esc(currentBundle)) >>\(esc(logFile)) 2>&1 || open \(esc(currentBundle)) >>\(esc(logFile)) 2>&1
             """
         } else {
             let targetBundle = (currentBundle.hasSuffix(".app") && fm.fileExists(atPath: currentBundle)) ? currentBundle : sourceApp
             script = """
-            while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
+            echo "[updater] Waiting for PID \(pid) to exit..." >>\(esc(logFile))
+            waited=0
+            while kill -0 \(pid) 2>/dev/null; do
+              sleep 0.1
+              waited=$((waited + 1))
+              if [ "$waited" -ge 100 ]; then
+                kill -9 \(pid) 2>/dev/null || true
+                sleep 0.2
+                break
+              fi
+            done
+            \(atomicHelper)
             \(secondaryCopyScript)
             sleep 0.3
-            open \(esc(targetBundle))
+            echo "[updater] Launching \(esc(targetBundle))" >>\(esc(logFile))
+            open -n \(esc(targetBundle)) >>\(esc(logFile)) 2>&1 || open \(esc(targetBundle)) >>\(esc(logFile)) 2>&1
             """
         }
-        
+
+        // Launch fully detached so bundle replacement survives app termination reliably
+        let helperPath = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nxnative_relaunch_\(pid).sh").path
+        let wrappedScript = "#!/bin/sh\n\(script)\nrm -f \(esc(helperPath)) 2>/dev/null || true\n"
+        try? wrappedScript.write(toFile: helperPath, atomically: true, encoding: .utf8)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", script]
+        process.arguments = ["-c", "nohup /bin/sh \(esc(helperPath)) </dev/null >>\(esc(logFile)) 2>&1 &"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
         try? process.run()
         
         DispatchQueue.main.async {
+            // End any attached modal sheets before terminating so AppKit/SwiftUI does not beep or veto quit
+            for window in NSApplication.shared.windows {
+                for sheet in window.sheets {
+                    window.endSheet(sheet)
+                }
+                if let attached = window.attachedSheet {
+                    window.endSheet(attached)
+                }
+            }
+            if NSApplication.shared.modalWindow != nil {
+                NSApplication.shared.abortModal()
+            }
             NSApplication.shared.terminate(nil)
+            // Bounded hard-exit fallback if any sheet/modal session prevented NSApplication.terminate
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                exit(0)
+            }
         }
     }
     

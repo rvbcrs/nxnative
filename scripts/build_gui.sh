@@ -168,9 +168,9 @@ build_app_bundle() {
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.2.6</string>
+    <string>2.2.7</string>
     <key>CFBundleVersion</key>
-    <string>52</string>
+    <string>53</string>
     <key>NXBuildCommit</key>
     <string>$BUILD_COMMIT</string>
     <key>LSMinimumSystemVersion</key>

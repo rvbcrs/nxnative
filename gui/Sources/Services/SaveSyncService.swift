@@ -338,10 +338,31 @@ public final class SaveSyncService: ObservableObject {
     }
 
     // MARK: - Folder Icon Customization
-    public func createFolderIconWithCover(coverImage: NSImage) -> NSImage {
-        let size = NSSize(width: 512, height: 512)
-        let composite = NSImage(size: size)
-        composite.lockFocus()
+    public func createFolderIconWithCover(coverImage: NSImage) -> NSImage? {
+        let width = 512
+        let height = 512
+        let size = NSSize(width: width, height: height)
+
+        // Render into an explicit 32-bit RGBA bitmap rep (never lockFocus) so IconServices/CarbonCore
+        // receives a valid self-contained CGImage-backed representation without EXC_GUARD or Resource Manager faults.
+        guard let bitmapRep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: width,
+            pixelsHigh: height,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: width * 4,
+            bitsPerPixel: 32
+        ), let ctx = NSGraphicsContext(bitmapImageRep: bitmapRep) else {
+            return nil
+        }
+
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        defer { NSGraphicsContext.restoreGraphicsState() }
 
         // 1. Base macOS folder icon
         let folderIcon = NSWorkspace.shared.icon(for: .folder)
@@ -391,15 +412,39 @@ public final class SaveSyncService: ObservableObject {
         clipPath.stroke()
         NSGraphicsContext.restoreGraphicsState()
 
-        composite.unlockFocus()
+        guard bitmapRep.cgImage != nil else { return nil }
+        let composite = NSImage(size: size)
+        composite.addRepresentation(bitmapRep)
         return composite
     }
 
     @discardableResult
     public func applyFolderIcon(image: NSImage?, folderURL: URL) -> Bool {
-        guard let img = image else { return false }
-        let composite = createFolderIconWithCover(coverImage: img)
-        return NSWorkspace.shared.setIcon(composite, forFile: folderURL.path, options: [])
+        guard let img = image, img.size.width > 0, img.size.height > 0 else { return false }
+
+        let applyOnMain: () -> Bool = {
+            autoreleasepool {
+                let fm = FileManager.default
+                var isDir: ObjCBool = false
+                guard fm.fileExists(atPath: folderURL.path, isDirectory: &isDir),
+                      isDir.boolValue,
+                      fm.isWritableFile(atPath: folderURL.path),
+                      let composite = self.createFolderIconWithCover(coverImage: img) else {
+                    return false
+                }
+                return NSWorkspace.shared.setIcon(composite, forFile: folderURL.path, options: [])
+            }
+        }
+
+        // Serialize AppKit/IconServices/CarbonCore setIcon calls strictly on the main thread
+        if Thread.isMainThread {
+            return applyOnMain()
+        } else {
+            DispatchQueue.main.async {
+                _ = applyOnMain()
+            }
+            return true
+        }
     }
 
     /// Stamps save directories for a game with a custom folder badge containing the game's icon/cover

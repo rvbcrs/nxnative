@@ -504,7 +504,7 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
     ),
     (
         "copy_t2t_draw_x",
-        "static int copy_t2t_draw_x(",
+        ("static int copy_t2t_draw_x(", "static inline int copy_t2t_draw_x("),
         "static int copy_t2t_draw(id<MTLTexture> s, id<MTLTexture> d, unsigned sl, unsigned ss, unsigned dl, unsigned ds, const NVNcopyRegion *sr, const NVNcopyRegion *dr, int linear, int mirror) {\n"
         "    static NSMutableDictionary<NSNumber *, id<MTLRenderPipelineState>> *pso; static id<MTLFunction> vf, ff, fd, fds; static id<MTLSamplerState> samp[2]; static id<MTL4ArgumentTable> at; static id<MTLDepthStencilState> dss, dss_s; static int failed;\n"
         "    if (failed || sr->width <= 0 || sr->height <= 0 || dr->width <= 0 || dr->height <= 0) return 0;\n"
@@ -593,7 +593,7 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
     ),
     (
         "copy_t2t_draw_wrappers",
-        "static int copy_t2t_draw_sq(",
+        ("static int copy_t2t_draw_sq(", "static inline int copy_t2t_draw_sq("),
         '    { static int once[2]; if (!once[depth]++) MLOG("format-converting / scaling texture copy: first case %dx%d format %lu → %dx%d format %lu%s%s", sr->width, sr->height, (unsigned long)s.pixelFormat, dr->width, dr->height, (unsigned long)d.pixelFormat,\n'
         '                                                    linear && !depth ? " (bilinear)" : "", stencil ? (scopy ? " (depth + stencil)" : " (no stencil view possible, cleared to 0)") : ""); }\n'
         '    return 1;\n}',
@@ -925,24 +925,59 @@ NVN_MTL_HOOK_RULES: list[tuple] = [
 
 CRITICAL_P0_HOOKS = {"top_include", "mem_include"}
 
+_POISONED_COPY_T2T_BLOCK = (
+    "\nstatic int copy_t2t_draw_sq(id<MTLTexture> s, id<MTLTexture> d, unsigned sl, unsigned ss, unsigned dl, unsigned ds, const NVNcopyRegion *sr, const NVNcopyRegion *dr, int linear, int mirror, int square) {\n"
+    "    return copy_t2t_draw_x(s, d, sl, ss, dl, ds, sr, dr, linear, mirror, square, 0);\n"
+    "}\n"
+    "static int copy_t2t_draw(id<MTLTexture> s, id<MTLTexture> d, unsigned sl, unsigned ss, unsigned dl, unsigned ds, const NVNcopyRegion *sr, const NVNcopyRegion *dr, int linear, int mirror) {\n"
+    "    return copy_t2t_draw_x(s, d, sl, ss, dl, ds, sr, dr, linear, mirror, 0, 0);\n"
+    "}"
+)
+
+
+def _token_present(text: str, token: str | tuple[str, ...]) -> bool:
+    if isinstance(token, tuple):
+        return any(t in text for t in token)
+    return token in text
+
+
+def heal_duplicate_copy_t2t_wrappers(text: str) -> str:
+    """Removes duplicate copy_t2t_draw_sq/copy_t2t_draw wrappers injected next to inline definitions."""
+    if "static inline int copy_t2t_draw_sq(" in text and _POISONED_COPY_T2T_BLOCK in text:
+        return text.replace(_POISONED_COPY_T2T_BLOCK, "")
+    return text
+
 
 def patch_nvn_mtl(apply: bool, soft: bool = False) -> tuple[list[str], list[str]]:
     if not NVN_MTL_PATH.is_file():
         return (["missing dm/gfx/nvn/nvn_mtl.m"], [])
     text = NVN_MTL_PATH.read_text(encoding="utf-8", errors="replace")
-    missing = [rule[0] for rule in NVN_MTL_HOOK_RULES if rule[1] not in text]
-    if not missing:
+    healed = heal_duplicate_copy_t2t_wrappers(text)
+    if not apply and healed != text:
+        return (["dm/gfx/nvn/nvn_mtl.m contains duplicate copy_t2t_draw wrapper definitions"], [])
+    updated = healed if apply else text
+    changed = updated != text
+
+    missing = [rule[0] for rule in NVN_MTL_HOOK_RULES if not _token_present(updated, rule[1])]
+    if not missing and not changed:
         return ([], [])
     if not apply:
         return ([f"dm/gfx/nvn/nvn_mtl.m missing hook: {name}" for name in missing], [])
 
     errs: list[str] = []
     warns: list[str] = []
-    updated = text
-    changed = False
     for rule in NVN_MTL_HOOK_RULES:
         name, token = rule[0], rule[1]
-        if token in updated:
+        if _token_present(updated, token):
+            continue
+        if name == "copy_t2t_draw_wrappers" and (
+            "copy_t2t_draw_x(" not in updated or "copy_t2t_draw_sq(" in updated
+        ):
+            msg = "dm/gfx/nvn/nvn_mtl.m skipped wrapper injection without copy_t2t_draw_x"
+            if soft:
+                warns.append(msg + " (P1 visual optimization skipped)")
+            else:
+                errs.append(msg)
             continue
         pairs = rule[2] if len(rule) == 3 else [(rule[2], rule[3])]
         matched = False
@@ -1053,7 +1088,7 @@ def patch_build_ipa_from_nsp(apply: bool) -> list[str]:
     if not BUILD_IPA_PY_PATH.is_file():
         return ["missing scripts/build_ipa_from_nsp.py"]
     text = BUILD_IPA_PY_PATH.read_text(encoding="utf-8", errors="replace")
-    required = ("--shell-framework", "shell_fw =", "DM_FRAMEWORK_ONLY", "DMSH_CAS=str(cas)")
+    required = ("--shell-framework", "shell_fw =", "DM_FRAMEWORK_ONLY")
     if all(tok in text for tok in required):
         return []
     if not apply:
@@ -1103,19 +1138,6 @@ def patch_build_ipa_from_nsp(apply: bool) -> list[str]:
             "        report_profile_status(g, reg, pkg_ver, derived, provisional, 'game framework', patched)\n"
             "        return\n"
             "    watch = IpaWatch(repo, work / 'ipa', out_ipa)",
-        ),
-        (
-            "dmsh_cas_always",
-            "DMSH_CAS=str(cas)",
-            "    benv = dict(env, XLATE=str(xlate), IOSOUT=str(ios), DMSH_TARGETS='mac' if mac else 'mac,ios' if keep_mac else 'ios')\n"
-            "    if ALLOW_OTHER_METAL: benv['DM_ALLOW_OTHER_METAL'] = '1'\n"
-            "    if mac: del benv['IOSOUT']   # dmsh_build.py builds the iOS libraries only with IOSOUT\n"
-            "    elif pull is False: benv['DMSH_IOS_PULL'] = '0'   # nothing in this app reads them\n"
-            "    if seen: benv['DMSH_CAS'] = str(cas)",
-            "    benv = dict(env, XLATE=str(xlate), IOSOUT=str(ios), DMSH_TARGETS='mac' if mac else 'mac,ios' if keep_mac else 'ios', DMSH_CAS=str(cas))\n"
-            "    if ALLOW_OTHER_METAL: benv['DM_ALLOW_OTHER_METAL'] = '1'\n"
-            "    if mac: del benv['IOSOUT']   # dmsh_build.py builds the iOS libraries only with IOSOUT\n"
-            "    elif pull is False: benv['DMSH_IOS_PULL'] = '0'   # nothing in this app reads them",
         ),
     ]
 

@@ -128,6 +128,9 @@ extension AppViewModel {
         
         let resolvedAppName = (repairOverrideAppName?.isEmpty == false) ? repairOverrideAppName! : (appName.isEmpty ? sel.name : appName)
         let effectiveAllowOtherMetal = repairOverrideAllowOtherMetal ?? allowOtherMetal
+        let normalizedTitleId = sel.titleId?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let isOcarinaOfTime = (normalizedTitleId == "0400486024DEC000") ||
+            (normalizedTitleId == nil && sel.name.localizedCaseInsensitiveContains("Ocarina of Time"))
 
         runner.startBuild(
             nxnativePath: nxnativePath,
@@ -142,7 +145,8 @@ extension AppViewModel {
             keepExtracted: keepExtracted,
             surveyOnly: surveyOnly,
             romfsSeparate: effectiveRomfsSeparate,
-            allowOtherMetal: effectiveAllowOtherMetal
+            allowOtherMetal: effectiveAllowOtherMetal,
+            isOcarinaOfTime: isOcarinaOfTime
         )
     }
     

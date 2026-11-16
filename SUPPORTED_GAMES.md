@@ -6,11 +6,11 @@
 # 🎮 Supported Games & Platform Features Timeline
 > **Live Upstream Synchronization**: Verified compatibility matrix directly derived from [`seedds/nxnative`](https://github.com/seedds/nxnative) game profiles and host bring-up suites.
 
-[![Total Games](https://img.shields.io/badge/Verified%20Titles-170%20Playable-success.svg)](#complete-verified-games-catalog) [![Core Engine](https://img.shields.io/badge/Core%20Engine-seedds%2Fnxnative-informational.svg)](https://github.com/seedds/nxnative) [![4GB Ready](https://img.shields.io/badge/4GB%20RAM-37%20Games-blue.svg)](#hardware-tier-guide) [![8GB Ready](https://img.shields.io/badge/8GB%20RAM-120%20Games-purple.svg)](#hardware-tier-guide) [![16GB Enthusiast](https://img.shields.io/badge/16GB%20RAM-170%20Games-orange.svg)](#hardware-tier-guide)
+[![Total Games](https://img.shields.io/badge/Verified%20Titles-178%20Playable-success.svg)](#complete-verified-games-catalog) [![Core Engine](https://img.shields.io/badge/Core%20Engine-seedds%2Fnxnative-informational.svg)](https://github.com/seedds/nxnative) [![4GB Ready](https://img.shields.io/badge/4GB%20RAM-38%20Games-blue.svg)](#hardware-tier-guide) [![8GB Ready](https://img.shields.io/badge/8GB%20RAM-125%20Games-purple.svg)](#hardware-tier-guide) [![16GB Enthusiast](https://img.shields.io/badge/16GB%20RAM-178%20Games-orange.svg)](#hardware-tier-guide)
 
 ### 📑 Quick Navigation
 - [💻 Hardware & RAM Tier Guide](#hardware-ram-tier-guide)
-- [📚 Complete Verified Games Catalog (170 Titles)](#complete-verified-games-catalog)
+- [📚 Complete Verified Games Catalog (178 Titles)](#complete-verified-games-catalog)
 - [🚀 Platform Features Timeline (Newest to Oldest)](#platform-features-timeline-newest-to-oldest)
 - [🔄 How to Port an Unlisted Game](#how-to-port-an-unlisted-game)
 
@@ -24,10 +24,10 @@ Use this guide to assess your Apple Silicon device's expected performance:
 
 | Memory Tier | Mac Hardware (Apple Silicon) | iPhone / iPad Hardware | Playable Titles | Target Performance |
 | :--- | :--- | :--- | :---: | :--- |
-| **4 GB RAM** | M1, M2, M3, M4 (Any Mac) | iPhone 15 Pro, 16 Pro, iPad Pro M1+ | **37 games** | Native 60 FPS • Lightweight 2D/3D |
-| **6 GB RAM** | M1, M2, M3, M4 (Any Mac) | iPhone 15 Pro, 16 Pro, iPad Pro M1+ | **93 games** | Native 60 FPS • Standard 3D Titles |
-| **8 GB RAM** | M1/M2/M3/M4 with 8GB+ RAM | iPhone 15 Pro / 16 / 16 Pro, iPad Air/Pro M1+ | **120 games** | 1080p/4K 60 FPS • Flagship 3D Open World |
-| **16 GB+ RAM**| M1 Pro/Max, M2 Pro/Max, M3 Pro/Max, M4 Pro | iPhone 16 Pro / iPad Pro M2/M4 | **170 games (100%)** | 4K 60 FPS • Heavyweight Unreal / Monolith Games |
+| **4 GB RAM** | M1, M2, M3, M4 (Any Mac) | iPhone 15 Pro, 16 Pro, iPad Pro M1+ | **38 games** | Native 60 FPS • Lightweight 2D/3D |
+| **6 GB RAM** | M1, M2, M3, M4 (Any Mac) | iPhone 15 Pro, 16 Pro, iPad Pro M1+ | **96 games** | Native 60 FPS • Standard 3D Titles |
+| **8 GB RAM** | M1/M2/M3/M4 with 8GB+ RAM | iPhone 15 Pro / 16 / 16 Pro, iPad Air/Pro M1+ | **125 games** | 1080p/4K 60 FPS • Flagship 3D Open World |
+| **16 GB+ RAM**| M1 Pro/Max, M2 Pro/Max, M3 Pro/Max, M4 Pro | iPhone 16 Pro / iPad Pro M2/M4 | **178 games (100%)** | 4K 60 FPS • Heavyweight Unreal / Monolith Games |
 
 > [!TIP]
 > **Unified Memory Advantage**: macOS and iOS share memory dynamically between the CPU and Metal GPU. A Mac with 8GB Unified Memory can run 83% of the catalog, while 16GB handles 100% of tested titles with high-resolution textures.
@@ -35,7 +35,7 @@ Use this guide to assess your Apple Silicon device's expected performance:
 ---
 ## 📚 Complete Verified Games Catalog
 
-Currently tracking **170 tested game profiles** (164 NVN, 3 OpenGL, 4 Vulkan):
+Currently tracking **178 tested game profiles** (172 NVN, 3 OpenGL, 4 Vulkan):
 
 | Game Title | Title ID | Tested Build | Engine & Backend | Min RAM (Mac) | Min iOS Silicon | Highlights & Notes |
 | :--- | :---: | :---: | :--- | :---: | :---: | :--- |
@@ -94,6 +94,8 @@ Currently tracking **170 tested game profiles** (164 NVN, 3 OpenGL, 4 Vulkan):
 | [FINAL FANTASY RESONANCE](dm/games/0100606026F12000/README.md) | `0100606026F12000` | 1.0.1 | Unreal Engine 5.6.1 • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.0.1** |
 | [FINAL FANTASY RESONANCE, Asian release](dm/games/0100B8A026F14000/README.md) | `0100B8A026F14000` | 1.0.1 | Unreal Engine 5.6.1 • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [FINAL FANTASY TACTICS - The Ivalice Chronicles](dm/games/010038B015560000/README.md) | `010038B015560000` | 1.4.0 | Square Enix's engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
+| [FINAL FANTASY V](dm/games/0100AA201415C000/README.md) | `0100AA201415C000` | 1.2.0_5 | Unity 2020.3.37f1 IL2CPP • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
+| [FINAL FANTASY VI](dm/games/0100AA001415E000/README.md) | `0100AA001415E000` | 1.2.1_5 | Unity 2020.3.37f1 IL2CPP • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [FINAL FANTASY X/X-2 HD Remaster](dm/games/0100BC300CB48000/README.md) | `0100BC300CB48000` | 1.0.0 (base) | PhyreEngine (Virtuos) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [FINAL FANTASY XII THE ZODIAC AGE](dm/games/0100EB100AB42000/README.md) | `0100EB100AB42000` | 1.1.0 | PhyreEngine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Fast Fusion](dm/games/040041E0212AE000/README.md) | `040041E0212AE000` | v262144 (Switch 2) | Shin'en's engine • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Playable |
@@ -138,6 +140,7 @@ Currently tracking **170 tested game profiles** (164 NVN, 3 OpenGL, 4 Vulkan):
 | [Orbitals](dm/games/040032B023CA4000/README.md) | `040032B023CA4000` | 1.1.2.0 (Switch 2) | Unreal Engine 5.6.1, Wwise, Bink 2 • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Playable |
 | [Ori and the Blind Forest: Definitive Edition](dm/games/010061D00DB74000/README.md) | `010061D00DB74000` | 1.0.2 | Unity 2018.4.1f1 IL2CPP, FMOD • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Ori and the Will of the Wisps](dm/games/01008DD013200000/README.md) | `01008DD013200000` | 1.2.1 | Unity 2018.4.24f1 IL2CPP, Wwise • **NVN** | **8 GB** | A18+ (8GB) | Playable |
+| [Overcooked! All You Can Eat](dm/games/0100F28011892000/README.md) | `0100F28011892000` | 1.0.12 | Unity 2019.4.11f1 IL2CPP, FMOD • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Paper Mario: The Origami King](dm/games/0100A3900C3E2000/README.md) | `0100A3900C3E2000` | 1.0.1 | Intelligent Systems' engine on NintendoWare • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Paper Mario: The Thousand-Year Door](dm/games/0100ECD018EBE000/README.md) | `0100ECD018EBE000` | 1.0.1 | Intelligent Systems' engine on NintendoWare • **NVN** | **8 GB** | A17 Pro+ (8GB) | ⚡ **60 fps with 1.0.1** |
 | [Patrick's Parabox](dm/games/0100E44016C22000/README.md) | `0100E44016C22000` | 1.0.1 | Unity 2020.3.30f1 IL2CPP • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
@@ -157,6 +160,7 @@ Currently tracking **170 tested game profiles** (164 NVN, 3 OpenGL, 4 Vulkan):
 | [PRAGMATA](dm/games/0400C76024710000/README.md) | `0400C76024710000` | v196608 (Switch 2) | RE Engine, Havok, Wwise • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Playable |
 | [Princess Peach: Showtime!](dm/games/01007A3009184000/README.md) | `01007A3009184000` | 1.0.0 | Unreal Engine 4.27 (Good-Feel), Wwise • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.0.0** |
 | [Raging Loop](dm/games/010020400E1C2000/README.md) | `010020400E1C2000` | 1.0.0 (base) | Unity 2018.3.10f1 IL2CPP • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
+| [Rayman Legends: Definitive Edition](dm/games/01005FF002E2A000/README.md) | `01005FF002E2A000` | 1.2 | Ubisoft's UbiArt Framework • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Red Dead Redemption](dm/games/01007820196A6000/README.md) | `01007820196A6000` | 1.0.7 | Rockstar's RAGE (Double Eleven port) • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Resident Evil 4](dm/games/0400569027BF4000/README.md) | `0400569027BF4000` | v131072 (Switch 2) | RE Engine, Havok, Wwise • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Playable |
 | [Return of the Obra Dinn](dm/games/010032E00E6E2000/README.md) | `010032E00E6E2000` | 1.0.1 | Unity 2017.4.28f1 IL2CPP • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
@@ -165,6 +169,8 @@ Currently tracking **170 tested game profiles** (164 NVN, 3 OpenGL, 4 Vulkan):
 | [ROMANCE OF THE THREE KINGDOMS XIV: Diplomacy and Strategy Expansion Pack](dm/games/0100ED7012DB2000/README.md) | `0100ED7012DB2000` | 1.0.10 | Koei Tecmo's KTGL • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
 | [Sea of Stars](dm/games/01008C0016544000/README.md) | `01008C0016544000` | 2.0.59001 | Unity 2021.3.25f1 IL2CPP • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
 | [SHIN MEGAMI TENSEI V: Vengeance](dm/games/010069C01AB82000/README.md) | `010069C01AB82000` | 1.0.3 | Unreal Engine 4.27 • **NVN** | **16 GB** | A18 Pro (8GB) | ⚡ **60 fps with 1.0.3** |
+| [Sid Meier's Civilization VI](dm/games/010044500C182000/README.md) | `010044500C182000` | 1.2.19 | Firaxis, Havok, Wwise • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
+| [Sid Meier's Civilization VII](dm/games/0100C3601518C000/README.md) | `0100C3601518C000` | 1.5.0.1 (Mac; iOS address space open) | Firaxis, Coherent Gameface / V8, Wwise • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Silver Pines](dm/games/0100D5B026844000/README.md) | `0100D5B026844000` | 1.0.0 (base) | Unity 6000.3.15f1 IL2CPP • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
 | [Sonic Frontiers Definitive Edition](dm/games/0400921025B32000/README.md) | `0400921025B32000` | v65536 (Switch 2) | Hedgehog Engine 2, CRIWARE • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Playable |
 | [Sonic Superstars](dm/games/01008F701C074000/README.md) | `01008F701C074000` | 1.1.8 | Unity 2021.3.25f1 IL2CPP, CRIWARE, FMOD • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
@@ -203,10 +209,12 @@ Currently tracking **170 tested game profiles** (164 NVN, 3 OpenGL, 4 Vulkan):
 | [TUNIC](dm/games/0100DA801624E000/README.md) | `0100DA801624E000` | 1.0.3 | Unity 2020.3.36f1 IL2CPP, FMOD • **NVN** | **4 GB** | A17 Pro+ (8GB) | Playable |
 | [Unicorn Overlord](dm/games/010069401ADB8000/README.md) | `010069401ADB8000` | 1.05 | Vanillaware's engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Unicorn Overlord, Asian release](dm/games/010054B01AD92000/README.md) | `010054B01AD92000` | 1.05 | Vanillaware's engine • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
+| [Warhammer Survivors](dm/games/0100CAA026246000/README.md) | `0100CAA026246000` | 1.0.0 (base) | Unity 6000.0.74f1 IL2CPP, FMOD • **NVN** | **8 GB** | A17 Pro+ (8GB) | Playable |
 | [Well Dweller](dm/games/0100217023F6C000/README.md) | `0100217023F6C000` | 1.0.0 | GameMaker Studio 2 (its runner) • **OpenGL** | **6 GB** | A17 Pro+ (8GB) | Playable |
 | [Xenoblade Chronicles: Definitive Edition](dm/games/0100FF500E34A000/README.md) | `0100FF500E34A000` | 1.1.2 | Monolith's engine • **NVN** | **8 GB** | A18+ (8GB) | Playable |
 | [Xenoblade Chronicles 2](dm/games/0100E95004038000/README.md) | `0100E95004038000` | 2.1.0 | Monolith's engine • **NVN** | **8 GB** | A18+ (8GB) | Playable |
 | [Xenoblade Chronicles 3](dm/games/010074F013262000/README.md) | `010074F013262000` | 2.2.1 | Monolith's engine • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
+| [Xenoblade Chronicles X: Definitive Edition](dm/games/0100453019AA8000/README.md) | `0100453019AA8000` | 1.0.1 | Monolith's engine • **NVN** | **16 GB** | A18 Pro (8GB) | Playable |
 | [Yoshi and the Mysterious Book](dm/games/0400245021D2C000/README.md) | `0400245021D2C000` | 1.0.2 (Switch 2) | Unreal Engine 5.4.4 • **NVN2** | **16 GB** | A18 Pro (Switch 2 Exp.) | Switch 2, Mac only |
 | [Yoshi's Crafted World](dm/games/01006000040C2000/README.md) | `01006000040C2000` | 1.0.1 | Unreal Engine 4.18 era (Good-Feel) • **NVN** | **6 GB** | A17 Pro+ (8GB) | Playable |
 

@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.6")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.7")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -37,7 +37,7 @@ echo "==> [2/3] Building compressed DMG ($DMG_NAME)..."
 "$SCRIPT_DIR/create_dmg.sh"
 
 if [ ! -f "$DMG_PATH" ]; then
-    echo "❌ Error: DMG creation failed. $DMG_PATH does not exist."
+    echo "[ERROR] DMG creation failed. $DMG_PATH does not exist."
     exit 1
 fi
 
@@ -57,7 +57,7 @@ if [ -z "$TOKEN" ]; then
 fi
 
 if [ -z "$TOKEN" ]; then
-    echo "❌ Error: No GitLab API token found in GITLAB_TOKEN / GL_TOKEN, git remotes, or macOS Keychain."
+    echo "[ERROR] No GitLab API token found in GITLAB_TOKEN / GL_TOKEN, git remotes, or macOS Keychain."
     exit 1
 fi
 
@@ -110,7 +110,7 @@ except Exception:
         "$PACKAGE_URL")
 
     if [ "$HTTP_CODE" -eq 201 ] || [ "$HTTP_CODE" -eq 200 ]; then
-        echo "✅ Package uploaded successfully to GitLab Package Registry!"
+        echo "[OK] Package uploaded successfully to GitLab Package Registry."
         DIRECT_DOWNLOAD_URL="$PACKAGE_URL"
 
         export TOKEN
@@ -132,7 +132,7 @@ direct_url = os.environ.get("DIRECT_DOWNLOAD_URL", "")
 
 desc = f"""### NxNative Launcher {tag_name} - Official Release
 
-Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4 & Xcode 27.2+, including iOS 26.0+ / iPadOS 26.0+ companion deployment support.
+Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4 and Xcode 27.2+, including iOS 26.0+ / iPadOS 26.0+ companion deployment support.
 
 - Package: `{dmg_name}` ({dmg_size})
 - Direct Download: [{dmg_name}]({direct_url})
@@ -143,26 +143,29 @@ Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4
 
 ### Highlights and Fixes in {tag_name}
 
-- Automated First-Time Shader Prebuild HUD and Real-Time Progress Monitoring:
-  - Added ShaderPrebuildService and ShaderPrebuildHUDView to track first-time Metal 4 pipeline prebuilds (pipeline prebuild: X of Y pairs) live when games are launched.
-  - Displays a native Apple Liquid Glass floating progress pill with real-time percentages, preventing users from mistaking initial shader compilation for game hangs or black screen freezes.
-  - Automatically dispatches macOS system notifications and audio feedback upon completion.
+- Fixed Non-OoT Game Build Failure (`nvn_mtl.m` Redefinition Error):
+  - Strictly isolated the Zelda: Ocarina of Time (`0400486024DEC000`) enhancement patcher (`scripts/apply_oot_patches.py`) so it runs exclusively when porting Ocarina of Time and never modifies engine files during other game builds or generic repository sync/update passes.
+  - Updated `scripts/apply_oot_patches.py` to recognize upstream `static inline int copy_t2t_draw_x` / `copy_t2t_draw_sq` definitions and automatically remove any duplicate wrapper functions previously injected into `dm/gfx/nvn/nvn_mtl.m`.
+  - Added automatic self-healing in `PatchService` before every build so affected local checkouts recover cleanly without manual intervention.
 
-- Shader Compilation Interruption Detection and Auto-Recovery:
-  - Added intelligent termination monitoring that detects when a game process exits prematurely before shader pipeline compilation finishes.
-  - Prompts users with an Apple Liquid Glass recovery dialog allowing them to finish the pipeline prebuild silently in the background with a single click.
+- Fixed Built-In DMG Updater Relaunch Hang:
+  - Updated `UpdateCheckerService.relaunchLauncher` to cleanly dismiss active SwiftUI sheets and modal sessions before calling `NSApplication.shared.terminate(nil)`, with a detached atomic bundle-swap helper (`~/Library/Logs/nxnative/updater.log`) and a bounded exit fallback.
+  - Resolves the issue where clicking "Relaunch Launcher Now" (and `Cmd-Q` / Quit) failed to terminate and replace the running `.app` bundle.
+  - Note for v2.2.6 users: because the termination bug lives inside the currently running v2.2.6 binary, please download `NxNative_Launcher.dmg` for {tag_name} manually once and drag it over your existing `NxNative_Launcher.app`; future in-app updates from {tag_name} onward will relaunch automatically.
 
-- One-Click Shader Optimization Tool in Game Settings:
-  - Added GameSettingsShaderSectionView to the game settings sheet, showing real-time cache status (Optimized and Ready vs Prebuild Required).
-  - Provides a one-click button to prebuild all shader pipelines headlessly before launching, showing an interactive progress bar.
+- Fixed Background Save Folder Badge Crash (`EXC_GUARD` / `SIGABRT`):
+  - Replaced off-main-thread `NSImage.lockFocus()` drawing and concurrent `NSWorkspace.shared.setIcon` calls in `SaveSyncService.applySaveDirectoryIcons` with explicit `NSBitmapImageRep`-backed rendering serialized cleanly onto the main thread.
 
-- Offline Pipeline Generation Fix for Inverted Depth Games:
-  - Updated scripts/build_ipa_from_nsp.py (mac_pso) to forward --depth zero to pso_offline.py for games using inverted depth mode (such as Pokemon Pokopia 0400A3A01EE4C000).
-  - Ensures newly generated macOS .app packages bundle pre-matched offline pipeline archives out of the box, eliminating first-start compilation delays on fresh ports.
+- Upstream `seedds/nxnative` Engine Sync & Shader Cache Fix:
+  - Merged latest upstream compiler, host service (`notif:a` + `prepo:u`), and runtime improvements while preserving all macOS/iOS launcher features, multi-chain compatibility, and Zero-Hang protections.
+  - Resolved a stale `DMSH_CAS` reference in `scripts/build_ipa_from_nsp.py` introduced during an earlier merge.
 
 ---
 
 ### Previous Release Highlights (Last 3 Releases)
+
+- v2.2.6 - Automated Shader Prebuild HUD, Recovery & `--depth zero` Pipeline Fix:
+  - Added real-time shader prebuild progress monitoring, premature exit recovery prompts, one-click optimization in Game Settings, and `--depth zero` offline pipeline support.
 
 - v2.2.5 - Console-First Controller Navigation Overhaul, Zelda OoT Argument-Table Heap Crash Fix & Smooth 60 Presets:
   - Fixed controller D-pad and keyboard grid navigation freeze across all library shelves.
@@ -172,29 +175,26 @@ Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4
 - v2.2.4 - OoT Smooth 60 Presets, iOS Live Settings Sync & Out-of-the-Box Portability:
   - Added smooth-60 OoT presets, live iOS env.txt syncing from macOS Launcher, and dynamic path resolution for external .dmg users.
 
-- v2.2.3 - Hades Vulkan Framework Validation Fix, Smart DMG Updater & OoT 16GB RAM Fix:
-  - Fixed expectedFrameworkModules validation for Hades & Vulkan titles, added automatic local Git sync and prebuilt DMG fallback, added DM_LANG picker, and preserved CPU texture backing in oot16GBRamMode.
-
 ---
 
 ### User Instructions
 
 #### First-Time Setup (New Port):
-1. Download {dmg_name}, open it, and drag NxNative_Launcher.app into /Applications (or your NativePort folder).
+1. Download {dmg_name}, open it, and drag NxNative_Launcher.app into `/Applications` (or your NativePort folder).
 2. Open NxNative Launcher and complete the Onboarding Wizard to verify tools and Switch keys.
-3. Open the Port tab, select your legally dumped game directory (.nsp/.xci for Switch 1 or unpacked/NUP folder for Switch 2), choose macOS .app or iOS .ipa / NxN Launcher, and start porting.
+3. Open the Port tab, select your legally dumped game directory (`.nsp`/`.xci` for Switch 1 or unpacked/NUP folder for Switch 2), choose macOS `.app` or iOS `.ipa` / NxN Launcher, and start porting.
 4. Launch directly from your Library with mouse, keyboard, or game controller.
 
-#### Existing Setup (Previously Ported .app / .ipa - No Re-Port Needed):
-1. Replace your old NxNative_Launcher.app with {dmg_name} (or update via System -> Updates) - all previously ported games, saves, and custom configurations remain intact.
-2. Open Settings on your existing Mac .app to inspect shader status or select prebuilt performance presets.
-3. To update an already-installed iPhone/iPad port (.ipa or NxN Launcher) without re-porting, switch the settings panel to iOS, pick your preset or tweaks, and click Sync Settings over USB or Wi-Fi.
+#### Existing Setup (Previously Ported `.app` / `.ipa` - No Re-Port Needed):
+1. Download {dmg_name} for {tag_name} and replace your existing `NxNative_Launcher.app` (from {tag_name} onward, in-app System -> Updates relaunches cleanly automatically). All previously ported games, saves, and custom configurations remain intact.
+2. Open Settings on your existing Mac `.app` to inspect shader status or select prebuilt performance presets.
+3. To update an already-installed iPhone/iPad port (`.ipa` or NxN Launcher) without re-porting, switch the settings panel to iOS, pick your preset or tweaks, and click Sync Settings over USB or Wi-Fi.
 
 ---
 
 ### Game Preservation Notice ("for those who come after")
 
-This project is strictly for software preservation, interoperability (DMCA 1201(f)), and educational research. No copyrighted game copies, ROMs, keys, or proprietary firmwares are distributed."""
+NxNative Launcher is an anti-piracy project strictly intended for software preservation, interoperability (DMCA 1201(f)), and educational research. It does not distribute, host, or link to any copyrighted Nintendo games, ROMs, firmware, or encryption keys (`prod.keys`), and only works with files legally dumped from your own console."""
 
 rel_url = f"https://gitlab.com/api/v4/projects/{project_id}/releases"
 encoded_tag = urllib.parse.quote(tag_name, safe="")
@@ -220,9 +220,9 @@ if release_exists:
     put_req.add_header("Content-Type", "application/json")
     try:
         with urllib.request.urlopen(put_req) as resp:
-            print(f"✅ Updated existing Release {tag_name} on GitLab (HTTP {resp.status})")
+            print(f"[OK] Updated existing Release {tag_name} on GitLab (HTTP {resp.status})")
     except urllib.error.HTTPError as put_e:
-        print(f"❌ Error updating release: HTTP {put_e.code} - {put_e.read().decode('utf-8', errors='replace')}")
+        print(f"[ERROR] Error updating release: HTTP {put_e.code} - {put_e.read().decode('utf-8', errors='replace')}")
 else:
     payload = {
         "name": f"NxNative Launcher {tag_name}",
@@ -235,9 +235,9 @@ else:
     post_req.add_header("Content-Type", "application/json")
     try:
         with urllib.request.urlopen(post_req) as resp:
-            print(f"✅ Created Release {tag_name} on GitLab (HTTP {resp.status})")
+            print(f"[OK] Created Release {tag_name} on GitLab (HTTP {resp.status})")
     except urllib.error.HTTPError as e:
-        print(f"❌ Error creating release: HTTP {e.code} - {e.read().decode('utf-8', errors='replace')}")
+        print(f"[ERROR] Error creating release: HTTP {e.code} - {e.read().decode('utf-8', errors='replace')}")
 
 # Attach Asset Link
 link_url = f"{rel_url}/{encoded_tag}/assets/links"
@@ -252,24 +252,24 @@ lreq.add_header("PRIVATE-TOKEN", token)
 lreq.add_header("Content-Type", "application/json")
 try:
     with urllib.request.urlopen(lreq) as resp:
-        print(f"✅ Registered DMG link in Release assets (HTTP {resp.status})")
+        print(f"[OK] Registered DMG link in Release assets (HTTP {resp.status})")
 except urllib.error.HTTPError as e:
     err_body = e.read().decode('utf-8', errors='replace')
     if e.code in (400, 409) or "already exists" in err_body:
-        print(f"ℹ️ Asset link already registered in release {tag_name}")
+        print(f"[INFO] Asset link already registered in release {tag_name}")
     else:
-        print(f"⚠️ Notice attaching link: HTTP {e.code} - {err_body}")
+        print(f"[WARN] Notice attaching link: HTTP {e.code} - {err_body}")
 PYEOF
     else
-        echo "⚠️ Package upload returned HTTP $HTTP_CODE (Token may need 'api' or 'write_package_registry' scope)."
-        echo "   Upload payload stored in /tmp/gl_upload.json"
+        echo "[WARN] Package upload returned HTTP $HTTP_CODE (Token may need 'api' or 'write_package_registry' scope)."
+        echo "       Upload payload stored in /tmp/gl_upload.json"
         exit 1
     fi
 fi
 
 echo ""
 echo "=================================================="
-echo "  🎉 Release Package Ready: $DMG_PATH ($DMG_SIZE)"
+echo "  Release Package Ready: $DMG_PATH ($DMG_SIZE)"
 echo "=================================================="
 echo ""
 echo "GitLab Releases URL:"

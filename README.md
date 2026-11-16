@@ -19,6 +19,9 @@
   </p>
 </div>
 
+> [!IMPORTANT]
+> **Disclaimer**: NxNative Launcher is an **anti-piracy** project. It does **not** distribute, host, or link to any Nintendo game, firmware, or encryption keys (`prod.keys`), and it never will. It only works with games and keys that you legally dumped yourself from your own console. Piracy is not supported. This project is not affiliated with or endorsed by Nintendo.
+
 ---
 
 ## Table of Contents
@@ -42,9 +45,6 @@
 <p align="center">
   <img src="docs/images/gifs/general_ui.gif" width="88%" alt="NxNative Launcher macOS Platform UI Demo">
 </p>
-
-> [!NOTE]
-> **Lightweight Media for Instant GitLab Loading**: Only the official logo and compressed UI walkthrough GIFs are embedded here so GitLab repository pages load cleanly without triggering raw-blob rate limits. All per-game cover artwork continues to load locally inside the launcher via [`docs/images/gallery.tsv`](docs/images/gallery.tsv).
 
 ---
 

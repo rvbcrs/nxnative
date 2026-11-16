@@ -38,7 +38,8 @@ public final class BuildRunner {
         keepExtracted: Bool,
         surveyOnly: Bool,
         romfsSeparate: Bool = false,
-        allowOtherMetal: Bool = true
+        allowOtherMetal: Bool = true,
+        isOcarinaOfTime: Bool = false
     ) {
         guard !isRunning else { return }
         isCancelled = false
@@ -53,8 +54,8 @@ public final class BuildRunner {
             return
         }
         
-        // Ensure engine patches (60 FPS, allocators, shader fallback) are applied
-        PatchService.shared.applyPatchesIfNeeded(nxnativePath: nxnativePath) { [weak self] message, isSuccess in
+        // Ensure engine patches (60 FPS, allocators, shader fallback; OoT hooks isolated to 0400486024DEC000) are applied
+        PatchService.shared.applyPatchesIfNeeded(nxnativePath: nxnativePath, includeOotPatches: isOcarinaOfTime) { [weak self] message, isSuccess in
             guard let self = self else { return }
             self.delegate?.buildRunner(self, didProduceLog: LogEntry(level: isSuccess ? .success : .info, message: message))
         }
