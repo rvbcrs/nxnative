@@ -110,14 +110,14 @@ except Exception:
     SHA256_PACKAGE_URL="$GITLAB_URL/api/v4/projects/$GITLAB_PROJECT/packages/generic/nxnative-launcher/$VERSION/$DMG_NAME.sha256"
     echo "==> SHA-256 ($DMG_NAME): $SHA256_HASH"
 
-    HTTP_CODE=$(curl -s -o /tmp/gl_upload.json -w "%{http_code}" \
+    HTTP_CODE=$(curl -s --http1.1 -o /tmp/gl_upload.json -w "%{http_code}" \
         --header "PRIVATE-TOKEN: $TOKEN" \
         --upload-file "$DMG_PATH" \
         "$PACKAGE_URL")
 
     if [ "$HTTP_CODE" -eq 201 ] || [ "$HTTP_CODE" -eq 200 ]; then
         echo "[OK] Package uploaded successfully to GitLab Package Registry."
-        SHA_HTTP_CODE=$(curl -s -o /tmp/gl_sha_upload.json -w "%{http_code}" \
+        SHA_HTTP_CODE=$(curl -s --http1.1 -o /tmp/gl_sha_upload.json -w "%{http_code}" \
             --header "PRIVATE-TOKEN: $TOKEN" \
             --upload-file "$SHA256_FILE" \
             "$SHA256_PACKAGE_URL" || echo "000")
