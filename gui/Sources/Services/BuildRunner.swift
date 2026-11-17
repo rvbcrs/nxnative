@@ -25,12 +25,156 @@ public final class BuildRunner {
         process?.isRunning ?? false
     }
     
+    public struct CommandConfiguration {
+        public let arguments: [String]
+        public let defaultOutDir: URL
+        public let expectedOutPath: String?
+        public let configNotices: [String]
+    }
+
+    /// Resolves CLI arguments and output/work paths for `build_ipa_from_nsp.py` or `port_android.py`.
+    public static func buildCommandConfiguration(
+        scriptPath: String,
+        gameDirectory: URL,
+        prodKeysPath: String,
+        platform: TargetPlatform,
+        customOutputFolder: URL?,
+        stagingWorkDirectory: URL? = nil,
+        appName: String?,
+        bundleId: String?,
+        language: String?,
+        showFps: Bool,
+        keepExtracted: Bool,
+        surveyOnly: Bool,
+        romfsSeparate: Bool = false,
+        allowOtherMetal: Bool = true
+    ) -> CommandConfiguration {
+        let fm = FileManager.default
+        var isGameDirDirectory: ObjCBool = false
+        _ = fm.fileExists(atPath: gameDirectory.path, isDirectory: &isGameDirDirectory)
+
+        let hasNupInDir = isGameDirDirectory.boolValue &&
+            ((try? fm.contentsOfDirectory(at: gameDirectory, includingPropertiesForKeys: nil)
+                .contains { $0.pathExtension.lowercased() == "nup" && !$0.lastPathComponent.hasPrefix("._") }) == true)
+        let isDump = gameDirectory.pathExtension.lowercased() == "nup" ||
+                     hasNupInDir ||
+                     fm.fileExists(atPath: gameDirectory.appendingPathComponent("base/exefs/main.npdm").path) ||
+                     fm.fileExists(atPath: gameDirectory.appendingPathComponent("exefs/main.npdm").path) ||
+                     fm.fileExists(atPath: gameDirectory.appendingPathComponent("updates").path)
+
+        var arguments: [String] = [
+            scriptPath,
+            gameDirectory.path,
+            "--progress", "json"
+        ]
+        var notices: [String] = []
+
+        if !isDump && !prodKeysPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            arguments.append(contentsOf: ["-k", prodKeysPath])
+        }
+
+        let defaultOutDir = isGameDirDirectory.boolValue ? gameDirectory : gameDirectory.deletingLastPathComponent()
+        let outDir = customOutputFolder ?? defaultOutDir
+        var expectedOutPath: String? = nil
+
+        if platform == .android {
+            arguments.append(contentsOf: ["-o", outDir.path])
+            if let name = appName, !name.trimmingCharacters(in: .whitespaces).isEmpty {
+                arguments.append(contentsOf: ["--app-name", name.trimmingCharacters(in: .whitespaces)])
+            }
+            if let lang = language, lang != "auto", !lang.isEmpty {
+                arguments.append(contentsOf: ["-l", lang])
+            }
+            if showFps {
+                arguments.append("--fps60")
+            }
+        } else {
+            switch platform {
+            case .ios:
+                arguments.append(contentsOf: ["--platform", "ios"])
+            case .macApp, .nonSwitch:
+                arguments.append(contentsOf: ["--platform", "mac-app"])
+            case .android:
+                break
+            }
+
+            if let workDir = stagingWorkDirectory {
+                arguments.append(contentsOf: ["--work-dir", workDir.path])
+            }
+
+            let rawName = (appName?.isEmpty == false ? appName! : gameDirectory.deletingPathExtension().lastPathComponent)
+                .replacingOccurrences(of: "\\[[^\\]]+\\]", with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanName = rawName.isEmpty ? "Game" : rawName
+            let ext = (platform == .macApp ? ".app" : ".ipa")
+            let outPath = outDir.appendingPathComponent(cleanName + ext).path
+            expectedOutPath = outPath
+            arguments.append(contentsOf: ["-o", outPath])
+
+            if let name = appName, !name.trimmingCharacters(in: .whitespaces).isEmpty {
+                arguments.append(contentsOf: ["--app-name", name.trimmingCharacters(in: .whitespaces)])
+            }
+
+            if let bid = bundleId, !bid.trimmingCharacters(in: .whitespaces).isEmpty {
+                arguments.append(contentsOf: ["--bundle-id", bid.trimmingCharacters(in: .whitespaces)])
+            }
+
+            if let lang = language, lang != "auto", !lang.isEmpty {
+                arguments.append(contentsOf: ["-l", lang])
+            }
+
+            if showFps {
+                arguments.append("--show-fps")
+            } else {
+                arguments.append("--no-show-fps")
+            }
+
+            let shouldSeparateRomfs = (platform == .ios && romfsSeparate)
+            if shouldSeparateRomfs {
+                arguments.append(contentsOf: ["--romfs", "separate"])
+                // --romfs separate strictly requires --keep-extracted (build_ipa_from_nsp.py:2222)
+                arguments.append("--keep-extracted")
+                notices.append("[Config] RomFS separate mode enabled: preserving extracted image for device transfer (--keep-extracted enforced).")
+            } else if platform == .macApp {
+                // Mac App runs natively from extracted engine files (build_ipa_from_nsp.py:2216)
+                arguments.append("--keep-extracted")
+                if !keepExtracted {
+                    notices.append("[Config] Mac App runs directly from extracted game assets: enforcing --keep-extracted.")
+                }
+            } else {
+                if keepExtracted {
+                    arguments.append("--keep-extracted")
+                } else {
+                    arguments.append("--no-keep-extracted")
+                    notices.append("[Config] Intermediate extracted files will be cleaned up upon completion (--no-keep-extracted).")
+                }
+            }
+
+            if surveyOnly {
+                arguments.append("--survey-only")
+            }
+
+            if allowOtherMetal {
+                arguments.append("--allow-other-metal")
+                notices.append("[Config] Allowing current Xcode Metal compiler version (--allow-other-metal).")
+            }
+        }
+
+        return CommandConfiguration(
+            arguments: arguments,
+            defaultOutDir: defaultOutDir,
+            expectedOutPath: expectedOutPath,
+            configNotices: notices
+        )
+    }
+
     public func startBuild(
         nxnativePath: String,
         gameDirectory: URL,
         prodKeysPath: String,
         platform: TargetPlatform,
         customOutputFolder: URL?,
+        stagingWorkDirectory: URL? = nil,
         appName: String?,
         bundleId: String?,
         language: String?,
@@ -65,105 +209,29 @@ public final class BuildRunner {
         
         // Determina caminho do python usando deteccao centralizada e estavel
         let pythonPath = SystemDetector.findBestPythonPath()
-        
-        let isDump = FileManager.default.fileExists(atPath: gameDirectory.appendingPathComponent("base/exefs/main.npdm").path) || gameDirectory.pathExtension.lowercased() == "nup"
         let effectivePlatform: TargetPlatform = platform
-        
-        var arguments: [String] = [
-            scriptPath,
-            gameDirectory.path,
-            "--progress", "json"
-        ]
-        
-        if !isDump && !prodKeysPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            arguments.append(contentsOf: ["-k", prodKeysPath])
-        }
-        
-        var isGameDirDirectory: ObjCBool = false
-        _ = FileManager.default.fileExists(atPath: gameDirectory.path, isDirectory: &isGameDirDirectory)
-        let defaultOutDir = isGameDirDirectory.boolValue ? gameDirectory : gameDirectory.deletingLastPathComponent()
-        let outDir = customOutputFolder ?? defaultOutDir
 
-        if effectivePlatform == .android {
-            // Android uses porter port options
-            arguments.append(contentsOf: ["-o", outDir.path])
-            
-            if let name = appName, !name.trimmingCharacters(in: .whitespaces).isEmpty {
-                arguments.append(contentsOf: ["--app-name", name.trimmingCharacters(in: .whitespaces)])
-            }
-            if let lang = language, lang != "auto", !lang.isEmpty {
-                arguments.append(contentsOf: ["-l", lang])
-            }
-            if showFps {
-                arguments.append("--fps60")
-            }
-        } else {
-            // Target platform (Switch 1, Switch 2, dumps, and NUPs support both Mac and iOS)
-            switch effectivePlatform {
-            case .ios:
-                arguments.append(contentsOf: ["--platform", "ios"])
-            case .macApp, .nonSwitch:
-                arguments.append(contentsOf: ["--platform", "mac-app"])
-            case .android:
-                break
-            }
-            
-            // Output path (always explicitly provided so .app is generated for Mac App)
-            let rawName = (appName?.isEmpty == false ? appName! : gameDirectory.deletingPathExtension().lastPathComponent)
-                .replacingOccurrences(of: "\\[[^\\]]+\\]", with: "", options: .regularExpression)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let cleanName = rawName.isEmpty ? "Game" : rawName
-            let ext = (effectivePlatform == .macApp ? ".app" : ".ipa")
-            let outPath = outDir.appendingPathComponent(cleanName + ext).path
-            arguments.append(contentsOf: ["-o", outPath])
-            
-            if let name = appName, !name.trimmingCharacters(in: .whitespaces).isEmpty {
-                arguments.append(contentsOf: ["--app-name", name.trimmingCharacters(in: .whitespaces)])
-            }
-            
-            if let bid = bundleId, !bid.trimmingCharacters(in: .whitespaces).isEmpty {
-                arguments.append(contentsOf: ["--bundle-id", bid.trimmingCharacters(in: .whitespaces)])
-            }
-            
-            if let lang = language, lang != "auto", !lang.isEmpty {
-                arguments.append(contentsOf: ["-l", lang])
-            }
-            
-            if showFps {
-                arguments.append("--show-fps")
-            } else {
-                arguments.append("--no-show-fps")
-            }
-            
-            let shouldSeparateRomfs = (effectivePlatform == .ios && romfsSeparate)
-            if shouldSeparateRomfs {
-                arguments.append(contentsOf: ["--romfs", "separate"])
-                // --romfs separate strictly requires --keep-extracted (build_ipa_from_nsp.py:2222)
-                arguments.append("--keep-extracted")
-                delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: "[Config] RomFS separate mode enabled: preserving extracted image for device transfer (--keep-extracted enforced)."))
-            } else if effectivePlatform == .macApp {
-                // Mac App runs natively from extracted engine files (build_ipa_from_nsp.py:2216)
-                arguments.append("--keep-extracted")
-                if !keepExtracted {
-                    delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: "[Config] Mac App runs directly from extracted game assets: enforcing --keep-extracted."))
-                }
-            } else {
-                if keepExtracted {
-                    arguments.append("--keep-extracted")
-                } else {
-                    arguments.append("--no-keep-extracted")
-                    delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: "[Config] Intermediate extracted files will be cleaned up upon completion (--no-keep-extracted)."))
-                }
-            }
-            
-            if surveyOnly {
-                arguments.append("--survey-only")
-            }
-            
-            if allowOtherMetal {
-                arguments.append("--allow-other-metal")
-                delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: "[Config] Allowing current Xcode Metal compiler version (--allow-other-metal)."))
-            }
+        let cmdConfig = Self.buildCommandConfiguration(
+            scriptPath: scriptPath,
+            gameDirectory: gameDirectory,
+            prodKeysPath: prodKeysPath,
+            platform: effectivePlatform,
+            customOutputFolder: customOutputFolder,
+            stagingWorkDirectory: stagingWorkDirectory,
+            appName: appName,
+            bundleId: bundleId,
+            language: language,
+            showFps: showFps,
+            keepExtracted: keepExtracted,
+            surveyOnly: surveyOnly,
+            romfsSeparate: romfsSeparate,
+            allowOtherMetal: allowOtherMetal
+        )
+        let arguments = cmdConfig.arguments
+        let defaultOutDir = cmdConfig.defaultOutDir
+        let expectedOutPath = cmdConfig.expectedOutPath
+        for notice in cmdConfig.configNotices {
+            delegate?.buildRunner(self, didProduceLog: LogEntry(level: .info, message: notice))
         }
         
         let proc = Process()
@@ -225,7 +293,7 @@ public final class BuildRunner {
                 if self.isCancelled {
                     self.delegate?.buildRunner(self, didFinishWithError: "Build cancelled by user.")
                 } else if p.terminationStatus == 0 {
-                    let outPath = self.resolveFinalOutputPath(gameDir: defaultOutDir, customOut: customOutputFolder, platform: effectivePlatform, appName: appName)
+                    let outPath = self.resolveFinalOutputPath(gameDir: defaultOutDir, customOut: customOutputFolder, platform: effectivePlatform, expectedOutPath: expectedOutPath)
                     self.delegate?.buildRunner(self, didFinishSuccess: outPath)
                 } else {
                     if let specificError = self.lastReportedError, !specificError.isEmpty {
@@ -338,9 +406,12 @@ public final class BuildRunner {
         }
     }
     
-    private func resolveFinalOutputPath(gameDir: URL, customOut: URL?, platform: TargetPlatform, appName: String?) -> String {
-        let searchDir = customOut ?? gameDir
+    private func resolveFinalOutputPath(gameDir: URL, customOut: URL?, platform: TargetPlatform, expectedOutPath: String?) -> String {
         let fm = FileManager.default
+        if let expected = expectedOutPath, fm.fileExists(atPath: expected) {
+            return expected
+        }
+        let searchDir = customOut ?? gameDir
         let ext: String
         switch platform {
         case .android:

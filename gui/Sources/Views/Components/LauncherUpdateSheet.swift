@@ -194,6 +194,27 @@ public struct LauncherUpdateSheet: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 12) {
+                let installPlan = LauncherSelfUpdater.shared.resolveInstallPlan(nxnativePath: viewModel.nxnativePath)
+                HStack(spacing: 8) {
+                    Image(systemName: installPlan.totalCleanupCount > 0 || installPlan.isTranslocated ? "checkmark.shield.fill" : "folder.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(installPlan.totalCleanupCount > 0 ? Color.orange : NXTheme.secondary)
+                    Text("Target: \(installPlan.canonicalTarget)")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundColor(NXTheme.modalDescription)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if installPlan.totalCleanupCount > 0 {
+                        Spacer()
+                        Text("\(installPlan.totalCleanupCount) old duplicate(s) will be cleaned")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(.orange)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .nxGlassCard(cornerRadius: 8)
+
                 if let okMsg = viewModel.updateSuccessBanner, !viewModel.updateCompletedReadyToRelaunch {
                     HStack(spacing: 10) {
                         Image(systemName: "checkmark.circle.fill")

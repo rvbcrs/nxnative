@@ -16,6 +16,14 @@ public struct SelectableGame: Identifiable, Hashable {
     public var totalSizeBytes: Int64 {
         files.reduce(0) { $0 + $1.sizeBytes }
     }
+
+    /// Filesystem-safe folder name used inside the staging directory for this game's build workspace.
+    public var sanitizedStagingFolderName: String {
+        let rawSafeName = name
+            .replacingOccurrences(of: "[^a-zA-Z0-9._-]", with: "_", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "._-"))
+        return rawSafeName.isEmpty ? (titleId ?? "Game") : rawSafeName
+    }
     
     public var formattedSize: String {
         ByteCountFormatter.string(fromByteCount: totalSizeBytes, countStyle: .file)

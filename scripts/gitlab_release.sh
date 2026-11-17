@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.3.0")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.3.1")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -103,7 +103,13 @@ except Exception:
 
     echo "==> Uploading $DMG_NAME to GitLab Generic Package Registry..."
     PACKAGE_URL="$GITLAB_URL/api/v4/projects/$GITLAB_PROJECT/packages/generic/nxnative-launcher/$VERSION/$DMG_NAME"
-    
+
+    SHA256_FILE="$WORKSPACE_DIR/$DMG_NAME.sha256"
+    SHA256_HASH=$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')
+    echo "$SHA256_HASH  $DMG_NAME" > "$SHA256_FILE"
+    SHA256_PACKAGE_URL="$GITLAB_URL/api/v4/projects/$GITLAB_PROJECT/packages/generic/nxnative-launcher/$VERSION/$DMG_NAME.sha256"
+    echo "==> SHA-256 ($DMG_NAME): $SHA256_HASH"
+
     HTTP_CODE=$(curl -s -o /tmp/gl_upload.json -w "%{http_code}" \
         --header "PRIVATE-TOKEN: $TOKEN" \
         --upload-file "$DMG_PATH" \
@@ -111,6 +117,16 @@ except Exception:
 
     if [ "$HTTP_CODE" -eq 201 ] || [ "$HTTP_CODE" -eq 200 ]; then
         echo "[OK] Package uploaded successfully to GitLab Package Registry."
+        SHA_HTTP_CODE=$(curl -s -o /tmp/gl_sha_upload.json -w "%{http_code}" \
+            --header "PRIVATE-TOKEN: $TOKEN" \
+            --upload-file "$SHA256_FILE" \
+            "$SHA256_PACKAGE_URL" || echo "000")
+        if [ "$SHA_HTTP_CODE" -eq 201 ] || [ "$SHA_HTTP_CODE" -eq 200 ]; then
+            echo "[OK] Uploaded SHA-256 checksum ($DMG_NAME.sha256)."
+        else
+            echo "[WARN] Checksum upload returned HTTP $SHA_HTTP_CODE; continuing release."
+            SHA256_PACKAGE_URL=""
+        fi
         DIRECT_DOWNLOAD_URL="$PACKAGE_URL"
 
         export TOKEN
@@ -119,6 +135,8 @@ except Exception:
         export DMG_NAME
         export DMG_SIZE
         export DIRECT_DOWNLOAD_URL="$PACKAGE_URL"
+        export SHA256_HASH
+        export SHA256_PACKAGE_URL
 
         python3 - << 'PYEOF'
 import os, urllib.request, urllib.parse, json
@@ -130,12 +148,17 @@ dmg_name = os.environ.get("DMG_NAME", "")
 dmg_size = os.environ.get("DMG_SIZE", "")
 direct_url = os.environ.get("DIRECT_DOWNLOAD_URL", "")
 
+sha256_hash = os.environ.get("SHA256_HASH", "")
+sha256_url = os.environ.get("SHA256_PACKAGE_URL", "")
+sha256_line = f"- SHA-256: `{sha256_hash}`" if sha256_hash else ""
+
 desc = f"""### NxNative Launcher {tag_name} - Official Release
 
 Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4 and Xcode 27.2+, including iOS 26.0+ / iPadOS 26.0+ companion deployment and optional Android APK (`nx2android`) porting support.
 
 - Package: `{dmg_name}` ({dmg_size})
 - Direct Download: [{dmg_name}]({direct_url})
+{sha256_line}
 - Release Asset Mirror: [Download via Release Assets](https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases/{tag_name}/downloads/binaries/{dmg_name})
 - System Requirements: Apple Silicon Mac (M1-M5) on macOS 26.6+ (Tahoe) and Xcode 27.2+ (Metal 4)
 
@@ -143,28 +166,30 @@ Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4
 
 ### Highlights and Fixes in {tag_name}
 
-- Controller X/Y/A/B Remapping Conflict Fix & Restored `DM_INPUT_MAPPING` Support:
-  - Fixed duplicate face-button triggers when remapping X/Y/A/B by enforcing 1-to-1 conflict clearing in `ControllerMappingCalloutOverlay` and guarding against simultaneous raw/action double capture.
-  - Restored per-player `DM_INPUT_MAPPING` (`input_mapping.json`) loading, deadzone scaling, and button/axis/key routing in `dm/host/front_mac.m` while preserving native positional layout when `DM_DISABLE_GAMEPAD_REMAP=1`.
-- Complete Modal Gamepad Navigability (Toggles, Sliders & Selectables):
-  - Made every interactive control in **Game Settings** and **Port Modals** individually focusable and controllable via D-Pad, Left/Right, and A/B — including Presets, 60 FPS, Experimental Frame Generation, all Zelda OoT Enhanced toggles/sliders/tiers, Controller Profile master toggle + P1 profile selector, iCloud Cross-Save, and iOS target device, signing team, USB-C SSD storage, and output folder actions.
-- Zelda: Ocarina of Time (`0400486024DEC000`) Camera Motion Blur Hotpatch Fix:
-  - Added ARM64 instruction-cache invalidation (`sys_icache_invalidate`) after patching `oot_motion_blur_hotpatch` in `dm/host/loader.c` and updated the bundled OoT `dmhost` engine binary.
-- `nx2android` Backend Auto-Updater & Toolchain Refresh:
-  - Added `Nx2AndroidAutoUpdater` to automatically keep `tools/nx2android` synchronized when Android NDK/ADB tools are present and trigger an immediate compatibility refresh after Android toolchain installation.
+- Professional Atomic DMG Self-Updater & Duplicate Bundle Cleanup:
+  - Replaced the legacy git/source rebuild updater with `LauncherSelfUpdater`, streaming `NxNative_Launcher.dmg` from GitLab Releases with live download byte progress.
+  - Verifies SHA-256 (`NxNative_Launcher.dmg.sha256`) and deep bundle code signatures (`codesign --verify --deep --strict`) before installation.
+  - Performs a silent atomic swap (`FileManager.replaceItemAt`) in `/Applications` (with Finder-style privilege prompt fallback only if admin permissions are required), moves stale duplicate `NxNative_Launcher.app` bundles to Trash, and relaunches cleanly via a detached helper.
+- External Drive Workspace, Staging (`--work-dir`) & Output Folder Enforcement (Zelda: OoT & All Formats):
+  - Updated build preparation so all game formats—including Switch 2 `.nup` containers, dump folders (`0400486024DEC000`), and Switch 1 `.nsp`/`.xci` packages—always stage symlinks inside the configured Staging folder and pass `--work-dir` to `build_ipa_from_nsp.py` instead of creating `<TitleID>_build` in the original ROM directory.
+  - Unified `appOutputDirectory` resolution (`customOutputFolder` -> `libraryFolder` -> `<workspace>/Games`) with non-nil fallback protection so finished `.app` and `.ipa` builds always land in the configured Games output folder.
+  - Prevented unwanted `~/NativePort` creation in the user's home folder when running from `/Applications` with directories configured on an external drive by inferring the external workspace root and routing `TMPDIR` (`tempDirectory`) inside `<stagingDirectory>/.tmp`.
+- Accurate Play Time Tracking, Live Session Checkpointing & Historical Session Recovery:
+  - Fixed termination observer registration in `AppViewModel+GameLaunch.swift` to listen on `NSWorkspace.shared.notificationCenter` rather than `NotificationCenter.default`, ensuring play time is recorded whenever a game exits.
+  - Added live 15-second session heartbeat checkpointing (`startSession` / `endSession`), local `playtime.json` persistence in `Application Support` (alongside iCloud & `UserDefaults`), and one-time historical play time reconstruction from existing save, backup, PSO, and log timestamps.
 
 ---
 
 ### Previous Release Highlights (Last 3 Releases)
+
+- v2.3.0 - Controller X/Y/A/B Remapping Fix, Restored `DM_INPUT_MAPPING`, Full Modal Gamepad Navigation & OoT Motion Blur Hotpatch Fix:
+  - Enforced 1-to-1 X/Y/A/B remapping conflict clearing, restored `DM_INPUT_MAPPING` loading in `dm/host/front_mac.m`, added full D-Pad/A/B navigation across Game Settings and Port Modals, fixed ARM64 icache invalidation for OoT's motion blur hotpatch, and added `Nx2AndroidAutoUpdater`.
 
 - v2.2.9 - Live `nx2android` Compatibility Sync, Platform Filter & Auto Cover Art Discovery:
   - Synchronized Android compatibility live with `shirai91/nx2android`, added a **macOS / iOS / iPadOS / Android** Compatibility filter with emoji-free badges, automatic missing cover art discovery, and optional Android APK porting setup.
 
 - v2.2.8 - Upstream Engine Sync (`c8744e4f`), Switch 2 Native Mouse, `.xcstrings` Localization & Android Bridge:
   - Merged MSL 3.2 barrier and lazy clear fixes, added Universal Shader Chain Compatibility v2, Switch 2 Native Mouse mode, Camera Motion Blur toggle for Zelda: Ocarina of Time (`0400486024DEC000`), Cloud Sources, and initial `scripts/port_android.py` support.
-
-- v2.2.7 - Isolated OoT Patcher, Self-Updating DMG Relaunch Fix & Save Icon Crash Fix:
-  - Strictly isolated `apply_oot_patches.py` to Ocarina of Time builds (`#10`), fixed the in-app updater relaunch deadlock (`#3`), and fixed off-main-thread save folder icon rendering crashes.
 
 ---
 
@@ -230,26 +255,37 @@ else:
     except urllib.error.HTTPError as e:
         print(f"[ERROR] Error creating release: HTTP {e.code} - {e.read().decode('utf-8', errors='replace')}")
 
-# Attach Asset Link
+# Attach Asset Links (DMG + SHA-256)
 link_url = f"{rel_url}/{encoded_tag}/assets/links"
-link_payload = {
-    "name": f"{dmg_name} ({dmg_size})",
-    "url": direct_url,
-    "filepath": f"/binaries/{dmg_name}",
-    "link_type": "package"
-}
-lreq = urllib.request.Request(link_url, data=json.dumps(link_payload).encode('utf-8'), method='POST')
-lreq.add_header("PRIVATE-TOKEN", token)
-lreq.add_header("Content-Type", "application/json")
-try:
-    with urllib.request.urlopen(lreq) as resp:
-        print(f"[OK] Registered DMG link in Release assets (HTTP {resp.status})")
-except urllib.error.HTTPError as e:
-    err_body = e.read().decode('utf-8', errors='replace')
-    if e.code in (400, 409) or "already exists" in err_body:
-        print(f"[INFO] Asset link already registered in release {tag_name}")
-    else:
-        print(f"[WARN] Notice attaching link: HTTP {e.code} - {err_body}")
+assets_to_attach = [
+    {
+        "name": f"{dmg_name} ({dmg_size})",
+        "url": direct_url,
+        "filepath": f"/binaries/{dmg_name}",
+        "link_type": "package",
+    }
+]
+if sha256_url:
+    assets_to_attach.append({
+        "name": f"{dmg_name}.sha256",
+        "url": sha256_url,
+        "filepath": f"/binaries/{dmg_name}.sha256",
+        "link_type": "package",
+    })
+
+for link_payload in assets_to_attach:
+    lreq = urllib.request.Request(link_url, data=json.dumps(link_payload).encode('utf-8'), method='POST')
+    lreq.add_header("PRIVATE-TOKEN", token)
+    lreq.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(lreq) as resp:
+            print(f"[OK] Registered {link_payload['name']} link in Release assets (HTTP {resp.status})")
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode('utf-8', errors='replace')
+        if e.code in (400, 409) or "already exists" in err_body:
+            print(f"[INFO] Asset link already registered in release {tag_name}: {link_payload['name']}")
+        else:
+            print(f"[WARN] Notice attaching link {link_payload['name']}: HTTP {e.code} - {err_body}")
 PYEOF
     else
         echo "[WARN] Package upload returned HTTP $HTTP_CODE (Token may need 'api' or 'write_package_registry' scope)."

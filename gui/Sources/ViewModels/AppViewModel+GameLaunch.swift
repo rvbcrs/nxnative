@@ -36,22 +36,22 @@ extension AppViewModel {
                         self?.runningGameTitle = game.name
                         self?.logs.append(LogEntry(level: .success, message: "Launched Mac native game: \(game.name)"))
                         if let app = runningApp {
-                            let sessionStart = Date()
                             let targetPid = app.processIdentifier
+                            PlayTimeService.shared.startSession(for: game, pid: targetPid)
                             var observer: NSObjectProtocol?
-                            observer = NotificationCenter.default.addObserver(
+                            observer = NSWorkspace.shared.notificationCenter.addObserver(
                                 forName: NSWorkspace.didTerminateApplicationNotification,
                                 object: nil,
                                 queue: .main
-                            ) { notif in
+                            ) { [weak self] notif in
                                 if let termApp = notif.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                                    termApp.processIdentifier == targetPid {
                                     if let obs = observer {
-                                        NotificationCenter.default.removeObserver(obs)
+                                        NSWorkspace.shared.notificationCenter.removeObserver(obs)
                                         observer = nil
                                     }
-                                    let elapsed = Date().timeIntervalSince(sessionStart)
-                                    PlayTimeService.shared.recordSession(for: game, duration: elapsed)
+                                    self?.runningGameTitle = nil
+                                    PlayTimeService.shared.endSession(forPid: targetPid)
                                 }
                             }
                         }
@@ -151,12 +151,14 @@ extension AppViewModel {
                         ShaderPrebuildService.shared.startMonitoringLaunch(game: game)
                         MemoryOptimizer.shared.optimizeForBackground(viewModel: self)
                         
-                        // Observe game termination to clear runningGameTitle, track playtime, and pack save.dmsync for iOS iCloud sync
-                        if let runningApp = GameControllerService.shared.activeRunningGameApp {
-                            let sessionStart = Date()
+                        // Observe game termination via NSWorkspace.shared.notificationCenter + live heartbeat checkpointing
+                        let resolvedRunningApp = GameControllerService.shared.activeRunningGameApp ??
+                            (game.bundleId.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first })
+                        if let runningApp = resolvedRunningApp {
                             let targetPid = runningApp.processIdentifier
+                            PlayTimeService.shared.startSession(for: game, pid: targetPid)
                             var observer: NSObjectProtocol?
-                            observer = NotificationCenter.default.addObserver(
+                            observer = NSWorkspace.shared.notificationCenter.addObserver(
                                 forName: NSWorkspace.didTerminateApplicationNotification,
                                 object: nil,
                                 queue: .main
@@ -164,13 +166,12 @@ extension AppViewModel {
                                 if let termApp = notif.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                                    termApp.processIdentifier == targetPid {
                                     if let obs = observer {
-                                        NotificationCenter.default.removeObserver(obs)
+                                        NSWorkspace.shared.notificationCenter.removeObserver(obs)
                                         observer = nil
                                     }
                                     ShaderPrebuildService.shared.onGameTerminated(game: game)
                                     self?.runningGameTitle = nil
-                                    let elapsed = Date().timeIntervalSince(sessionStart)
-                                    PlayTimeService.shared.recordSession(for: game, duration: elapsed)
+                                    PlayTimeService.shared.endSession(forPid: targetPid)
                                     if SaveSyncService.shared.isICloudSyncEnabled(for: game) {
                                         DispatchQueue.global(qos: .utility).async {
                                             _ = SaveSyncService.shared.writeDMSync(for: game)

@@ -136,9 +136,10 @@ public struct ConsoleGameDetailView: View {
             // MARK: - PS5-Style Metadata Statistics Columns (Played For | Storage | Platform | Performance)
             HStack(spacing: 22) {
                 // Column 1: Played For / Play Time
+                let _ = playTimeService.refreshId
                 metadataStatColumn(
                     label: "PLAYED FOR",
-                    value: game != nil ? viewModel.formattedPlayTime(for: game!) : "New",
+                    value: game != nil ? playTimeService.formattedPlayTime(for: game!) : "New",
                     icon: "clock.fill"
                 )
 

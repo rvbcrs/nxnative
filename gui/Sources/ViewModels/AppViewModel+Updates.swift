@@ -71,6 +71,11 @@ extension AppViewModel {
             }
             return nil
         }()
+        if !isDeveloperMode, let _ = candidateTag {
+            // Normal users install directly from the verified GitLab DMG so no duplicate workspace .app is built
+            downloadAndInstallDmgUpdate(autoRelaunch: autoRelaunch, allowSourceBuildFallback: false)
+            return
+        }
         let hasUnreleasedCommits = candidateTag.map {
             updateChecker.hasUnreleasedCommitsAfterTag($0, nxnativePath: nxnativePath)
         } ?? true
@@ -246,161 +251,71 @@ extension AppViewModel {
     
     private func performDmgDownload(rawTag: String, autoRelaunch: Bool, allowSourceBuildFallback: Bool) {
         let targetVersion = rawTag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
-        let downloadURLStr = "https://gitlab.com/api/v4/projects/88419597/packages/generic/nxnative-launcher/\(targetVersion)/NxNative_Launcher.dmg"
-        guard let downloadURL = URL(string: downloadURLStr) else {
-            isApplyingUpdate = false
-            updateErrorBanner = "Invalid update download URL."
-            return
-        }
-        
         let gitDir = URL(fileURLWithPath: nxnativePath).appendingPathComponent(".git").path
         let hasGitRepo = isNxnativeValid && !nxnativePath.isEmpty && FileManager.default.fileExists(atPath: gitDir)
-        
-        updateInstallLogs.append("==> Downloading official DMG update from GitLab (v\(targetVersion))...")
-        updateInstallLogs.append("    URL: \(downloadURLStr)")
-        updateStatusText = "Downloading update package..."
-        
-        let session = URLSession(configuration: .default)
-        let downloadTask = session.downloadTask(with: downloadURL) { [weak self] tempURL, response, error in
-            guard let self = self else { return }
-            
-            if let error = error {
-                DispatchQueue.main.async {
-                    if allowSourceBuildFallback && hasGitRepo {
-                        self.updateInstallLogs.append("==> DMG download failed (\(error.localizedDescription)); falling back to local build...")
-                        self.runGitUpdateFlow(autoRelaunch: autoRelaunch, rebuildLauncher: true, useDmgAfterGitSync: false)
-                    } else {
-                        self.isApplyingUpdate = false
-                        self.updateErrorBanner = "Download failed: \(error.localizedDescription)"
-                        self.logs.append(LogEntry(level: .error, message: "Update download failed: \(error.localizedDescription)"))
-                    }
-                }
-                return
-            }
-            
-            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                DispatchQueue.main.async {
-                    if allowSourceBuildFallback && hasGitRepo {
-                        self.updateInstallLogs.append("==> Official DMG for v\(targetVersion) returned HTTP \(http.statusCode); compiling locally via build_gui.sh...")
-                        self.runGitUpdateFlow(autoRelaunch: autoRelaunch, rebuildLauncher: true, useDmgAfterGitSync: false)
-                    } else {
-                        self.isApplyingUpdate = false
-                        self.updateErrorBanner = "Download returned HTTP \(http.statusCode). Opening release page..."
-                        if let webURL = URL(string: "https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases") {
-                            NSWorkspace.shared.open(webURL)
-                        }
-                    }
-                }
-                return
-            }
-            
-            guard let tempURL = tempURL else {
-                DispatchQueue.main.async {
-                    if allowSourceBuildFallback && hasGitRepo {
-                        self.runGitUpdateFlow(autoRelaunch: autoRelaunch, rebuildLauncher: true, useDmgAfterGitSync: false)
-                    } else {
-                        self.isApplyingUpdate = false
-                        self.updateErrorBanner = "Downloaded file not found."
-                    }
-                }
-                return
-            }
-            
-            DispatchQueue.main.async {
-                self.updateProgressFraction = 0.78
-                self.updateStatusText = "Verifying & mounting DMG..."
-                self.updateInstallLogs.append("==> DMG downloaded successfully. Mounting disk image...")
-            }
-            
-            let fm = FileManager.default
-            let downloadsDir = fm.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
-            let destDmg = downloadsDir.appendingPathComponent("NxNative_Launcher_\(targetVersion).dmg")
-            try? fm.removeItem(at: destDmg)
-            do {
-                try fm.moveItem(at: tempURL, to: destDmg)
-            } catch {
-                try? fm.copyItem(at: tempURL, to: destDmg)
-            }
-            
-            let mountRes = BoundedProcess.run("/usr/bin/hdiutil", ["attach", destDmg.path, "-nobrowse", "-readonly", "-plist"], timeout: 20.0)
-            
-            var mountedAppURL: URL? = nil
-            var mountPoint: String? = nil
-            if let mountData = mountRes.data,
-               let plist = try? PropertyListSerialization.propertyList(from: mountData, options: [], format: nil) as? [String: Any],
-               let entities = plist["system-entities"] as? [[String: Any]] {
-                for entity in entities {
-                    if let mp = entity["mount-point"] as? String {
-                        mountPoint = mp
-                        let candidate = URL(fileURLWithPath: mp).appendingPathComponent("NxNative_Launcher.app")
-                        if fm.fileExists(atPath: candidate.path) {
-                            mountedAppURL = candidate
-                            break
-                        }
-                    }
-                }
-            }
-            
-            if mountedAppURL == nil {
-                let candidate1 = URL(fileURLWithPath: "/Volumes/NxNative Launcher/NxNative_Launcher.app")
-                let candidate2 = URL(fileURLWithPath: "/Volumes/NxNative_Launcher/NxNative_Launcher.app")
-                if fm.fileExists(atPath: candidate1.path) {
-                    mountedAppURL = candidate1
-                } else if fm.fileExists(atPath: candidate2.path) {
-                    mountedAppURL = candidate2
-                }
-            }
-            
-            guard let validMountedApp = mountedAppURL else {
-                DispatchQueue.main.async {
-                    self.isApplyingUpdate = false
-                    self.updateInstallLogs.append("==> Opening downloaded DMG in Finder for manual update...")
-                    NSWorkspace.shared.open(destDmg)
-                    self.updateSuccessBanner = "Downloaded \(destDmg.lastPathComponent). Open it to complete installation."
-                    self.updateCompletedReadyToRelaunch = false
-                }
-                return
-            }
-            
-            let stagedApp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("NxNative_Launcher_Update.app")
-            try? fm.removeItem(at: stagedApp)
-            let copyRes = BoundedProcess.run("/usr/bin/ditto", [validMountedApp.path, stagedApp.path], timeout: 30.0)
-            if !copyRes.success {
-                _ = BoundedProcess.run("/bin/cp", ["-Rf", validMountedApp.path, stagedApp.path], timeout: 30.0)
-            }
-            _ = BoundedProcess.run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", stagedApp.path], timeout: 10.0)
-            
-            if let mp = mountPoint {
-                _ = BoundedProcess.run("/usr/bin/hdiutil", ["detach", mp, "-force"], timeout: 10.0)
-            }
-            
-            self.updateChecker.stagedUpdateAppPath = stagedApp.path
-            
-            DispatchQueue.main.async { [weak self] in
+        let cachedRelease = GitLabReleaseNotesService.shared.cachedPayload()
+        let token = updateChecker.extractGitLabToken(in: nxnativePath)
+
+        LauncherSelfUpdater.shared.downloadVerifyAndStage(
+            version: targetVersion,
+            dmgURLString: cachedRelease?.dmgAssetURL,
+            sha256URLString: cachedRelease?.sha256AssetURL,
+            token: token,
+            progress: { [weak self] frac, status in
                 guard let self = self else { return }
-                self.updateProgressFraction = 1.0
-                self.updateStatusText = "Update complete!"
-                self.updateSuccessBanner = "NxNative Launcher v\(targetVersion) downloaded and ready to launch!"
-                self.updateCompletedReadyToRelaunch = true
-                self.isApplyingUpdate = false
-                
-                if autoRelaunch {
-                    self.updateInstallLogs.append("==> Relaunching updated NxNative Launcher in 2 seconds...")
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                        self?.relaunchUpdatedLauncher(sourceAppPath: stagedApp.path)
+                self.updateProgressFraction = max(self.updateProgressFraction, frac)
+                self.updateStatusText = status
+            },
+            log: { [weak self] line in
+                DispatchQueue.main.async {
+                    self?.updateInstallLogs.append(line)
+                }
+            },
+            completion: { [weak self] result in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    switch result {
+                    case .success(let stagedAppPath):
+                        self.updateChecker.stagedUpdateAppPath = stagedAppPath
+                        self.updateProgressFraction = 1.0
+                        self.updateStatusText = "Update verified and ready!"
+                        self.updateSuccessBanner = "NxNative Launcher v\(targetVersion) verified and ready to launch!"
+                        self.updateCompletedReadyToRelaunch = true
+                        self.isApplyingUpdate = false
+
+                        if autoRelaunch {
+                            self.updateInstallLogs.append("==> Installing update & relaunching NxNative Launcher...")
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                                self?.relaunchUpdatedLauncher(sourceAppPath: stagedAppPath)
+                            }
+                        }
+                    case .failure(let error):
+                        if allowSourceBuildFallback && hasGitRepo && self.isDeveloperMode {
+                            self.updateInstallLogs.append("==> DMG install fallback (\(error.localizedDescription)); compiling locally via build_gui.sh...")
+                            self.runGitUpdateFlow(autoRelaunch: autoRelaunch, rebuildLauncher: true, useDmgAfterGitSync: false)
+                        } else {
+                            self.isApplyingUpdate = false
+                            self.updateErrorBanner = error.localizedDescription
+                            self.logs.append(LogEntry(level: .error, message: "[Update] \(error.localizedDescription)"))
+                        }
                     }
                 }
             }
-        }
-        downloadTask.resume()
+        )
     }
     
     public func relaunchUpdatedLauncher(sourceAppPath: String? = nil) {
-        showUpdateSheet = false
         updateChecker.relaunchLauncher(
             nxnativePath: nxnativePath,
             sourceAppPath: sourceAppPath ?? updateChecker.stagedUpdateAppPath
-        )
+        ) { [weak self] errorMsg in
+            guard let self = self else { return }
+            self.isApplyingUpdate = false
+            self.updateCompletedReadyToRelaunch = false
+            self.updateErrorBanner = errorMsg
+            self.showUpdateSheet = true
+            self.logs.append(LogEntry(level: .error, message: "[Updater] \(errorMsg)"))
+        }
     }
     
     /// Syncs upstream engine updates from seedds/nxnative (GitHub) into the local repository

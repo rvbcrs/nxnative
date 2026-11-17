@@ -183,14 +183,20 @@ public final class BuildEstimationService {
         let isDir = (try? baseFile.url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
         let gameDir = isDir ? baseFile.url : baseFile.url.deletingLastPathComponent()
         let fm = FileManager.default
-        
+
+        let stagingBase = SystemDetector.shared.stagingDirectory
+        let stagingGameDir = stagingBase.appendingPathComponent(game.sanitizedStagingFolderName, isDirectory: true)
+
         var buildDirsToCheck: [URL] = []
-        if let tid = game.titleId, !tid.isEmpty {
-            buildDirsToCheck.append(gameDir.appendingPathComponent("\(tid)_build"))
-            buildDirsToCheck.append(gameDir.appendingPathComponent("\(tid.uppercased())_build"))
-            buildDirsToCheck.append(gameDir.appendingPathComponent("\(tid.lowercased())_build"))
+        let candidateRoots = [stagingGameDir, stagingBase, gameDir]
+        for rootDir in candidateRoots {
+            if let tid = game.titleId, !tid.isEmpty {
+                buildDirsToCheck.append(rootDir.appendingPathComponent("\(tid)_build"))
+                buildDirsToCheck.append(rootDir.appendingPathComponent("\(tid.uppercased())_build"))
+                buildDirsToCheck.append(rootDir.appendingPathComponent("\(tid.lowercased())_build"))
+            }
+            buildDirsToCheck.append(rootDir)
         }
-        buildDirsToCheck.append(gameDir)
         
         for bDir in buildDirsToCheck {
             let cacheDir = bDir.appendingPathComponent("shader/cache")

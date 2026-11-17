@@ -609,160 +609,21 @@ public final class UpdateCheckerService {
         }
     }
     
-    /// Relaunches the updated NxNative_Launcher.app bundle and terminates the current process safely
-    public func relaunchLauncher(nxnativePath: String, sourceAppPath: String? = nil) {
+    /// Relaunches the updated NxNative_Launcher.app bundle into its canonical destination and terminates safely.
+    public func relaunchLauncher(
+        nxnativePath: String,
+        sourceAppPath: String? = nil,
+        onErrorBeforeExit: ((String) -> Void)? = nil
+    ) {
         if isRelaunching { return }
         isRelaunching = true
 
-        let fm = FileManager.default
-        let workspaceRoot = nxnativePath.isEmpty
-            ? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("NativePort")
-            : URL(fileURLWithPath: nxnativePath).deletingLastPathComponent()
-        let workspaceBundle = workspaceRoot.appendingPathComponent("NxNative_Launcher.app").path
-        let repoBundle = nxnativePath.isEmpty ? "" : URL(fileURLWithPath: nxnativePath).appendingPathComponent("NxNative_Launcher.app").path
-        let tempStagedBundle = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("NxNative_Launcher_Update.app").path
-        let currentBundle = Bundle.main.bundleURL.path
-        
-        let sourceApp: String
-        if let customSource = sourceAppPath, !customSource.isEmpty, fm.fileExists(atPath: customSource) {
-            sourceApp = customSource
-        } else if let tracked = self.stagedUpdateAppPath, !tracked.isEmpty, fm.fileExists(atPath: tracked) {
-            sourceApp = tracked
-        } else if fm.fileExists(atPath: tempStagedBundle) {
-            sourceApp = tempStagedBundle
-        } else if fm.fileExists(atPath: workspaceBundle) {
-            sourceApp = workspaceBundle
-        } else if !repoBundle.isEmpty && fm.fileExists(atPath: repoBundle) {
-            sourceApp = repoBundle
-        } else {
-            sourceApp = currentBundle
-        }
-        
-        let pid = ProcessInfo.processInfo.processIdentifier
-        let esc: (String) -> String = { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let logDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/nxnative").path
-        try? fm.createDirectory(atPath: logDir, withIntermediateDirectories: true)
-        let logFile = URL(fileURLWithPath: logDir).appendingPathComponent("updater.log").path
-
-        let applicationsBundle = "/Applications/NxNative_Launcher.app"
-        var secondaryTargets: [String] = []
-        if workspaceBundle != currentBundle && workspaceBundle != sourceApp && fm.fileExists(atPath: workspaceBundle) {
-            secondaryTargets.append(workspaceBundle)
-        }
-        if applicationsBundle != currentBundle && applicationsBundle != sourceApp && fm.fileExists(atPath: applicationsBundle) {
-            secondaryTargets.append(applicationsBundle)
-        }
-        let secondaryCopyScript = secondaryTargets.map { target in
-            """
-            replace_bundle \(esc(sourceApp)) \(esc(target)) || true
-            """
-        }.joined(separator: "\n")
-        let cleanupStaged = (sourceApp == tempStagedBundle) ? "rm -rf \(esc(tempStagedBundle)) 2>/dev/null || true" : ""
-
-        let atomicHelper = """
-        replace_bundle() {
-          src="$1"
-          dst="$2"
-          tmp="${dst}.updating.$$"
-          bak="${dst}.backup.$$"
-          rm -rf "$tmp" "$bak" 2>/dev/null || true
-          if ditto "$src" "$tmp" 2>>\(esc(logFile)) || cp -Rf "$src" "$tmp" 2>>\(esc(logFile)); then
-            xattr -dr com.apple.quarantine "$tmp" 2>/dev/null || true
-            if [ -e "$dst" ]; then
-              mv "$dst" "$bak" 2>>\(esc(logFile)) || { rm -rf "$tmp" 2>/dev/null || true; return 1; }
-            fi
-            if mv "$tmp" "$dst" 2>>\(esc(logFile)); then
-              rm -rf "$bak" 2>/dev/null || true
-              xattr -dr com.apple.quarantine "$dst" 2>/dev/null || true
-              echo "[updater] Replaced $dst" >>\(esc(logFile))
-              return 0
-            else
-              [ -e "$bak" ] && mv "$bak" "$dst" 2>/dev/null || true
-              rm -rf "$tmp" 2>/dev/null || true
-              return 1
-            fi
-          fi
-          rm -rf "$tmp" 2>/dev/null || true
-          return 1
-        }
-        """
-
-        let script: String
-        if currentBundle.hasSuffix(".app") && currentBundle != sourceApp && fm.fileExists(atPath: sourceApp) {
-            script = """
-            echo "[updater] Waiting for PID \(pid) to exit..." >>\(esc(logFile))
-            waited=0
-            while kill -0 \(pid) 2>/dev/null; do
-              sleep 0.1
-              waited=$((waited + 1))
-              if [ "$waited" -ge 100 ]; then
-                echo "[updater] PID \(pid) still alive after 10s; sending SIGKILL" >>\(esc(logFile))
-                kill -9 \(pid) 2>/dev/null || true
-                sleep 0.2
-                break
-              fi
-            done
-            \(atomicHelper)
-            xattr -dr com.apple.quarantine \(esc(sourceApp)) 2>/dev/null || true
-            replace_bundle \(esc(sourceApp)) \(esc(currentBundle))
-            \(secondaryCopyScript)
-            \(cleanupStaged)
-            sleep 0.3
-            echo "[updater] Launching \(esc(currentBundle))" >>\(esc(logFile))
-            open -n \(esc(currentBundle)) >>\(esc(logFile)) 2>&1 || open \(esc(currentBundle)) >>\(esc(logFile)) 2>&1
-            """
-        } else {
-            let targetBundle = (currentBundle.hasSuffix(".app") && fm.fileExists(atPath: currentBundle)) ? currentBundle : sourceApp
-            script = """
-            echo "[updater] Waiting for PID \(pid) to exit..." >>\(esc(logFile))
-            waited=0
-            while kill -0 \(pid) 2>/dev/null; do
-              sleep 0.1
-              waited=$((waited + 1))
-              if [ "$waited" -ge 100 ]; then
-                kill -9 \(pid) 2>/dev/null || true
-                sleep 0.2
-                break
-              fi
-            done
-            \(atomicHelper)
-            \(secondaryCopyScript)
-            sleep 0.3
-            echo "[updater] Launching \(esc(targetBundle))" >>\(esc(logFile))
-            open -n \(esc(targetBundle)) >>\(esc(logFile)) 2>&1 || open \(esc(targetBundle)) >>\(esc(logFile)) 2>&1
-            """
-        }
-
-        // Launch fully detached so bundle replacement survives app termination reliably
-        let helperPath = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nxnative_relaunch_\(pid).sh").path
-        let wrappedScript = "#!/bin/sh\n\(script)\nrm -f \(esc(helperPath)) 2>/dev/null || true\n"
-        try? wrappedScript.write(toFile: helperPath, atomically: true, encoding: .utf8)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "nohup /bin/sh \(esc(helperPath)) </dev/null >>\(esc(logFile)) 2>&1 &"]
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try? process.run()
-        
-        DispatchQueue.main.async {
-            // End any attached modal sheets before terminating so AppKit/SwiftUI does not beep or veto quit
-            for window in NSApplication.shared.windows {
-                for sheet in window.sheets {
-                    window.endSheet(sheet)
-                }
-                if let attached = window.attachedSheet {
-                    window.endSheet(attached)
-                }
-            }
-            if NSApplication.shared.modalWindow != nil {
-                NSApplication.shared.abortModal()
-            }
-            NSApplication.shared.terminate(nil)
-            // Bounded hard-exit fallback if any sheet/modal session prevented NSApplication.terminate
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                exit(0)
-            }
+        LauncherSelfUpdater.shared.installAndRelaunch(
+            nxnativePath: nxnativePath,
+            sourceAppPath: sourceAppPath ?? self.stagedUpdateAppPath
+        ) { [weak self] errorMsg in
+            self?.isRelaunching = false
+            onErrorBeforeExit?(errorMsg)
         }
     }
     
@@ -816,7 +677,7 @@ public final class UpdateCheckerService {
         _ = runGitWithStatus(["checkout", "--"] + patchedPaths, in: nxnativePath, timeout: 10.0)
     }
     
-    private func extractGitLabToken(in nxnativePath: String) -> String? {
+    internal func extractGitLabToken(in nxnativePath: String) -> String? {
         if let envTok = ProcessInfo.processInfo.environment["GITLAB_TOKEN"], !envTok.isEmpty {
             return envTok
         }

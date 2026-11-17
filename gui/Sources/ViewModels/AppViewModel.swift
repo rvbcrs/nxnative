@@ -736,9 +736,8 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         let root = SystemDetector.shared.resolveRootDirectory()
         self.defaultInstallPath = root.path
         
-        if let savedLib = UserDefaults.standard.string(forKey: StorageKeys.savedLibraryFolder),
-           FileManager.default.fileExists(atPath: savedLib) {
-            self.libraryFolder = URL(fileURLWithPath: savedLib)
+        if let savedLib = SystemDetector.shared.resolveDirectoryIfAvailable(atPath: UserDefaults.standard.string(forKey: StorageKeys.savedLibraryFolder)) {
+            self.libraryFolder = savedLib
         } else {
             self.libraryFolder = root.appendingPathComponent("Games")
         }
@@ -746,9 +745,11 @@ public final class AppViewModel: ObservableObject, BuildRunnerDelegate, Installe
         if UserDefaults.standard.object(forKey: StorageKeys.savedUseCustomOutput) != nil {
             self.useCustomOutputFolder = UserDefaults.standard.bool(forKey: StorageKeys.savedUseCustomOutput)
         }
-        if let savedOut = UserDefaults.standard.string(forKey: StorageKeys.savedCustomOutputFolder),
-           FileManager.default.fileExists(atPath: savedOut) {
-            self.customOutputFolder = URL(fileURLWithPath: savedOut)
+        if let savedOut = SystemDetector.shared.resolveDirectoryIfAvailable(atPath: UserDefaults.standard.string(forKey: StorageKeys.savedCustomOutputFolder)) {
+            self.customOutputFolder = savedOut
+        }
+        if self.useCustomOutputFolder && self.customOutputFolder == nil {
+            self.useCustomOutputFolder = false
         }
         
         if let savedFps = UserDefaults.standard.object(forKey: StorageKeys.savedShowFps) as? Bool {

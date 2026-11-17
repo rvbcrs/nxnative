@@ -155,15 +155,40 @@ public final class SystemDetector {
     public static let savedStagingPathKey = "NXNative_SavedStagingPath"
     public static let savedAppSupportPathKey = "NXNative_SavedAppSupportPath"
 
-    public func getCustomWorkspaceDirectory() -> URL? {
-        guard let saved = UserDefaults.standard.string(forKey: Self.savedWorkspacePathKey)?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !saved.isEmpty else { return nil }
-        let url = URL(fileURLWithPath: saved, isDirectory: true).standardizedFileURL
+    public func isParentVolumeMounted(for url: URL) -> Bool {
+        let components = url.standardizedFileURL.pathComponents
+        if components.count >= 3, components[1] == "Volumes" {
+            let mountPoint = "/Volumes/\(components[2])"
+            return FileManager.default.fileExists(atPath: mountPoint)
+        }
+        return true
+    }
+
+    /// Returns a standardized directory URL if it exists or can be created on a mounted volume.
+    public func resolveDirectoryIfAvailable(atPath rawPath: String?) -> URL? {
+        guard let trimmed = rawPath?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        let url = URL(fileURLWithPath: trimmed, isDirectory: true).standardizedFileURL
+        let fm = FileManager.default
         var isDir: ObjCBool = false
-        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+        if fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
             return url
         }
+        // Keep honoring the user's configured folder if its volume is mounted even if the folder was cleaned up
+        if !fm.fileExists(atPath: url.path) && isParentVolumeMounted(for: url) {
+            try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+            if fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+                return url
+            }
+        }
         return nil
+    }
+
+    private func resolveCustomDirectory(forKey key: String) -> URL? {
+        resolveDirectoryIfAvailable(atPath: UserDefaults.standard.string(forKey: key))
+    }
+
+    public func getCustomWorkspaceDirectory() -> URL? {
+        resolveCustomDirectory(forKey: Self.savedWorkspacePathKey)
     }
 
     public func saveCustomWorkspaceDirectory(_ url: URL?) {
@@ -176,14 +201,7 @@ public final class SystemDetector {
     }
 
     public func getCustomStagingDirectory() -> URL? {
-        guard let saved = UserDefaults.standard.string(forKey: Self.savedStagingPathKey)?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !saved.isEmpty else { return nil }
-        let url = URL(fileURLWithPath: saved, isDirectory: true).standardizedFileURL
-        var isDir: ObjCBool = false
-        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
-            return url
-        }
-        return nil
+        resolveCustomDirectory(forKey: Self.savedStagingPathKey)
     }
 
     public func saveCustomStagingDirectory(_ url: URL?) {
@@ -196,14 +214,7 @@ public final class SystemDetector {
     }
 
     public func getCustomAppSupportDirectory() -> URL? {
-        guard let saved = UserDefaults.standard.string(forKey: Self.savedAppSupportPathKey)?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !saved.isEmpty else { return nil }
-        let url = URL(fileURLWithPath: saved, isDirectory: true).standardizedFileURL
-        var isDir: ObjCBool = false
-        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
-            return url
-        }
-        return nil
+        resolveCustomDirectory(forKey: Self.savedAppSupportPathKey)
     }
 
     public func saveCustomAppSupportDirectory(_ url: URL?) {
@@ -215,7 +226,48 @@ public final class SystemDetector {
         }
     }
 
-    /// Resolves the true workspace directory (folder containing NxNative_Launcher.app, or ~/NativePort when app folder is in /Applications or read-only)
+    private func inferExternalWorkspaceRoot() -> URL? {
+        let fm = FileManager.default
+        let home = URL(fileURLWithPath: NSHomeDirectory()).standardizedFileURL.path
+        let desktop = URL(fileURLWithPath: home).appendingPathComponent("Desktop").path
+        let downloads = URL(fileURLWithPath: home).appendingPathComponent("Downloads").path
+        let documents = URL(fileURLWithPath: home).appendingPathComponent("Documents").path
+
+        let candidates: [(key: String, requireExternalOrWorkspace: Bool)] = [
+            (Self.savedNxnativePathKey, false),
+            (Self.savedStagingPathKey, false),
+            ("NXNative_SavedLibraryFolder", true),
+            ("NXNative_SavedCustomOutputFolder", true)
+        ]
+
+        for entry in candidates {
+            guard let raw = UserDefaults.standard.string(forKey: entry.key)?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { continue }
+            let url = URL(fileURLWithPath: raw, isDirectory: true).standardizedFileURL
+            guard isParentVolumeMounted(for: url) else { continue }
+            let parent = url.deletingLastPathComponent().standardizedFileURL
+            let p = parent.path
+            guard p != "/", p != "/Volumes", p != home,
+                  !p.hasPrefix("/Applications"), !p.hasPrefix("/System") else {
+                continue
+            }
+            if entry.requireExternalOrWorkspace {
+                let isExternal = p.hasPrefix("/Volumes/")
+                let hasWorkspaceSiblings = fm.fileExists(atPath: parent.appendingPathComponent("nxnative").path) ||
+                                           fm.fileExists(atPath: parent.appendingPathComponent("Staging").path) ||
+                                           fm.fileExists(atPath: parent.appendingPathComponent("NxNative_Data").path)
+                guard isExternal || hasWorkspaceSiblings else { continue }
+            } else {
+                guard p != desktop && p != downloads && p != documents else { continue }
+            }
+            if fm.isWritableFile(atPath: p) {
+                return parent
+            }
+        }
+        return nil
+    }
+
+    /// Resolves the true workspace directory (custom workspace, inferred external drive workspace, folder containing NxNative_Launcher.app, or ~/NativePort fallback)
     public func resolveRootDirectory() -> URL {
         if let custom = getCustomWorkspaceDirectory() {
             return custom
@@ -233,9 +285,10 @@ public final class SystemDetector {
                              bundlePath.hasPrefix("/System/Applications/")
         
         if isSystemAppDir {
-            let homeFallback = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort", isDirectory: true)
-            try? fm.createDirectory(at: homeFallback, withIntermediateDirectories: true)
-            return homeFallback
+            if let inferred = inferExternalWorkspaceRoot() {
+                return inferred
+            }
+            return URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort", isDirectory: true)
         }
         
         if bundleURL.pathExtension.lowercased() == "app" && bundlePath != "/" {
@@ -243,9 +296,10 @@ public final class SystemDetector {
                fm.fileExists(atPath: bundleDir.appendingPathComponent("NxNative_Data").path) {
                 return bundleDir
             }
-            let homeFallback = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort", isDirectory: true)
-            try? fm.createDirectory(at: homeFallback, withIntermediateDirectories: true)
-            return homeFallback
+            if let inferred = inferExternalWorkspaceRoot() {
+                return inferred
+            }
+            return URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort", isDirectory: true)
         }
         
         if fm.fileExists(atPath: bundleDir.appendingPathComponent("nxnative").path) ||
@@ -262,9 +316,10 @@ public final class SystemDetector {
             return bundleDir
         }
         
-        let homeFallback = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort", isDirectory: true)
-        try? fm.createDirectory(at: homeFallback, withIntermediateDirectories: true)
-        return homeFallback
+        if let inferred = inferExternalWorkspaceRoot() {
+            return inferred
+        }
+        return URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("NativePort", isDirectory: true)
     }
 
     /// Canonical default application support directory (~/Library/Application Support/nxnative)
@@ -389,9 +444,9 @@ public final class SystemDetector {
         return dir
     }
 
-    /// Temporary working directory (TMPDIR) for port/compilation located inside ~/NativePort/NxNative_Data/Temp
+    /// Temporary working directory (TMPDIR) for port/compilation located inside the active Staging directory
     public var tempDirectory: URL {
-        let dir = dataRootDirectory.appendingPathComponent("Temp", isDirectory: true)
+        let dir = stagingDirectory.appendingPathComponent(".tmp", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }

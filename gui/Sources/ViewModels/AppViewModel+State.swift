@@ -20,10 +20,13 @@ extension AppViewModel {
         if useCustomOutputFolder, let custom = customOutputFolder {
             return custom
         }
+        if let lib = libraryFolder {
+            return lib
+        }
         if !defaultInstallPath.isEmpty {
             return URL(fileURLWithPath: defaultInstallPath).appendingPathComponent("Games")
         }
-        return URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Applications")
+        return SystemDetector.shared.resolveRootDirectory().appendingPathComponent("Games")
     }
 
     public var availableDiskBytes: Int64? {

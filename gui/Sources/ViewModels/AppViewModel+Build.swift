@@ -31,6 +31,65 @@ extension AppViewModel {
         buildSuccessPath = nil
     }
     
+    /// Prepares a dedicated workspace inside the configured Staging directory with symlinks to the game's files
+    /// (and returns the explicit `--work-dir` path so intermediate `<TitleID>_build` files stay out of the original ROM folder).
+    public static func prepareStagingWorkspace(
+        for sel: SelectableGame,
+        stagingBaseDirectory: URL = SystemDetector.shared.stagingDirectory
+    ) throws -> (gameDirectory: URL, workDirectory: URL?) {
+        let stagingDir = stagingBaseDirectory.appendingPathComponent(sel.sanitizedStagingFolderName, isDirectory: true)
+
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: stagingDir.path) {
+            try fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+        } else {
+            // Clean up stale top-level symlinks only; preserve intermediate *_build, *_survey, and .tmp caches.
+            if let existingItems = try? fm.contentsOfDirectory(at: stagingDir, includingPropertiesForKeys: nil) {
+                for itemURL in existingItems {
+                    let name = itemURL.lastPathComponent
+                    if name == ".tmp" || name.hasSuffix("_build") || name.hasSuffix("_survey") {
+                        continue
+                    }
+                    try? fm.removeItem(at: itemURL)
+                }
+            }
+        }
+
+        var populatedEntries = 0
+        if sel.files.count == 1, let onlyURL = sel.files.first?.url {
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: onlyURL.path, isDirectory: &isDir), isDir.boolValue {
+                let children = try fm.contentsOfDirectory(at: onlyURL, includingPropertiesForKeys: nil)
+                for child in children {
+                    let name = child.lastPathComponent
+                    let ext = child.pathExtension.lowercased()
+                    if name.hasPrefix(".") || name.hasSuffix("_build") || name.hasSuffix("_survey") || ext == "app" || ext == "ipa" {
+                        continue
+                    }
+                    let linkURL = stagingDir.appendingPathComponent(name)
+                    try? fm.removeItem(at: linkURL)
+                    try fm.createSymbolicLink(at: linkURL, withDestinationURL: child)
+                    populatedEntries += 1
+                }
+            }
+        }
+
+        if populatedEntries == 0 {
+            for item in sel.files {
+                let linkURL = stagingDir.appendingPathComponent(item.url.lastPathComponent)
+                try? fm.removeItem(at: linkURL)
+                try fm.createSymbolicLink(at: linkURL, withDestinationURL: item.url)
+                populatedEntries += 1
+            }
+        }
+
+        let normalizedTid = sel.titleId?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let workDir = (normalizedTid?.isEmpty == false)
+            ? stagingDir.appendingPathComponent("\(normalizedTid!)_build", isDirectory: true)
+            : nil
+        return (stagingDir, workDir)
+    }
+
     public func startBuild() {
         guard canStartBuild, let sel = selectedGame, let gameDir = effectiveGameFolder else { return }
         if selectedGameFolder == nil {
@@ -51,11 +110,6 @@ extension AppViewModel {
         buildStages.removeAll()
         logs.removeAll()
         
-        var targetGameDirectory = gameDir
-        let hasSubfolderFiles = sel.files.contains {
-            $0.url.deletingLastPathComponent().standardizedFileURL != gameDir.standardizedFileURL
-        }
-        
         if sel.updateCount > 0 || sel.dlcCount > 0 {
             logs.append(LogEntry(
                 level: .info,
@@ -64,46 +118,23 @@ extension AppViewModel {
         }
         
         if (sel.isSwitch2 || sel.isNup), let firstFile = (sel.baseFile?.url ?? sel.files.first?.url) {
-            targetGameDirectory = firstFile
             let label = sel.isNup ? "NUP container" : "Nintendo Switch 2 package"
             logs.append(LogEntry(level: .info, message: "\(label) identified: '\(firstFile.path)'."))
-        } else if detectedGames.count > 1 || sel.files.count < detectedFiles.count || hasSubfolderFiles {
-            let safeName = sel.name.replacingOccurrences(of: "[^a-zA-Z0-9._-]", with: "_", options: .regularExpression)
-            let stagingDir = SystemDetector.shared.stagingDirectory
-                .appendingPathComponent(safeName)
-            
-            let fm = FileManager.default
-            do {
-                if !fm.fileExists(atPath: stagingDir.path) {
-                    try fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
-                } else {
-                    // Clean up stale file symlinks only to update file references;
-                    // PRESERVE intermediate <id>_build folders and cached shaders so rebuilds are instant.
-                    if let existingItems = try? fm.contentsOfDirectory(at: stagingDir, includingPropertiesForKeys: [.isSymbolicLinkKey, .isDirectoryKey]) {
-                        for itemURL in existingItems {
-                            let name = itemURL.lastPathComponent
-                            if name.hasSuffix("_build") {
-                                continue // Preserve build folder, extraction caches, and compiled shaders!
-                            }
-                            try? fm.removeItem(at: itemURL)
-                        }
-                    }
-                }
-                for item in sel.files {
-                    let linkURL = stagingDir.appendingPathComponent(item.url.lastPathComponent)
-                    if fm.fileExists(atPath: linkURL.path) {
-                        try? fm.removeItem(at: linkURL)
-                    }
-                    try fm.createSymbolicLink(at: linkURL, withDestinationURL: item.url)
-                }
-                targetGameDirectory = stagingDir
-                logs.append(LogEntry(level: .info, message: "Prepared unified build workspace for '\(sel.name)' (\(sel.files.count) files: Base + Updates + DLCs)."))
-            } catch {
-                logs.append(LogEntry(level: .warning, message: "Could not create staging symlinks (\(error.localizedDescription)). Using original directory."))
-            }
+        }
+
+        var targetGameDirectory = gameDir
+        var stagingWorkDir: URL? = nil
+        do {
+            let staged = try Self.prepareStagingWorkspace(for: sel)
+            targetGameDirectory = staged.gameDirectory
+            stagingWorkDir = staged.workDirectory
+            logs.append(LogEntry(level: .info, message: "Prepared staging build workspace for '\(sel.name)' at '\(targetGameDirectory.path)' (\(sel.files.count) source item(s))."))
+        } catch {
+            logs.append(LogEntry(level: .warning, message: "Could not prepare staging workspace (\(error.localizedDescription)). Using original directory."))
         }
         
-        let targetOutDir = repairOverrideOutputFolder ?? (useCustomOutputFolder ? customOutputFolder : URL(fileURLWithPath: defaultInstallPath).appendingPathComponent("Games"))
+        let targetOutDir = repairOverrideOutputFolder ?? appOutputDirectory
+        try? FileManager.default.createDirectory(at: targetOutDir, withIntermediateDirectories: true)
         
         let isAboveThreshold = (platform == .ios && shouldSuggestRomfsSplit)
         let effectiveRomfsSeparate: Bool
@@ -138,6 +169,7 @@ extension AppViewModel {
             prodKeysPath: prodKeysPath,
             platform: platform,
             customOutputFolder: targetOutDir,
+            stagingWorkDirectory: stagingWorkDir,
             appName: resolvedAppName,
             bundleId: bundleId.isEmpty ? nil : bundleId,
             language: selectedLanguage,
@@ -200,6 +232,7 @@ extension AppViewModel {
                 SystemDetector.shared.saveCustomNxnativeDirectory(res.path)
                 self.nxnativePath = res.path
                 self.isNxnativeValid = true
+                self.defaultInstallPath = SystemDetector.shared.resolveRootDirectory().path
                 self.logs.append(LogEntry(level: .success, message: "Core repository path saved: \(res.path)"))
                 refreshEnginePatches()
                 detectMetalToolchain()
@@ -214,6 +247,7 @@ extension AppViewModel {
 
     public func resetNxnativeFolderToDefault() {
         SystemDetector.shared.saveCustomNxnativeDirectory(nil)
+        self.defaultInstallPath = SystemDetector.shared.resolveRootDirectory().path
         detectEnvironment()
         checkForUpdates(force: true)
     }
@@ -253,6 +287,10 @@ extension AppViewModel {
         if panel.runModal() == .OK, let url = panel.url {
             self.customOutputFolder = url
             self.useCustomOutputFolder = true
+            if self.libraryFolder == nil {
+                self.libraryFolder = url
+            }
+            self.defaultInstallPath = SystemDetector.shared.resolveRootDirectory().path
         }
     }
     

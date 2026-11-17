@@ -508,12 +508,14 @@ extension AppViewModel {
         
         if panel.runModal() == .OK, let url = panel.url {
             SystemDetector.shared.saveCustomStagingDirectory(url)
+            self.defaultInstallPath = SystemDetector.shared.resolveRootDirectory().path
             objectWillChange.send()
         }
     }
     
     public func resetStagingFolderToDefault() {
         SystemDetector.shared.saveCustomStagingDirectory(nil)
+        self.defaultInstallPath = SystemDetector.shared.resolveRootDirectory().path
         objectWillChange.send()
     }
 }

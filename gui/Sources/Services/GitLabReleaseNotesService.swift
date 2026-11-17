@@ -8,6 +8,33 @@ public struct GitLabReleasePayload: Codable {
     public let summary: String
     public let categories: [ReleaseHighlightCategory]
     public let fetchedAt: Date
+    public let dmgAssetURL: String?
+    public let sha256AssetURL: String?
+    public let releaseWebURL: String?
+
+    public init(
+        tagName: String,
+        name: String,
+        description: String,
+        releasedAt: String?,
+        summary: String,
+        categories: [ReleaseHighlightCategory],
+        fetchedAt: Date,
+        dmgAssetURL: String? = nil,
+        sha256AssetURL: String? = nil,
+        releaseWebURL: String? = nil
+    ) {
+        self.tagName = tagName
+        self.name = name
+        self.description = description
+        self.releasedAt = releasedAt
+        self.summary = summary
+        self.categories = categories
+        self.fetchedAt = fetchedAt
+        self.dmgAssetURL = dmgAssetURL
+        self.sha256AssetURL = sha256AssetURL
+        self.releaseWebURL = releaseWebURL
+    }
 }
 
 public final class GitLabReleaseNotesService {
@@ -114,6 +141,24 @@ public final class GitLabReleaseNotesService {
             let description = (latest["description"] as? String) ?? ""
             let releasedAt = latest["released_at"] as? String
             let parsed = Self.parseReleaseMarkdown(description, tagName: tagName)
+            let releaseWebURL = (latest["_links"] as? [String: Any])?["self"] as? String
+
+            var dmgAssetURL: String? = nil
+            var sha256AssetURL: String? = nil
+            if let assets = latest["assets"] as? [String: Any],
+               let links = assets["links"] as? [[String: Any]] {
+                for link in links {
+                    let linkName = ((link["name"] as? String) ?? "").lowercased()
+                    let filepath = ((link["filepath"] as? String) ?? "").lowercased()
+                    let direct = (link["direct_asset_url"] as? String) ?? (link["url"] as? String)
+                    guard let resolvedURL = direct, !resolvedURL.isEmpty else { continue }
+                    if sha256AssetURL == nil && (filepath.hasSuffix(".sha256") || linkName.hasSuffix(".sha256") || resolvedURL.lowercased().hasSuffix(".sha256")) {
+                        sha256AssetURL = resolvedURL
+                    } else if dmgAssetURL == nil && (filepath.hasSuffix(".dmg") || resolvedURL.lowercased().hasSuffix(".dmg") || linkName.contains(".dmg")) {
+                        dmgAssetURL = resolvedURL
+                    }
+                }
+            }
 
             let payload = GitLabReleasePayload(
                 tagName: tagName,
@@ -122,11 +167,102 @@ public final class GitLabReleaseNotesService {
                 releasedAt: releasedAt,
                 summary: parsed.summary,
                 categories: parsed.categories,
-                fetchedAt: Date()
+                fetchedAt: Date(),
+                dmgAssetURL: dmgAssetURL,
+                sha256AssetURL: sha256AssetURL,
+                releaseWebURL: releaseWebURL
             )
             self.saveCache(payload)
             completion(payload)
         }.resume()
+    }
+
+    /// Resolves the expected 64-hex SHA-256 digest for `version` via `.dmg.sha256` asset or GitLab Package Registry API.
+    public func fetchExpectedSHA256(
+        for version: String,
+        sha256URL: String?,
+        token: String? = nil,
+        completion: @escaping (String?) -> Void
+    ) {
+        let cleanVer = version.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+        if let shaURLStr = sha256URL, !shaURLStr.isEmpty, let shaURL = URL(string: shaURLStr) {
+            var req = URLRequest(url: shaURL)
+            req.timeoutInterval = 8.0
+            if let token = token, !token.isEmpty {
+                req.addValue(token, forHTTPHeaderField: "PRIVATE-TOKEN")
+            }
+            URLSession.shared.dataTask(with: req) { [weak self] data, response, _ in
+                if let http = response as? HTTPURLResponse, http.statusCode == 200,
+                   let data = data,
+                   let text = String(data: data, encoding: .utf8),
+                   let digest = Self.extractHexSHA256(from: text) {
+                    completion(digest)
+                    return
+                }
+                self?.fetchPackageFileSHA256(version: cleanVer, token: token, completion: completion)
+            }.resume()
+            return
+        }
+        fetchPackageFileSHA256(version: cleanVer, token: token, completion: completion)
+    }
+
+    private func fetchPackageFileSHA256(
+        version: String,
+        token: String?,
+        completion: @escaping (String?) -> Void
+    ) {
+        guard let encodedVer = version.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let pkgListURL = URL(string: "https://gitlab.com/api/v4/projects/88419597/packages?package_name=nxnative-launcher&package_version=\(encodedVer)") else {
+            completion(nil)
+            return
+        }
+        var req = URLRequest(url: pkgListURL)
+        req.timeoutInterval = 6.0
+        if let token = token, !token.isEmpty {
+            req.addValue(token, forHTTPHeaderField: "PRIVATE-TOKEN")
+        }
+        URLSession.shared.dataTask(with: req) { data, response, _ in
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                  let data = data,
+                  let packages = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+                  let pkgId = packages.first?["id"] as? Int,
+                  let filesURL = URL(string: "https://gitlab.com/api/v4/projects/88419597/packages/\(pkgId)/package_files") else {
+                completion(nil)
+                return
+            }
+            var freq = URLRequest(url: filesURL)
+            freq.timeoutInterval = 6.0
+            if let token = token, !token.isEmpty {
+                freq.addValue(token, forHTTPHeaderField: "PRIVATE-TOKEN")
+            }
+            URLSession.shared.dataTask(with: freq) { fdata, fresp, _ in
+                guard let fhttp = fresp as? HTTPURLResponse, fhttp.statusCode == 200,
+                      let fdata = fdata,
+                      let files = try? JSONSerialization.jsonObject(with: fdata) as? [[String: Any]] else {
+                    completion(nil)
+                    return
+                }
+                for f in files {
+                    let fname = ((f["file_name"] as? String) ?? "").lowercased()
+                    if fname.hasSuffix(".dmg"), let sha = f["file_sha256"] as? String, sha.count == 64 {
+                        completion(sha.lowercased())
+                        return
+                    }
+                }
+                completion(nil)
+            }.resume()
+        }.resume()
+    }
+
+    public static func extractHexSHA256(from text: String) -> String? {
+        let pattern = "\\b([0-9a-fA-F]{64})\\b"
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        guard let match = regex.firstMatch(in: text, range: range),
+              let hexRange = Range(match.range(at: 1), in: text) else {
+            return nil
+        }
+        return String(text[hexRange]).lowercased()
     }
 
     // MARK: - Markdown Parser

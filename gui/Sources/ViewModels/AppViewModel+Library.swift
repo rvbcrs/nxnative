@@ -57,6 +57,13 @@ extension AppViewModel {
             searchDirs.append(custom)
         }
         
+        if useCustomOutputFolder, let customOut = customOutputFolder {
+            let stdOut = customOut.standardizedFileURL
+            if !searchDirs.contains(where: { $0.standardizedFileURL.path == stdOut.path }) {
+                searchDirs.append(stdOut)
+            }
+        }
+        
         for folder in nonSwitchGameFolders {
             let std = folder.standardizedFileURL
             if !searchDirs.contains(where: { $0.standardizedFileURL.path == std.path }) {
@@ -113,6 +120,10 @@ extension AppViewModel {
         
         if panel.runModal() == .OK, let url = panel.url {
             self.libraryFolder = url
+            if self.useCustomOutputFolder {
+                self.customOutputFolder = url
+            }
+            self.defaultInstallPath = SystemDetector.shared.resolveRootDirectory().path
             refreshLibrary()
         }
     }
