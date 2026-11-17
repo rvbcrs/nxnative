@@ -337,6 +337,9 @@ extension AppViewModel {
             self?.refreshPrerequisites()
             if success {
                 self?.logs.append(LogEntry(level: .success, message: "Android toolchain installed successfully."))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                    self?.provisioningTick()
+                }
             } else {
                 self?.logs.append(LogEntry(level: .warning, message: "Some Android toolchain packages could not be installed."))
             }

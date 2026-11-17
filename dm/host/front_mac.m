@@ -409,15 +409,123 @@ static void push(void) {
     if (ry > 32767) ry = 32767; else if (ry < -32767) ry = -32767;
     dm_input_set(g_btn, lx, ly, rx, ry);
 }
+#define DM_KEY_MAP_MAX 512
+typedef struct {
+    int enabled;
+    uint64_t a, b, x, y, l, r, zl, zr, plus, minus, ls, rs, dup, ddown, dleft, dright;
+} dm_gp_map;
+static int g_key_map[DM_KEY_MAP_MAX];
+static unsigned short g_mov_up = 13, g_mov_left = 0, g_mov_down = 1, g_mov_right = 2;
+static float g_deadzone = 0.0f;
+static dm_gp_map g_gp_maps[DM_PLAYERS];
+
+static uint64_t parse_gp_btn(NSDictionary *gp, NSString *key, uint64_t fallback) {
+    id v = gp[key];
+    if (![v isKindOfClass:[NSString class]]) return fallback;
+    NSString *s = (NSString *)v;
+    if ([s isEqualToString:@"Home"] || [s isEqualToString:@"Capture"]) return 0;
+    return parse_btn_name(s.UTF8String);
+}
+
+static void apply_gp_dict(dm_gp_map *m, NSDictionary *gp) {
+    if (![gp isKindOfClass:[NSDictionary class]] || gp.count == 0) return;
+    m->enabled = 1;
+    m->a = parse_gp_btn(gp, @"buttonA", DM_BTN_A);
+    m->b = parse_gp_btn(gp, @"buttonB", DM_BTN_B);
+    m->x = parse_gp_btn(gp, @"buttonX", DM_BTN_X);
+    m->y = parse_gp_btn(gp, @"buttonY", DM_BTN_Y);
+    m->l = parse_gp_btn(gp, @"leftShoulder", DM_BTN_L);
+    m->r = parse_gp_btn(gp, @"rightShoulder", DM_BTN_R);
+    m->zl = parse_gp_btn(gp, @"leftTrigger", DM_BTN_ZL);
+    m->zr = parse_gp_btn(gp, @"rightTrigger", DM_BTN_ZR);
+    m->plus = parse_gp_btn(gp, @"buttonMenu", DM_BTN_PLUS);
+    m->minus = parse_gp_btn(gp, @"buttonOptions", DM_BTN_MINUS);
+    m->ls = parse_gp_btn(gp, @"leftThumbstickButton", DM_BTN_LS);
+    m->rs = parse_gp_btn(gp, @"rightThumbstickButton", DM_BTN_RS);
+    m->dup = parse_gp_btn(gp, @"dpad.up", DM_BTN_UP);
+    m->ddown = parse_gp_btn(gp, @"dpad.down", DM_BTN_DOWN);
+    m->dleft = parse_gp_btn(gp, @"dpad.left", DM_BTN_LEFT);
+    m->dright = parse_gp_btn(gp, @"dpad.right", DM_BTN_RIGHT);
+}
+
+static void load_custom_input_mapping(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        for (int i = 0; i < DM_KEY_MAP_MAX; i++) g_key_map[i] = -1;
+        g_key_map[38] = 0;  g_key_map[40] = 1;  g_key_map[32] = 2;  g_key_map[34] = 3;   // J K U I -> A B X Y
+        g_key_map[3] = 4;   g_key_map[5] = 5;                                            // F G -> L3 R3
+        g_key_map[12] = 6;  g_key_map[14] = 7;  g_key_map[6] = 8;   g_key_map[8] = 9;    // Q E Z C -> L R ZL ZR
+        g_key_map[36] = 10; g_key_map[48] = 11;                                          // Return Tab -> + -
+        g_key_map[123] = 12; g_key_map[126] = 13; g_key_map[124] = 14; g_key_map[125] = 15; // Left Up Right Down
+
+        const char *env_map = getenv("DM_INPUT_MAPPING");
+        NSString *envPath = (env_map && *env_map) ? [NSString stringWithUTF8String:env_map] : nil;
+        NSString *bundlePath = [[NSBundle mainBundle] pathForResource:@"input_mapping" ofType:@"json" inDirectory:@"dm"];
+        NSString *appSupPath = [@"~/Library/Application Support/nxnative/input_mapping.json" stringByExpandingTildeInPath];
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSString *targetPath = nil;
+        if (envPath && [fm fileExistsAtPath:envPath]) targetPath = envPath;
+        else if (bundlePath && [fm fileExistsAtPath:bundlePath]) targetPath = bundlePath;
+        else if (appSupPath && [fm fileExistsAtPath:appSupPath]) targetPath = appSupPath;
+        if (!targetPath) return;
+
+        NSData *data = [NSData dataWithContentsOfFile:targetPath];
+        if (!data) return;
+        NSDictionary *dict = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if (![dict isKindOfClass:[NSDictionary class]]) return;
+
+        if ([dict[@"analogDeadzone"] respondsToSelector:@selector(floatValue)]) {
+            float dz = [dict[@"analogDeadzone"] floatValue];
+            if (dz >= 0.0f && dz < 0.95f) g_deadzone = dz;
+        }
+        NSDictionary *mov = dict[@"keyboardMovement"];
+        if ([mov isKindOfClass:[NSDictionary class]]) {
+            if (mov[@"up"]) g_mov_up = [mov[@"up"] unsignedShortValue];
+            if (mov[@"left"]) g_mov_left = [mov[@"left"] unsignedShortValue];
+            if (mov[@"down"]) g_mov_down = [mov[@"down"] unsignedShortValue];
+            if (mov[@"right"]) g_mov_right = [mov[@"right"] unsignedShortValue];
+        }
+        NSDictionary *kb = dict[@"keyboard"];
+        if ([kb isKindOfClass:[NSDictionary class]] && kb.count > 0) {
+            for (int i = 0; i < DM_KEY_MAP_MAX; i++) g_key_map[i] = -1;
+            for (NSString *keyStr in kb) {
+                int code = [keyStr intValue];
+                id val = kb[keyStr];
+                if (code >= 0 && code < DM_KEY_MAP_MAX && [val isKindOfClass:[NSString class]]) {
+                    uint64_t btn = parse_btn_name([(NSString *)val UTF8String]);
+                    if (btn) {
+                        for (int b = 0; b < 16; b++) {
+                            if (btn == (1ull << b)) { g_key_map[code] = b; break; }
+                        }
+                    }
+                }
+            }
+        }
+        const char *disable_remap = getenv("DM_DISABLE_GAMEPAD_REMAP");
+        int remap_off = (disable_remap && !strcmp(disable_remap, "1"));
+        if (!remap_off && (!dict[@"enableGamepadProfile"] || [dict[@"enableGamepadProfile"] boolValue])) {
+            NSDictionary *topGp = dict[@"gamepad"];
+            for (int p = 0; p < DM_PLAYERS; p++) apply_gp_dict(&g_gp_maps[p], topGp);
+            NSDictionary *players = dict[@"players"];
+            if ([players isKindOfClass:[NSDictionary class]]) {
+                for (int p = 0; p < DM_PLAYERS; p++) {
+                    NSDictionary *pDict = players[[NSString stringWithFormat:@"%d", p]];
+                    if (![pDict isKindOfClass:[NSDictionary class]]) continue;
+                    if (pDict[@"enableGamepadProfile"] && ![pDict[@"enableGamepadProfile"] boolValue]) {
+                        g_gp_maps[p].enabled = 0;
+                        continue;
+                    }
+                    apply_gp_dict(&g_gp_maps[p], pDict[@"gamepad"]);
+                }
+            }
+        }
+        LOG("front end: loaded input mapping from %s (profile: %s, deadzone %.2f)", targetPath.UTF8String, [dict[@"name"] isKindOfClass:[NSString class]] ? [dict[@"name"] UTF8String] : "default", g_deadzone);
+    });
+}
+
 static int key_bit(unsigned short code) {
-    switch (code) {
-        case 38: return 0;  case 40: return 1;  case 32: return 2;  case 34: return 3;    // J K U I → A B X Y
-        case 3: return 4;   case 5: return 5;                                            // F G → press stick
-        case 12: return 6;  case 14: return 7;  case 6: return 8;   case 8: return 9;    // Q E Z C → L R ZL ZR
-        case 36: return 10; case 48: return 11;                                          // Return Tab → + −
-        case 123: return 12; case 126: return 13; case 124: return 14; case 125: return 15; // ← ↑ → ↓
-    }
-    return -1;
+    load_custom_input_mapping();
+    return code < DM_KEY_MAP_MAX ? g_key_map[code] : -1;
 }
 // fn held with a letter: the arrow and function keys carry the same modifier flag, so the key must be a letter for this to be a Globe shortcut
 static int fn_shortcut(NSEvent *e) {
@@ -428,6 +536,7 @@ static ctrl_prompt g_cp; static int g_cp_confirm, g_cp_cancel;   // the controll
 static int cp_poll(void);
 static void on_key(NSEvent *e, int down) {
     if (!g_input_on) return;
+    load_custom_input_mapping();
     unsigned short c = e.keyCode;
     if (c == 53 && down && g_cursor_locked) {
         set_cursor_locked(0);
@@ -437,15 +546,18 @@ static void on_key(NSEvent *e, int down) {
         if (down && g_cp.phase == CP_OPEN) { if (c == 53 || c == 40) g_cp_cancel = 1; else if (c == 36 || c == 38) g_cp_confirm = 1; cp_poll(); }
         return;
     }
-    switch (c) { case 13: g_w = down; break; case 0: g_a = down; break; case 1: g_s = down; break; case 2: g_d = down; break; }
-    // An arrow key pressed with Shift held is the right stick until it is released; without Shift, the D-pad. The keyboard had no right stick: a 3D game's camera
-    // could be turned only with a controller (Donkey Kong Bananza)
+    int is_mov = 0;
+    if (c == g_mov_up) { g_w = down; is_mov = 1; }
+    else if (c == g_mov_left) { g_a = down; is_mov = 1; }
+    else if (c == g_mov_down) { g_s = down; is_mov = 1; }
+    else if (c == g_mov_right) { g_d = down; is_mov = 1; }
+    // An arrow key pressed with Shift held is the right stick until it is released; without Shift, the D-pad or bound key.
     int *rs = c == 123 ? &g_rl : c == 126 ? &g_ru : c == 124 ? &g_rr : c == 125 ? &g_rd : NULL;
     if (rs && (down ? (e.modifierFlags & NSEventModifierFlagShift) != 0 : *rs)) { *rs = down; push(); return; }
     int b = key_bit(c);
-    uint64_t m = b >= 0 ? 1ull << b : c == 49 ? DM_BTN_SHAKE : 0;   // Space: shaken while held
+    uint64_t m = b >= 0 ? (1ull << b) : (c == 49 ? DM_BTN_SHAKE : 0);   // Space: shaken only when not explicitly mapped
     g_btn = down ? (g_btn | m) : (g_btn & ~m);
-    if (down && (m || c == 13 || c == 0 || c == 1 || c == 2)) cursor_hide_for_input();   // a key the game takes (WASD: the left stick)
+    if (down && (m || is_mov)) cursor_hide_for_input();   // a key the game takes (movement: the left stick)
     push();
 }
 
@@ -457,7 +569,10 @@ static void on_key(NSEvent *e, int down) {
 static pad_slots g_slots;
 static GCController *g_held[DM_PLAYERS];   // the controller of each slot, kept alive while it holds it (the slot table keys on its pointer)
 static int g_merge, g_kbd_own;
-static int32_t pad_axis(float v) { return (int32_t)(fmaxf(-1.f, fminf(1.f, v)) * DM_STICK_MAX); }
+static int32_t pad_axis(float v) {
+    if (g_deadzone > 0.0f && fabsf(v) < g_deadzone) return 0;
+    return (int32_t)(fmaxf(-1.f, fminf(1.f, v)) * DM_STICK_MAX);
+}
 // A controller's state for player p, GameController or raw HID: a pressed button or a stick past 15% hides the pointer (cursor_hide_for_input), a resting stick's drift does not
 static void pad_set(int p, uint64_t m, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
     const int32_t dead = DM_STICK_MAX * 15 / 100;
@@ -474,14 +589,25 @@ static void pads_motion_changed(GCController *gone);
 static int pad_gc_unread(GCController *c) { return hidpad_gc_unread(c) || jc1_gc_unread(c); }
 static void pad_read(GCExtendedGamepad *g) {
     if (!g_input_on) return;
+    load_custom_input_mapping();
     hq_poll(); if (hq_blocks_input(g_hq.phase)) return;
     int p = g_merge ? 0 : pad_slot_of(&g_slots, (__bridge const void *)g.controller);
     if (p < 0 && (!g_press_to_join || pad_gc_unread(g.controller))) return;   // a controller read from its HID reports: GameController's controller of it stays unread
-    uint64_t m = dm_pad_face(g);   // by position, a Nintendo pad by its labels
+    uint64_t m = 0;
     #define K(btn, bit) if (btn.isPressed) m |= bit
-    K(g.leftShoulder, DM_BTN_L); K(g.rightShoulder, DM_BTN_R); K(g.leftTrigger, DM_BTN_ZL); K(g.rightTrigger, DM_BTN_ZR);
-    K(g.buttonMenu, DM_BTN_PLUS); K(g.buttonOptions, DM_BTN_MINUS); K(g.leftThumbstickButton, DM_BTN_LS); K(g.rightThumbstickButton, DM_BTN_RS);   // nil on pads without them: not pressed
-    K(g.dpad.left, DM_BTN_LEFT); K(g.dpad.up, DM_BTN_UP); K(g.dpad.right, DM_BTN_RIGHT); K(g.dpad.down, DM_BTN_DOWN);
+    int map_slot = (p >= 0 && p < DM_PLAYERS) ? p : 0;
+    if (g_gp_maps[map_slot].enabled) {
+        const dm_gp_map *gm = &g_gp_maps[map_slot];
+        K(g.buttonA, gm->a); K(g.buttonB, gm->b); K(g.buttonX, gm->x); K(g.buttonY, gm->y);
+        K(g.leftShoulder, gm->l); K(g.rightShoulder, gm->r); K(g.leftTrigger, gm->zl); K(g.rightTrigger, gm->zr);
+        K(g.buttonMenu, gm->plus); K(g.buttonOptions, gm->minus); K(g.leftThumbstickButton, gm->ls); K(g.rightThumbstickButton, gm->rs);
+        K(g.dpad.left, gm->dleft); K(g.dpad.up, gm->dup); K(g.dpad.right, gm->dright); K(g.dpad.down, gm->ddown);
+    } else {
+        m = dm_pad_face(g);   // by position, a Nintendo pad by its labels
+        K(g.leftShoulder, DM_BTN_L); K(g.rightShoulder, DM_BTN_R); K(g.leftTrigger, DM_BTN_ZL); K(g.rightTrigger, DM_BTN_ZR);
+        K(g.buttonMenu, DM_BTN_PLUS); K(g.buttonOptions, DM_BTN_MINUS); K(g.leftThumbstickButton, DM_BTN_LS); K(g.rightThumbstickButton, DM_BTN_RS);   // nil on pads without them: not pressed
+        K(g.dpad.left, DM_BTN_LEFT); K(g.dpad.up, DM_BTN_UP); K(g.dpad.right, DM_BTN_RIGHT); K(g.dpad.down, DM_BTN_DOWN);
+    }
     #undef K
     if (p < 0) {   // DM_PAD_PRESS_TO_JOIN=1: it joins at its first button
         GCController *c = g.controller; if (!m || (p = pad_join((__bridge const void *)c, pad_name(c))) < 0) return;
@@ -922,6 +1048,7 @@ int front_ctrl_support(int min, int max) {
     return g_cp_ok;
 }
 static void pads_start(void) {
+    load_custom_input_mapping();
     const char *e = getenv("DM_PAD_MERGE"); g_merge = e && atoi(e);
     e = getenv("DM_KBD_PLAYER"); g_kbd_own = !g_merge && e && !strcmp(e, "own");
     e = getenv("DM_PAD_PRESS_TO_JOIN"); g_press_to_join = !g_merge && e && atoi(e);
@@ -2112,8 +2239,8 @@ void front_run(void (*guest)(void)) {
         // Lifecycle (hle.h / dm.h): focus lost → 2, focus regained → 1; minimized → 3 + audio paused + GPU suspended, restored → resume (followed by focus regained → 1).
         // Input is released when the window stops being key (and when it is minimized) and taken up again when it is key again
         NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
-        [nc addObserverForName:NSWindowDidChangeScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; screen_refresh(win.screen); if (win.screen) g_layer.contentsScale = win.backingScaleFactor; screen_match_apply(); }];
-        [nc addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:nil usingBlock:^(NSNotification *n) { (void)n; screen_refresh(win.screen); }];
+        [nc addObserverForName:NSWindowDidChangeScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; screen_refresh(win.screen ?: NSScreen.mainScreen); if (win.screen) g_layer.contentsScale = win.backingScaleFactor; screen_match_apply(); }];
+        [nc addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:nil usingBlock:^(NSNotification *n) { (void)n; screen_refresh(win.screen ?: NSScreen.mainScreen); }];
         // Entering and leaving fullscreen: the layer is layer-backed, so its frame (and with it the drawable) follows the
         // content view by itself; only the scale factor has to be carried over to the screen the window ended up on. The screen's rate is matched in fullscreen only (screen_match_apply)
         [nc addObserverForName:NSWindowDidEnterFullScreenNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; screen_refresh(win.screen); g_fullscreen = 1; g_layer.contentsScale = win.backingScaleFactor; screen_match_apply(); }];

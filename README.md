@@ -29,7 +29,7 @@
 - [Overview](#overview)
 - [iOS and iPadOS Companion App](#ios-and-ipados-companion-app)
 - [Android Porting Support (`nx2android`)](#android-porting-support-nx2android)
-- [What's New in v2.2.9](#whats-new-in-v229)
+- [What's New in v2.3.0](#whats-new-in-v230)
 - [Supported Games & Hardware Tiers](#supported-games-and-hardware-tiers)
 - [Quick Start & Upgrade Guide](#quick-start-and-upgrade-guide)
 - [Zelda: Ocarina of Time (Switch 2) Optimizations](#zelda-ocarina-of-time-switch-2-optimizations)
@@ -86,6 +86,13 @@ NxNative Launcher integrates [`shirai91/nx2android`](https://github.com/shirai91
    - Requires a Snapdragon (**Adreno** 6xx/7xx/830, with Turnip Vulkan driver support where noted) or Exynos (**Xclipse** RDNA) GPU capable of BC-compressed textures. **Mali** and **PowerVR** GPUs are unsupported. Switch 2 (`0400...` / NUP) packages are currently macOS-only for Android.
 
 ---
+
+## What's New in v2.3.0
+
+- **Controller X/Y/A/B Mapping Fix & `DM_INPUT_MAPPING` Host Support**: Enforces unique 1-to-1 `SwitchButton` bindings in the remapping overlay (`ControllerMappingCalloutOverlay`) to eliminate duplicate command triggers, and restores per-player `DM_INPUT_MAPPING` (`input_mapping.json`) remapping + analog deadzone support in the macOS host (`dm/host/front_mac.m`).
+- **Full Gamepad Navigation Across Modals**: Makes all toggles, sliders, segmented pickers, presets, controller profile slots, iCloud Cross-Save switches, and iOS device/team/storage options across Game Settings and Port Modals individually focusable and controllable via D-Pad, Left/Right, and A/B.
+- **Zelda: Ocarina of Time (`0400486024DEC000`) Motion Blur Hotpatch Fix**: Adds ARM64 instruction-cache invalidation (`sys_icache_invalidate`) to `oot_motion_blur_hotpatch` in `dm/host/loader.c` and updates the bundled OoT engine binary (`dmhost`).
+- **`nx2android` Auto-Updater & Toolchain Sync**: Automatically updates the `nx2android` backend when Android NDK/ADB prerequisites are installed and refreshes compatibility matrices immediately after toolchain provisioning.
 
 ## What's New in v2.2.9
 

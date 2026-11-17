@@ -10,6 +10,7 @@
 #include <limits.h>
 #include <mach-o/getsect.h>
 #include <mach-o/ldsyms.h>
+#include <libkern/OSCacheControl.h>
 #include "hle.h"
 #if TARGET_OS_IPHONE
 #include <mach/mach.h>
@@ -851,6 +852,7 @@ static void oot_motion_blur_hotpatch(module_t *m) {
     uint32_t *site = (uint32_t *)(m->base + 0x25e9ac);
     if (*anchor == 0xf94cfac8u && *site == 0xb5004060u) {
         *site = 0xd503201fu;   // nop: skip aglMotionBlur setup at main+0x25f1b8
+        sys_icache_invalidate(site, sizeof(*site));
         LOG("main: camera motion blur disabled in memory for pre-patched build (DM_OOT_MOTION_BLUR=0)");
     }
 }

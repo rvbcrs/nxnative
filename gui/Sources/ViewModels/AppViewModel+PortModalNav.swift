@@ -6,10 +6,17 @@ extension AppViewModel {
         var indices = [0, 1, 2] // Platform macOS / iOS/iPadOS / Android
         if platform == .ios {
             indices.append(contentsOf: [3, 4]) // Deploy Now / Later
+            if autoDeployToDeviceOnFinish {
+                indices.append(13) // Target iOS Device / Refresh
+                if !DeviceDeploymentService.shared.signingTeams.isEmpty {
+                    indices.append(14) // Signing Team
+                }
+            }
+            indices.append(15) // SSD USB-C Storage toggle
         }
         indices.append(5) // Advanced toggle
         if isPortAdvancedExpanded {
-            indices.append(contentsOf: [6, 7, 8, 9, 10]) // RomFS and toggles
+            indices.append(contentsOf: [6, 7, 8, 9, 10, 16]) // RomFS, toggles, Output folder
         }
         indices.append(contentsOf: [11, 12]) // Cancel / Start Port
         return indices
@@ -85,6 +92,20 @@ extension AppViewModel {
                 portModalFocusIndex = 3
             case 6:
                 autoRomfsSplitLimitGB = max(2.0, autoRomfsSplitLimitGB - 1.0)
+            case 7:
+                showFps.toggle()
+            case 8:
+                keepExtracted.toggle()
+            case 9:
+                allowOtherMetal.toggle()
+            case 10:
+                surveyOnly.toggle()
+            case 13:
+                cycleConnectedIosDevice(step: -1)
+            case 14:
+                cycleIosSigningTeam(step: -1)
+            case 15:
+                NxHubDeploymentService.shared.useExternalStorage.toggle()
             case 12:
                 portModalFocusIndex = 11
             default:
@@ -108,6 +129,20 @@ extension AppViewModel {
                 portModalFocusIndex = 4
             case 6:
                 autoRomfsSplitLimitGB = min(16.0, autoRomfsSplitLimitGB + 1.0)
+            case 7:
+                showFps.toggle()
+            case 8:
+                keepExtracted.toggle()
+            case 9:
+                allowOtherMetal.toggle()
+            case 10:
+                surveyOnly.toggle()
+            case 13:
+                cycleConnectedIosDevice(step: 1)
+            case 14:
+                cycleIosSigningTeam(step: 1)
+            case 15:
+                NxHubDeploymentService.shared.useExternalStorage.toggle()
             case 11:
                 portModalFocusIndex = 12
             default:
@@ -130,6 +165,16 @@ extension AppViewModel {
                 autoDeployToDeviceOnFinish = true
             case 4:
                 autoDeployToDeviceOnFinish = false
+            case 13:
+                if DeviceDeploymentService.shared.connectedDevices.count > 1 {
+                    cycleConnectedIosDevice(step: 1)
+                } else {
+                    DeviceDeploymentService.shared.refreshDevicesAndTeams()
+                }
+            case 14:
+                cycleIosSigningTeam(step: 1)
+            case 15:
+                NxHubDeploymentService.shared.useExternalStorage.toggle()
             case 5:
                 isPortAdvancedExpanded.toggle()
             case 6:
@@ -146,6 +191,8 @@ extension AppViewModel {
                 allowOtherMetal.toggle()
             case 10:
                 surveyOnly.toggle()
+            case 16:
+                selectOutputFolder()
             case 11:
                 gameForPortModal = nil
             case 12:
@@ -161,5 +208,23 @@ extension AppViewModel {
                 break
             }
         }
+    }
+
+    private func cycleConnectedIosDevice(step: Int) {
+        let ds = DeviceDeploymentService.shared
+        let devs = ds.connectedDevices
+        guard !devs.isEmpty else { return }
+        let idx = devs.firstIndex(where: { $0.id == ds.selectedDevice?.id }) ?? 0
+        let next = (idx + step + devs.count) % devs.count
+        ds.selectedDevice = devs[next]
+    }
+
+    private func cycleIosSigningTeam(step: Int) {
+        let ds = DeviceDeploymentService.shared
+        let options: [DeveloperSigningTeam?] = [nil] + ds.signingTeams.map { Optional($0) }
+        guard !options.isEmpty else { return }
+        let idx = options.firstIndex(where: { $0?.id == ds.selectedSigningTeam?.id }) ?? 0
+        let next = (idx + step + options.count) % options.count
+        ds.selectedSigningTeam = options[next]
     }
 }

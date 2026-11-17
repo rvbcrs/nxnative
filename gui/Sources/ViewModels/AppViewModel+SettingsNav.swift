@@ -7,20 +7,33 @@ extension AppViewModel {
     /// Ordered focusable row indices for the active game in GameSettingsSheetView.
     public func settingsModalRows(for game: PortedGame) -> [Int] {
         if game.platform == .nonSwitch {
-            return [1, 6, 11, 12, 8, 9, 10]
+            var rows = [1, 6]
+            if activeSettingsConfig.enableGamepadProfile { rows.append(28) }
+            rows.append(contentsOf: [11, 12, 8, 9, 10])
+            return rows
         }
         let isOot = GameRuntimeConfig.isOotGame(game)
         if game.platform == .ios {
             if iosDeploymentTab == .multiPort {
                 return [8, 9, 10]
             }
-            return isOot
-                ? [0, 2, 3, 4, 5, 13, 7, 11, 12, 8, 9, 10]
-                : [0, 2, 3, 4, 5, 7, 11, 12, 8, 9, 10]
+            var rows = [20, 0, 21, 2, 3, 4, 5]
+            if isOot {
+                if activeSettingsConfig.ootUpscalerMode != "game" { rows.append(22) }
+                rows.append(contentsOf: [23, 24, 25, 26, 27, 13])
+            }
+            rows.append(contentsOf: [7, 11, 12, 8, 9, 10])
+            return rows
         }
-        return isOot
-            ? [0, 1, 2, 3, 4, 5, 13, 6, 7, 11, 12, 8, 9, 10]
-            : [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 8, 9, 10]
+        var rows = [20, 0, 21, 1, 2, 3, 4, 5]
+        if isOot {
+            if activeSettingsConfig.ootUpscalerMode != "game" { rows.append(22) }
+            rows.append(contentsOf: [23, 24, 25, 26, 27, 13])
+        }
+        rows.append(6)
+        if activeSettingsConfig.enableGamepadProfile { rows.append(28) }
+        rows.append(contentsOf: [7, 29, 11, 12, 8, 9, 10])
+        return rows
     }
 
     /// Presents an image picker panel and applies a custom portrait cover for the game.
@@ -82,8 +95,12 @@ extension AppViewModel {
             SoundEffectService.shared.play(.click)
             withAnimation(.easeInOut(duration: 0.15)) {
                 switch settingsModalFocusIndex {
+                case 20:
+                    cycleGamePreset(for: game, isOot: isOot, step: -1)
                 case 0:
                     activeSettingsConfig.enable60FPS.toggle()
+                case 21:
+                    activeSettingsConfig.ootExperimentalFrameGen.toggle()
                 case 1:
                     activeSettingsConfig.enableGameMode.toggle()
                 case 2:
@@ -103,12 +120,28 @@ extension AppViewModel {
                     } else {
                         activeSettingsConfig.enableMetalFXUpscale.toggle()
                     }
+                case 22:
+                    activeSettingsConfig.ootSharpen = max(0.00, round((activeSettingsConfig.ootSharpen - 0.05) * 100) / 100)
+                case 23:
+                    activeSettingsConfig.ootFixedResolution.toggle()
+                case 24:
+                    activeSettingsConfig.ootMicrophone.toggle()
+                case 25:
+                    activeSettingsConfig.ootResolutionPreset = (activeSettingsConfig.ootResolutionPreset == "potato") ? "normal" : "potato"
+                case 26:
+                    activeSettingsConfig.ootGfxScaleTier = (activeSettingsConfig.ootGfxScaleTier - 1 + 3) % 3
+                case 27:
+                    activeSettingsConfig.oot16GBRamMode.toggle()
                 case 13:
                     activeSettingsConfig.ootMotionBlur.toggle()
                 case 6:
+                    activeSettingsConfig.enableGamepadProfile.toggle()
+                case 28:
                     cycleGameControllerProfile(step: -1)
                 case 7:
                     cycleGameLanguage(for: game, step: -1)
+                case 29:
+                    toggleICloudSync(for: game)
                 case 11:
                     settingsModalSubFocusIndex = (settingsModalSubFocusIndex == 0) ? 1 : 0
                 case 12:
@@ -128,8 +161,12 @@ extension AppViewModel {
             SoundEffectService.shared.play(.click)
             withAnimation(.easeInOut(duration: 0.15)) {
                 switch settingsModalFocusIndex {
+                case 20:
+                    cycleGamePreset(for: game, isOot: isOot, step: 1)
                 case 0:
                     activeSettingsConfig.enable60FPS.toggle()
+                case 21:
+                    activeSettingsConfig.ootExperimentalFrameGen.toggle()
                 case 1:
                     activeSettingsConfig.enableGameMode.toggle()
                 case 2:
@@ -149,12 +186,28 @@ extension AppViewModel {
                     } else {
                         activeSettingsConfig.enableMetalFXUpscale.toggle()
                     }
+                case 22:
+                    activeSettingsConfig.ootSharpen = min(1.00, round((activeSettingsConfig.ootSharpen + 0.05) * 100) / 100)
+                case 23:
+                    activeSettingsConfig.ootFixedResolution.toggle()
+                case 24:
+                    activeSettingsConfig.ootMicrophone.toggle()
+                case 25:
+                    activeSettingsConfig.ootResolutionPreset = (activeSettingsConfig.ootResolutionPreset == "potato") ? "normal" : "potato"
+                case 26:
+                    activeSettingsConfig.ootGfxScaleTier = (activeSettingsConfig.ootGfxScaleTier + 1) % 3
+                case 27:
+                    activeSettingsConfig.oot16GBRamMode.toggle()
                 case 13:
                     activeSettingsConfig.ootMotionBlur.toggle()
                 case 6:
+                    activeSettingsConfig.enableGamepadProfile.toggle()
+                case 28:
                     cycleGameControllerProfile(step: 1)
                 case 7:
                     cycleGameLanguage(for: game, step: 1)
+                case 29:
+                    toggleICloudSync(for: game)
                 case 11:
                     settingsModalSubFocusIndex = (settingsModalSubFocusIndex == 0) ? 1 : 0
                 case 12:
@@ -174,8 +227,12 @@ extension AppViewModel {
             SoundEffectService.shared.play(.click)
             withAnimation(.easeInOut(duration: 0.15)) {
                 switch settingsModalFocusIndex {
+                case 20:
+                    cycleGamePreset(for: game, isOot: isOot, step: 1)
                 case 0:
                     activeSettingsConfig.enable60FPS.toggle()
+                case 21:
+                    activeSettingsConfig.ootExperimentalFrameGen.toggle()
                 case 1:
                     activeSettingsConfig.enableGameMode.toggle()
                 case 2:
@@ -199,12 +256,34 @@ extension AppViewModel {
                     } else {
                         activeSettingsConfig.enableMetalFXUpscale.toggle()
                     }
+                case 22:
+                    if activeSettingsConfig.ootSharpen < 0.30 {
+                        activeSettingsConfig.ootSharpen = 0.35
+                    } else if activeSettingsConfig.ootSharpen < 0.45 {
+                        activeSettingsConfig.ootSharpen = 0.50
+                    } else {
+                        activeSettingsConfig.ootSharpen = 0.20
+                    }
+                case 23:
+                    activeSettingsConfig.ootFixedResolution.toggle()
+                case 24:
+                    activeSettingsConfig.ootMicrophone.toggle()
+                case 25:
+                    activeSettingsConfig.ootResolutionPreset = (activeSettingsConfig.ootResolutionPreset == "potato") ? "normal" : "potato"
+                case 26:
+                    activeSettingsConfig.ootGfxScaleTier = (activeSettingsConfig.ootGfxScaleTier + 1) % 3
+                case 27:
+                    activeSettingsConfig.oot16GBRamMode.toggle()
                 case 13:
                     activeSettingsConfig.ootMotionBlur.toggle()
                 case 6:
+                    activeSettingsConfig.enableGamepadProfile.toggle()
+                case 28:
                     cycleGameControllerProfile(step: 1)
                 case 7:
                     cycleGameLanguage(for: game, step: 1)
+                case 29:
+                    toggleICloudSync(for: game)
                 case 11:
                     if settingsModalSubFocusIndex == 0 {
                         selectCustomCover(for: game)
@@ -274,12 +353,43 @@ extension AppViewModel {
         activeSettingsConfig.gameLanguage = options[nextIdx]
     }
 
+    private func cycleGamePreset(for game: PortedGame, isOot: Bool, step: Int) {
+        let presets = GamePresetService.shared.allPresets(for: game)
+        guard !presets.isEmpty else { return }
+        let matchedIdx = presets.firstIndex { preset in
+            activeSettingsConfig.matchesPerformanceSettings(of: preset.config, isOot: isOot)
+        }
+        let nextIdx: Int
+        if let cur = matchedIdx {
+            nextIdx = (cur + step + presets.count) % presets.count
+        } else {
+            nextIdx = (step >= 0) ? 0 : (presets.count - 1)
+        }
+        activeSettingsConfig.applyPerformanceSettings(from: presets[nextIdx].config, isOot: isOot)
+    }
+
+    private func toggleICloudSync(for game: PortedGame) {
+        let saveService = SaveSyncService.shared
+        let next = !saveService.isICloudSyncEnabled(for: game)
+        let cover = GameCoverService.shared.coverImage(for: game)
+        saveService.setICloudSyncEnabled(next, for: game, cover: cover)
+    }
+
     private func cycleGameControllerProfile(step: Int) {
         let profiles = InputProfileManager.shared.profiles
         let options: [String?] = [nil] + profiles.map { $0.id.uuidString }
         guard !options.isEmpty else { return }
-        let currentIdx = options.firstIndex(where: { $0 == activeSettingsConfig.controllerProfileId }) ?? 0
+        let currentVal = activeSettingsConfig.playerProfileIds?["0"] ?? activeSettingsConfig.controllerProfileId
+        let currentIdx = options.firstIndex(where: { $0 == currentVal }) ?? 0
         let nextIdx = (currentIdx + step + options.count) % options.count
-        activeSettingsConfig.controllerProfileId = options[nextIdx]
+        let chosen = options[nextIdx]
+        activeSettingsConfig.controllerProfileId = chosen
+        var map = activeSettingsConfig.playerProfileIds ?? [:]
+        if let chosen {
+            map["0"] = chosen
+        } else {
+            map.removeValue(forKey: "0")
+        }
+        activeSettingsConfig.playerProfileIds = map.isEmpty ? nil : map
     }
 }

@@ -5,9 +5,10 @@ import UniformTypeIdentifiers
 // MARK: - Subviews and Card Helpers for GameSettingsSheetView
 extension GameSettingsSheetView {
     
-    func controllerProfileSection(rowIndex: Int) -> some View {
+    func controllerProfileSection(rowIndex: Int, additionalFocusIndices: [Int] = []) -> some View {
         settingCard(
             rowIndex: rowIndex,
+            additionalFocusIndices: additionalFocusIndices,
             title: viewModel.tr("settings_modal.controller_profile_title"),
             icon: "gamecontroller.fill",
             iconColor: Color(red: 0.58, green: 0.42, blue: 1.0)
@@ -240,12 +241,14 @@ extension GameSettingsSheetView {
     
     func settingCard<Content: View>(
         rowIndex: Int,
+        additionalFocusIndices: [Int] = [],
         title: String,
         icon: String,
         iconColor: Color,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        let isFocused = rowIndex >= 0 && viewModel.settingsModalFocusIndex == rowIndex
+        let isFocused = (rowIndex >= 0 && viewModel.settingsModalFocusIndex == rowIndex)
+            || additionalFocusIndices.contains(viewModel.settingsModalFocusIndex)
         
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
@@ -281,5 +284,28 @@ extension GameSettingsSheetView {
                 viewModel.settingsModalFocusIndex = rowIndex
             }
         }
+    }
+
+    func modalSubRowFocus<Content: View>(
+        rowIndex: Int,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let isSubFocused = viewModel.settingsModalFocusIndex == rowIndex
+        return content()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isSubFocused ? NXTheme.secondary.opacity(0.16) : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(isSubFocused ? NXTheme.secondary : Color.clear, lineWidth: 1.6)
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                viewModel.settingsModalFocusIndex = rowIndex
+            }
+            .id("setting_row_\(rowIndex)")
     }
 }

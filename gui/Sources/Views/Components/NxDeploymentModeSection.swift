@@ -8,9 +8,11 @@ public struct NxDeploymentModeSection: View {
     @ObservedObject private var hubService = NxHubDeploymentService.shared
     @ObservedObject private var deviceService = DeviceDeploymentService.shared
     @State private var isHubInstalled: Bool? = nil
+    public var isStorageToggleFocused: Bool = false
     public var onOpenBatchModal: (() -> Void)? = nil
 
-    public init(onOpenBatchModal: (() -> Void)? = nil) {
+    public init(isStorageToggleFocused: Bool = false, onOpenBatchModal: (() -> Void)? = nil) {
+        self.isStorageToggleFocused = isStorageToggleFocused
         self.onOpenBatchModal = onOpenBatchModal
     }
 
@@ -44,6 +46,17 @@ public struct NxDeploymentModeSection: View {
                     }
                 }
                 .toggleStyle(SwitchToggleStyle(tint: NXTheme.secondary))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(isStorageToggleFocused ? NXTheme.secondary.opacity(0.16) : Color.clear)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(isStorageToggleFocused ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
+                )
+                .id("port_row_15")
             }
 
             Text(L10n.t("nxn_launcher.single_app_notice"))

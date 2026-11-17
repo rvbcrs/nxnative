@@ -3,6 +3,7 @@ import AppKit
 
 public struct GameSettingsSavesSectionView: View {
     public let game: PortedGame
+    public var viewModel: AppViewModel? = nil
     @ObservedObject private var saveService = SaveSyncService.shared
     @ObservedObject private var deviceService = DeviceDeploymentService.shared
 
@@ -10,8 +11,9 @@ public struct GameSettingsSavesSectionView: View {
     @State private var syncStatusText: String? = nil
     @State private var isSyncing: Bool = false
 
-    public init(game: PortedGame) {
+    public init(game: PortedGame, viewModel: AppViewModel? = nil) {
         self.game = game
+        self.viewModel = viewModel
     }
 
     private var titleId: String {
@@ -19,7 +21,8 @@ public struct GameSettingsSavesSectionView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let isICloudFocused = viewModel?.settingsModalFocusIndex == 29
+        return VStack(alignment: .leading, spacing: 12) {
             // MARK: - 1. iCloud Cross-Save Universal Management
             iCloudCrossSaveCard
 
@@ -30,7 +33,15 @@ public struct GameSettingsSavesSectionView: View {
             }
         }
         .padding(14)
-        .nxGlassCard(cornerRadius: 14)
+        .nxGlassCard(cornerRadius: 14, tint: isICloudFocused ? NXTheme.primary.opacity(0.28) : nil)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(isICloudFocused ? AnyShapeStyle(NXTheme.primaryGradient) : AnyShapeStyle(Color.clear), lineWidth: 2.2)
+        )
+        .onTapGesture {
+            viewModel?.settingsModalFocusIndex = 29
+        }
+        .id("setting_row_29")
     }
 
     private var isGameICloudEnabledBinding: Binding<Bool> {

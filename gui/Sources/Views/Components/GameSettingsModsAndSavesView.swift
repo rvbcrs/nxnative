@@ -30,7 +30,7 @@ public struct GameSettingsModsAndSavesView: View {
                     }
                     modsSection
                 }
-                GameSettingsSavesSectionView(game: game)
+                GameSettingsSavesSectionView(game: game, viewModel: viewModel)
             }
         }
         .onAppear {

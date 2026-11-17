@@ -113,11 +113,21 @@ extension AppViewModel {
             return
         }
 
-        // 4. Core Repository auto-update (fetch + fast-forward).
+        // 4. Core Repository auto-update (fetch + fast-forward) + optional nx2android auto-update when Android support is installed.
         let repo = nxnativePath
+        let shouldUpdateNx2Android =
+            (prerequisites.androidNdk.isAvailable || prerequisites.androidAdb.isAvailable) &&
+            (prerequisites.androidNdk.isAvailable ||
+             selectedOnboardingPlatforms.contains(.android) ||
+             Nx2AndroidAutoUpdater.hasLocalInstall(nxnativePath: repo))
+
         isProvisioningBusy = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let result = CoreRepoAutoUpdater.shared.updateIfNeeded(repoPath: repo)
+            let nx2aResult: CoreRepoUpdateResult? = shouldUpdateNx2Android
+                ? Nx2AndroidAutoUpdater.shared.updateIfNeeded(nxnativePath: repo)
+                : nil
+
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.isProvisioningBusy = false
@@ -135,6 +145,22 @@ extension AppViewModel {
                     self.logs.append(LogEntry(level: .info, message: "[Core Repo] Auto-update skipped: \(reason)"))
                 default:
                     break
+                }
+
+                if let nx2aResult = nx2aResult {
+                    switch nx2aResult {
+                    case .updated(let head):
+                        self.logs.append(LogEntry(level: .success, message: "[nx2android] Auto-updated Android backend to \(head)."))
+                        if !self.isLoadingCompatibility {
+                            self.loadCompatibleGames(forceRefresh: true)
+                        }
+                    case .failed(let msg):
+                        self.logs.append(LogEntry(level: .warning, message: "[nx2android] Auto-update failed (will retry with backoff): \(msg.prefix(160))"))
+                    case .skipped(let reason) where reason != "cooldown" && reason != "backoff":
+                        self.logs.append(LogEntry(level: .info, message: "[nx2android] Auto-update skipped: \(reason)"))
+                    default:
+                        break
+                    }
                 }
             }
         }

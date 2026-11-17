@@ -38,7 +38,8 @@ public struct GameSettingsPresetsView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let isFocused = viewModel.settingsModalFocusIndex == 20
+        return VStack(alignment: .leading, spacing: 10) {
             // Header Bar with Icon & Title
             HStack(spacing: 8) {
                 Image(systemName: "wand.and.stars")
@@ -248,7 +249,16 @@ public struct GameSettingsPresetsView: View {
             }
         }
         .padding(12)
-        .nxGlassCard(cornerRadius: 14)
+        .nxGlassCard(cornerRadius: 14, tint: isFocused ? NXTheme.primary.opacity(0.28) : nil)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(isFocused ? AnyShapeStyle(NXTheme.primaryGradient) : AnyShapeStyle(Color.clear), lineWidth: 2.2)
+        )
+        .shadow(color: isFocused ? NXTheme.primary.opacity(0.4) : Color.clear, radius: 8, x: 0, y: 2)
+        .onTapGesture {
+            viewModel.settingsModalFocusIndex = 20
+        }
+        .id("setting_row_20")
         .onAppear {
             refreshUserPresets()
         }

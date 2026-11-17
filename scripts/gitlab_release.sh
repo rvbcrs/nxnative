@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.2.9")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.3.0")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -143,28 +143,28 @@ Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4
 
 ### Highlights and Fixes in {tag_name}
 
-- Live `shirai91/nx2android` Android Compatibility Sync:
-  - Synchronizes the Compatibility browser's Android support matrix directly with [`shirai91/nx2android`](https://github.com/shirai91/nx2android) on refresh and startup (matching Mac and iOS live upstream sync), accurately distinguishing Android-supported titles and merging Android-exclusive `nx2android` ports.
-- Compatibility Platform Filter & Emoji-Free Badges:
-  - Added a dedicated **macOS / iOS / iPadOS / Android** platform filter (`CompatibilityPlatformFilter`) with full controller navigation support and filtered counts in the toolbar.
-  - Removed emojis from compatibility hardware badges across both grid cards and list rows in favor of crisp text and SF Symbols.
-- Automatic Missing Cover Art Discovery:
-  - Proactively searches and caches covers for newly added compatibility titles missing local artwork, adding Nintendo Europe official eShop search (`searching.nintendo-europe.com`), `docs/images/covers` lookup, regional Title ID resolution, Steam library cover fallback, and reactive SwiftUI cover observers.
-- Optional Android Porting Setup & Port Modal UI Polish:
-  - Made Android NDK/ADB toolchain provisioning strictly optional on startup (available anytime via System -> Tools or the Port modal) and streamlined the Port modal platform selector (`macOS`, `iOS/iPadOS`, `Android`) with custom vector icons.
+- Controller X/Y/A/B Remapping Conflict Fix & Restored `DM_INPUT_MAPPING` Support:
+  - Fixed duplicate face-button triggers when remapping X/Y/A/B by enforcing 1-to-1 conflict clearing in `ControllerMappingCalloutOverlay` and guarding against simultaneous raw/action double capture.
+  - Restored per-player `DM_INPUT_MAPPING` (`input_mapping.json`) loading, deadzone scaling, and button/axis/key routing in `dm/host/front_mac.m` while preserving native positional layout when `DM_DISABLE_GAMEPAD_REMAP=1`.
+- Complete Modal Gamepad Navigability (Toggles, Sliders & Selectables):
+  - Made every interactive control in **Game Settings** and **Port Modals** individually focusable and controllable via D-Pad, Left/Right, and A/B — including Presets, 60 FPS, Experimental Frame Generation, all Zelda OoT Enhanced toggles/sliders/tiers, Controller Profile master toggle + P1 profile selector, iCloud Cross-Save, and iOS target device, signing team, USB-C SSD storage, and output folder actions.
+- Zelda: Ocarina of Time (`0400486024DEC000`) Camera Motion Blur Hotpatch Fix:
+  - Added ARM64 instruction-cache invalidation (`sys_icache_invalidate`) after patching `oot_motion_blur_hotpatch` in `dm/host/loader.c` and updated the bundled OoT `dmhost` engine binary.
+- `nx2android` Backend Auto-Updater & Toolchain Refresh:
+  - Added `Nx2AndroidAutoUpdater` to automatically keep `tools/nx2android` synchronized when Android NDK/ADB tools are present and trigger an immediate compatibility refresh after Android toolchain installation.
 
 ---
 
 ### Previous Release Highlights (Last 3 Releases)
+
+- v2.2.9 - Live `nx2android` Compatibility Sync, Platform Filter & Auto Cover Art Discovery:
+  - Synchronized Android compatibility live with `shirai91/nx2android`, added a **macOS / iOS / iPadOS / Android** Compatibility filter with emoji-free badges, automatic missing cover art discovery, and optional Android APK porting setup.
 
 - v2.2.8 - Upstream Engine Sync (`c8744e4f`), Switch 2 Native Mouse, `.xcstrings` Localization & Android Bridge:
   - Merged MSL 3.2 barrier and lazy clear fixes, added Universal Shader Chain Compatibility v2, Switch 2 Native Mouse mode, Camera Motion Blur toggle for Zelda: Ocarina of Time (`0400486024DEC000`), Cloud Sources, and initial `scripts/port_android.py` support.
 
 - v2.2.7 - Isolated OoT Patcher, Self-Updating DMG Relaunch Fix & Save Icon Crash Fix:
   - Strictly isolated `apply_oot_patches.py` to Ocarina of Time builds (`#10`), fixed the in-app updater relaunch deadlock (`#3`), and fixed off-main-thread save folder icon rendering crashes.
-
-- v2.2.6 - Automated Shader Prebuild HUD, Recovery & `--depth zero` Pipeline Fix:
-  - Added real-time shader prebuild progress monitoring, premature exit recovery prompts, one-click optimization in Game Settings, and `--depth zero` offline pipeline support.
 
 ---
 

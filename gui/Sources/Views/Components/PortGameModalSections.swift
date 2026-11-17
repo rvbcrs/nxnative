@@ -341,6 +341,7 @@ public struct PortIosDeployChoiceView: View {
                     
                     VStack(alignment: .leading, spacing: 8) {
                         // Device Selection Row
+                        let isDeviceRowFocused = viewModel.portModalFocusIndex == 13
                         HStack(spacing: 8) {
                             HStack(spacing: 6) {
                                 Image(systemName: "iphone.gen3")
@@ -389,8 +390,20 @@ public struct PortIosDeployChoiceView: View {
                                     .frame(width: 6, height: 6)
                             }
                         }
+                        .padding(4)
+                        .background(isDeviceRowFocused ? NXTheme.secondary.opacity(0.14) : Color.clear)
+                        .cornerRadius(6)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(isDeviceRowFocused ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
+                        )
+                        .onTapGesture {
+                            viewModel.portModalFocusIndex = 13
+                        }
+                        .id("port_row_13")
                         
                         // Signing Team Row
+                        let isTeamRowFocused = viewModel.portModalFocusIndex == 14
                         HStack(spacing: 8) {
                             HStack(spacing: 6) {
                                 Image(systemName: "person.badge.shield.checkmark")
@@ -419,6 +432,17 @@ public struct PortIosDeployChoiceView: View {
                                 .frame(maxWidth: 240)
                             }
                         }
+                        .padding(4)
+                        .background(isTeamRowFocused ? NXTheme.secondary.opacity(0.14) : Color.clear)
+                        .cornerRadius(6)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(isTeamRowFocused ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
+                        )
+                        .onTapGesture {
+                            viewModel.portModalFocusIndex = 14
+                        }
+                        .id("port_row_14")
                     }
                     .padding(8)
                     .background(NXTheme.glassSurfaceElevated.opacity(0.35))
@@ -427,10 +451,13 @@ public struct PortIosDeployChoiceView: View {
 
                 Divider().opacity(0.15)
 
-                NxDeploymentModeSection(onOpenBatchModal: {
-                    viewModel.gameForPortModal = nil
-                    viewModel.openNxDeploymentBatchModal()
-                })
+                NxDeploymentModeSection(
+                    isStorageToggleFocused: viewModel.portModalFocusIndex == 15,
+                    onOpenBatchModal: {
+                        viewModel.gameForPortModal = nil
+                        viewModel.openNxDeploymentBatchModal()
+                    }
+                )
             }
         }
         .onAppear {
@@ -598,6 +625,7 @@ public struct PortAdvancedSettingsView: View {
                     Divider().opacity(0.15)
                     
                     // Output Destination Folder
+                    let isFolderFocused = viewModel.portModalFocusIndex == 16
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -623,7 +651,17 @@ public struct PortAdvancedSettingsView: View {
                         }
                     }
                     .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 4)
+                    .background(isFolderFocused ? NXTheme.secondary.opacity(0.15) : Color.clear)
+                    .cornerRadius(6)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(isFolderFocused ? NXTheme.secondary : Color.clear, lineWidth: 1.5)
+                    )
+                    .onTapGesture {
+                        viewModel.portModalFocusIndex = 16
+                    }
+                    .id("port_row_16")
                 }
                 .padding(10)
                 .background(NXTheme.glassSurfaceElevated.opacity(0.40))

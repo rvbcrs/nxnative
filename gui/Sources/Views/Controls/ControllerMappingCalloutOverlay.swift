@@ -141,37 +141,43 @@ public struct ControllerMappingCalloutOverlay: View {
 
         // Raw element listener (covers all buttons, triggers, stick clicks, D-Pad, menu)
         GameControllerService.shared.onRawElementPressed = { [self] elem in
-            if let targetBtn = self.listeningButton ?? self.viewModel.controlsListeningButton {
-                DispatchQueue.main.async {
-                    self.assignMapping(element: elem, to: targetBtn)
-                    self.listeningButton = nil
-                    self.viewModel.controlsListeningButton = nil
-                    GameControllerService.shared.onRawElementPressed = nil
-                    GameControllerService.shared.onAction = nil
-                    SoundEffectService.shared.play(.click)
-                }
+            guard let targetBtn = self.listeningButton ?? self.viewModel.controlsListeningButton else { return }
+            self.listeningButton = nil
+            self.viewModel.controlsListeningButton = nil
+            GameControllerService.shared.onRawElementPressed = nil
+            GameControllerService.shared.onAction = nil
+            DispatchQueue.main.async {
+                self.assignMapping(element: elem, to: targetBtn)
+                SoundEffectService.shared.play(.click)
             }
         }
 
         // Action fallback listener on GameController
         GameControllerService.shared.onAction = { [self] action in
-            if let targetBtn = self.listeningButton ?? self.viewModel.controlsListeningButton {
-                let mappedElem = self.elementName(for: action)
-                DispatchQueue.main.async {
-                    self.assignMapping(element: mappedElem, to: targetBtn)
-                    self.listeningButton = nil
-                    self.viewModel.controlsListeningButton = nil
-                    GameControllerService.shared.onRawElementPressed = nil
-                    GameControllerService.shared.onAction = nil
-                    SoundEffectService.shared.play(.click)
-                }
+            guard let targetBtn = self.listeningButton ?? self.viewModel.controlsListeningButton else { return }
+            self.listeningButton = nil
+            self.viewModel.controlsListeningButton = nil
+            GameControllerService.shared.onRawElementPressed = nil
+            GameControllerService.shared.onAction = nil
+            let mappedElem = self.elementName(for: action)
+            DispatchQueue.main.async {
+                self.assignMapping(element: mappedElem, to: targetBtn)
+                SoundEffectService.shared.play(.click)
             }
         }
     }
 
     private func assignMapping(element: String, to btn: SwitchButton) {
-        // Remove existing mapping for this element to prevent conflicts
-        profile.gamepadBindings.removeValue(forKey: element)
+        // Enforce 1-to-1 conflict-free mapping: swap if both sides are bound, otherwise clear any previous owner of `btn`.
+        let previousForElement = profile.gamepadBindings[element]
+        let existingOwnersOfTarget = profile.gamepadBindings.filter { $0.value == btn && $0.key != element }.map { $0.key }
+        for oldElem in existingOwnersOfTarget {
+            if let swapped = previousForElement, swapped != btn {
+                profile.gamepadBindings[oldElem] = swapped
+            } else {
+                profile.gamepadBindings.removeValue(forKey: oldElem)
+            }
+        }
         profile.gamepadBindings[element] = btn
         InputProfileManager.shared.updateProfile(profile)
     }

@@ -56,6 +56,7 @@ struct GameSettingsControllerSection: View {
 
         VStack(alignment: .leading, spacing: 12) {
             // Master Toggle: Enable / Disable Gamepad Profiles
+            let isToggleFocused = viewModel.settingsModalFocusIndex == rowIndex
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(isEnabled ? viewModel.tr("settings_modal.gamepad_profile_enabled") : viewModel.tr("settings_modal.gamepad_profile_disabled"))
@@ -70,6 +71,21 @@ struct GameSettingsControllerSection: View {
                     .labelsHidden()
                     .toggleStyle(.switch)
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isToggleFocused ? NXTheme.secondary.opacity(0.16) : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(isToggleFocused ? NXTheme.secondary : Color.clear, lineWidth: 1.6)
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                viewModel.settingsModalFocusIndex = rowIndex
+            }
+            .id("setting_row_\(rowIndex)")
 
             if isEnabled {
                 Divider().background(Color.white.opacity(0.12))
@@ -263,6 +279,19 @@ struct GameSettingsControllerSection: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .nxGlassBar(in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(
+                                    (pIdx == 0 && viewModel.settingsModalFocusIndex == 28) ? NXTheme.secondary : Color.clear,
+                                    lineWidth: 1.6
+                                )
+                        )
+                        .onTapGesture {
+                            if pIdx == 0 {
+                                viewModel.settingsModalFocusIndex = 28
+                            }
+                        }
+                        .id(pIdx == 0 ? "setting_row_28" : "controller_slot_\(pIdx)")
                     }
                 }
             } else {
