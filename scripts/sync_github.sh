@@ -24,9 +24,21 @@ CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
 # Switch to clean github-release branch
 git checkout github-release
 
-# Merge latest main changes
-git merge -X theirs main --no-edit -m "sync: update to latest release" \
-    --author="rennan101us <358336950+rennan101us@users.noreply.github.com>"
+# Synchronize working tree from main without pulling old history
+git checkout main -- .
+# Clean up any untracked or excluded workflow files from github release
+rm -rf .github/workflows
+
+git add -A
+
+if git diff --cached --quiet; then
+    echo "ℹ️  No changes to commit for GitHub (already in sync)."
+else
+    GIT_COMMITTER_NAME="rennan101us" \
+    GIT_COMMITTER_EMAIL="358336950+rennan101us@users.noreply.github.com" \
+    git commit -m "sync: update to latest release" \
+        --author="rennan101us <358336950+rennan101us@users.noreply.github.com>"
+fi
 
 # Push to GitHub main
 echo "==> Pushing clean updates to GitHub..."
