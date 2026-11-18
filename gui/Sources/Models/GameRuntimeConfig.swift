@@ -365,6 +365,14 @@ public struct GameRuntimeConfig: Codable, Equatable {
             dict["DM_LANG"] = lang
         }
         
+        if let g = game {
+            let tid = g.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: g.name)
+            if let tid = tid, !tid.isEmpty,
+               let overlay = ModManagerService.shared.buildRomfsOverlayString(for: tid, appURL: g.url) {
+                dict["DM_ROMFS_OVERLAY"] = overlay
+            }
+        }
+        
         if let g = game, Self.isOotGame(g) {
             for (key, value) in ootEnvironmentEntries() where !value.isEmpty {
                 dict[key] = value
@@ -414,6 +422,11 @@ public struct GameRuntimeConfig: Codable, Equatable {
             lines.append("DM_LANG=\(lang)")
         }
         let isOot = game.map(Self.isOotGame) ?? false
+        if let g = game, let tid = g.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: g.name), !tid.isEmpty {
+            if let overlay = ModManagerService.shared.buildRomfsOverlayString(for: tid, appURL: g.url) {
+                lines.append("DM_ROMFS_OVERLAY=\(overlay)")
+            }
+        }
         if isOot {
             for (key, value) in ootEnvironmentEntries(includeGuestFile: false) where !value.isEmpty {
                 lines.append("\(key)=\(value)")
@@ -606,7 +619,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
                     try? fm.createDirectory(at: appSupDir, withIntermediateDirectories: true)
                     let envFile = appSupDir.appendingPathComponent("env.txt")
                     let existing = try? String(contentsOf: envFile, encoding: .utf8)
-                    let content = mergedEnvContent(existing: existing, isOot: isOot)
+                    let content = mergedEnvContent(existing: existing, isOot: isOot, titleId: tid, appURL: game.url)
                     try? content.write(to: envFile, atomically: true, encoding: .utf8)
                 }
             }
@@ -617,7 +630,7 @@ public struct GameRuntimeConfig: Codable, Equatable {
         if fm.fileExists(atPath: dmDir.path) {
             let bundleEnv = dmDir.appendingPathComponent("env.txt")
             let existing = try? String(contentsOf: bundleEnv, encoding: .utf8)
-            let content = mergedEnvContent(existing: existing, isOot: isOot)
+            let content = mergedEnvContent(existing: existing, isOot: isOot, titleId: resolvedTitleId, appURL: game.url)
             try? content.write(to: bundleEnv, atomically: true, encoding: .utf8)
         }
         
@@ -646,8 +659,8 @@ public struct GameRuntimeConfig: Codable, Equatable {
         }
     }
 
-    private func mergedEnvContent(existing: String?, isOot: Bool = false) -> String {
-        let baseManagedKeys = ["DM_FPS_TARGET", "DM_METAL_HUD", "DM_OPMODE", "DM_RENDER_SCALE", "DM_PRESENT_UPSCALE", "DM_FULLSCREEN", "DM_ENABLE_GAMEPAD_PROFILE", "DM_DISABLE_GAMEPAD_REMAP", "DM_LAUNCHER", "DM_CONTROLLER_PROFILE_ID", "DM_LANG"]
+    private func mergedEnvContent(existing: String?, isOot: Bool = false, titleId: String? = nil, appURL: URL? = nil) -> String {
+        let baseManagedKeys = ["DM_FPS_TARGET", "DM_METAL_HUD", "DM_OPMODE", "DM_RENDER_SCALE", "DM_PRESENT_UPSCALE", "DM_FULLSCREEN", "DM_ENABLE_GAMEPAD_PROFILE", "DM_DISABLE_GAMEPAD_REMAP", "DM_LAUNCHER", "DM_CONTROLLER_PROFILE_ID", "DM_LANG", "DM_ROMFS_OVERLAY"]
         let managedKeys = isOot ? (baseManagedKeys + Self.ootManagedKeys) : baseManagedKeys
         var preservedLines: [String] = []
         if let existing = existing {
@@ -665,6 +678,10 @@ public struct GameRuntimeConfig: Codable, Equatable {
             }
         }
         var outputLines = envFileContent().components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        if let tid = titleId, !tid.isEmpty,
+           let overlay = ModManagerService.shared.buildRomfsOverlayString(for: tid, appURL: appURL) {
+            outputLines.append("DM_ROMFS_OVERLAY=\(overlay)")
+        }
         if isOot {
             for (key, value) in ootEnvironmentEntries() where !value.isEmpty {
                 outputLines.append("\(key)=\(value)")

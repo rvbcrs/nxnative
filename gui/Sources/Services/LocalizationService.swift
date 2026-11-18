@@ -147,4 +147,9 @@ public enum L10n {
     public static func t(_ key: String, _ args: CVarArg...) -> String {
         LocalizationService.shared.format(key: key, arguments: args)
     }
+
+    public static func t(_ key: String, default defVal: String) -> String {
+        let val = LocalizationService.shared.localizedString(for: key)
+        return val == key ? defVal : val
+    }
 }

@@ -27,7 +27,7 @@ echo "==> [1/3] Building production Swift GUI..."
 "$SCRIPT_DIR/build_gui.sh"
 
 # Extract Version from Info.plist
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.3.1")
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "2.3.2")
 TAG_NAME="v$VERSION"
 
 echo "==> Target Version: $TAG_NAME"
@@ -166,30 +166,28 @@ Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4
 
 ### Highlights and Fixes in {tag_name}
 
-- Professional Atomic DMG Self-Updater & Duplicate Bundle Cleanup:
-  - Replaced the legacy git/source rebuild updater with `LauncherSelfUpdater`, streaming `NxNative_Launcher.dmg` from GitLab Releases with live download byte progress.
-  - Verifies SHA-256 (`NxNative_Launcher.dmg.sha256`) and deep bundle code signatures (`codesign --verify --deep --strict`) before installation.
-  - Performs a silent atomic swap (`FileManager.replaceItemAt`) in `/Applications` (with Finder-style privilege prompt fallback only if admin permissions are required), moves stale duplicate `NxNative_Launcher.app` bundles to Trash, and relaunches cleanly via a detached helper.
-- External Drive Workspace, Staging (`--work-dir`) & Output Folder Enforcement (Zelda: OoT & All Formats):
-  - Updated build preparation so all game formats—including Switch 2 `.nup` containers, dump folders (`0400486024DEC000`), and Switch 1 `.nsp`/`.xci` packages—always stage symlinks inside the configured Staging folder and pass `--work-dir` to `build_ipa_from_nsp.py` instead of creating `<TitleID>_build` in the original ROM directory.
-  - Unified `appOutputDirectory` resolution (`customOutputFolder` -> `libraryFolder` -> `<workspace>/Games`) with non-nil fallback protection so finished `.app` and `.ipa` builds always land in the configured Games output folder.
-  - Prevented unwanted `~/NativePort` creation in the user's home folder when running from `/Applications` with directories configured on an external drive by inferring the external workspace root and routing `TMPDIR` (`tempDirectory`) inside `<stagingDirectory>/.tmp`.
-- Accurate Play Time Tracking, Live Session Checkpointing & Historical Session Recovery:
-  - Fixed termination observer registration in `AppViewModel+GameLaunch.swift` to listen on `NSWorkspace.shared.notificationCenter` rather than `NotificationCenter.default`, ensuring play time is recorded whenever a game exits.
-  - Added live 15-second session heartbeat checkpointing (`startSession` / `endSession`), local `playtime.json` persistence in `Application Support` (alongside iCloud & `UserDefaults`), and one-time historical play time reconstruction from existing save, backup, PSO, and log timestamps.
+- Universal Switch Mod Compatibility (RomFS / LayeredFS Overlay & Zero Re-Porting):
+  - Added native LayeredFS RomFS mod overlay support matching standard Nintendo Switch modding workflows (Atmosphere / nx2apple parity).
+  - Multi-Directory Mod Scanning: Automatically scans and aggregates mods across `<ROM>/NxNative_Data/mods`, `~/Documents/games/<TitleID>/mods`, `~/Library/Application Support/nxnative/<TitleID>/mods`, and bundled app resources (`Contents/Resources/mods`).
+  - Deep Archive & Atmosphere Layout Resolution: Seamlessly resolves Atmosphere folder structures (`atmosphere/contents/<TitleID>/romfs`), nested zip archives (such as GameBanana mod packages), and loose asset folders, drilling down to find the true RomFS asset root and exefs patches.
+  - Zero Re-Porting & Real-Time Disk Persistence: Dynamically constructs and injects `DM_ROMFS_OVERLAY` at launch, while synchronizing changes immediately into `env.txt` so mods take effect whether launched through NxNative Launcher or directly via macOS Finder.
+  - Apple Liquid Glass Mod Manager UI: Dedicated Mods panel integrated into Game Settings (`GameSettingsModsAndSavesView.swift`) featuring one-click "Install Mod..." file picker, Drag & Drop (`.onDrop`) installation for `.zip` files and folders, active state toggles, RomFS/exefs status badges, and deletion controls.
+  - Verified Compatibility: Validated with GameBanana Mod #737074 (*DualSense/Xbox/Steam Deck UI* for *The Legend of Zelda: Ocarina of Time* Switch 2 `0400486024DEC000`), accurately replacing UI textures in real time.
 
 ---
 
 ### Previous Release Highlights (Last 3 Releases)
+
+- v2.3.1 - Professional Atomic DMG Self-Updater, Staging & External Workspace Enforcement, Play Time Tracking:
+  - Replaced legacy git/source rebuild updater with `LauncherSelfUpdater` streaming `NxNative_Launcher.dmg` from GitLab Releases with live byte progress, SHA-256 validation, and silent atomic swap.
+  - Enforced staging (`--work-dir`) and unified output folder resolution across external drives, preventing unwanted home directory workspace clutter.
+  - Implemented live 15-second session heartbeat checkpointing, local `playtime.json` persistence, and historical play time reconstruction.
 
 - v2.3.0 - Controller X/Y/A/B Remapping Fix, Restored `DM_INPUT_MAPPING`, Full Modal Gamepad Navigation & OoT Motion Blur Hotpatch Fix:
   - Enforced 1-to-1 X/Y/A/B remapping conflict clearing, restored `DM_INPUT_MAPPING` loading in `dm/host/front_mac.m`, added full D-Pad/A/B navigation across Game Settings and Port Modals, fixed ARM64 icache invalidation for OoT's motion blur hotpatch, and added `Nx2AndroidAutoUpdater`.
 
 - v2.2.9 - Live `nx2android` Compatibility Sync, Platform Filter & Auto Cover Art Discovery:
   - Synchronized Android compatibility live with `shirai91/nx2android`, added a **macOS / iOS / iPadOS / Android** Compatibility filter with emoji-free badges, automatic missing cover art discovery, and optional Android APK porting setup.
-
-- v2.2.8 - Upstream Engine Sync (`c8744e4f`), Switch 2 Native Mouse, `.xcstrings` Localization & Android Bridge:
-  - Merged MSL 3.2 barrier and lazy clear fixes, added Universal Shader Chain Compatibility v2, Switch 2 Native Mouse mode, Camera Motion Blur toggle for Zelda: Ocarina of Time (`0400486024DEC000`), Cloud Sources, and initial `scripts/port_android.py` support.
 
 ---
 

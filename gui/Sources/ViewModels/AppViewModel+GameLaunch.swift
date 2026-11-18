@@ -89,6 +89,18 @@ extension AppViewModel {
             env["NXNATIVE_DATA_DIR"] = SystemDetector.shared.appSupportDirectory.path
             env["NXNATIVE_LOGS_DIR"] = SystemDetector.shared.logsDirectory.path
             env["TMPDIR"] = SystemDetector.shared.tempDirectory.path
+
+            // Ensure RomFS Mod Overlay is set and logged
+            if let tid = game.titleId ?? CompatibilityService.shared.findTitleId(forGameTitle: game.name), !tid.isEmpty {
+                if env["DM_ROMFS_OVERLAY"] == nil,
+                   let overlay = ModManagerService.shared.buildRomfsOverlayString(for: tid, appURL: game.url) {
+                    env["DM_ROMFS_OVERLAY"] = overlay
+                }
+            }
+            if let overlay = env["DM_ROMFS_OVERLAY"], !overlay.isEmpty {
+                let layers = overlay.components(separatedBy: ":")
+                self?.logs.append(LogEntry(level: .info, message: "Applied RomFS Mod Overlay (\(layers.count) active layer\(layers.count > 1 ? "s" : ""))."))
+            }
             if GameRuntimeConfig.isOotGame(game) {
                 let ramModeLabel = config.oot16GBRamMode ? "16GB Mode" : "Standard RAM"
                 let fgLabel = config.ootExperimentalFrameGen ? ", Frame Blend 60/120Hz (maxK=\(config.ootFrameGenMaxK))" : ""
