@@ -213,7 +213,7 @@ build_app_bundle() {
         </dict>
         <dict>
             <key>CFBundleTypeName</key>
-            <string>Nintendo Switch Game Package</string>
+            <string>NS Game Package</string>
             <key>CFBundleTypeRole</key>
             <string>Viewer</string>
             <key>LSHandlerRank</key>

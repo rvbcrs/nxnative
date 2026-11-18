@@ -27,7 +27,7 @@ To ensure the integrity of the codebase:
 
 3. **CI/CD Security Gatekeeper**:
    - Every Merge Request triggers automated checks:
-     - **Clean-Room Verification**: Validates that no proprietary Nintendo keys (`prod.keys`, `title.keys`), ROM dumps (`.nsp`, `.xci`), or copyrighted binary assets are included.
+     - **Clean-Room Verification**: Validates that no proprietary console keys (`keys`), ROM dumps (`.nsp`, `.xci`), or copyrighted binary assets are included.
      - **Secret Detection**: Scans for leaked personal access tokens, API credentials, or certificates.
      - **Code Injection Scanner**: Audits scripts and shell invocations against malicious payload patterns (`curl | bash`, base64 eval, suspicious external connections).
 

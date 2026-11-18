@@ -166,13 +166,13 @@ Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4
 
 ### Highlights and Fixes in {tag_name}
 
-- Universal Switch Mod Compatibility (RomFS / LayeredFS Overlay & Zero Re-Porting):
-  - Added native LayeredFS RomFS mod overlay support matching standard Nintendo Switch modding workflows (Atmosphere / nx2apple parity).
+- Universal NS Mod Compatibility (RomFS / LayeredFS Overlay & Zero Re-Porting):
+  - Added native LayeredFS RomFS mod overlay support matching standard NS modding workflows (Atmosphere / LayeredFS parity).
   - Multi-Directory Mod Scanning: Automatically scans and aggregates mods across `<ROM>/NxNative_Data/mods`, `~/Documents/games/<TitleID>/mods`, `~/Library/Application Support/nxnative/<TitleID>/mods`, and bundled app resources (`Contents/Resources/mods`).
   - Deep Archive & Atmosphere Layout Resolution: Seamlessly resolves Atmosphere folder structures (`atmosphere/contents/<TitleID>/romfs`), nested zip archives (such as GameBanana mod packages), and loose asset folders, drilling down to find the true RomFS asset root and exefs patches.
   - Zero Re-Porting & Real-Time Disk Persistence: Dynamically constructs and injects `DM_ROMFS_OVERLAY` at launch, while synchronizing changes immediately into `env.txt` so mods take effect whether launched through NxNative Launcher or directly via macOS Finder.
   - Apple Liquid Glass Mod Manager UI: Dedicated Mods panel integrated into Game Settings (`GameSettingsModsAndSavesView.swift`) featuring one-click "Install Mod..." file picker, Drag & Drop (`.onDrop`) installation for `.zip` files and folders, active state toggles, RomFS/exefs status badges, and deletion controls.
-  - Verified Compatibility: Validated with GameBanana Mod #737074 (*DualSense/Xbox/Steam Deck UI* for *The Legend of Zelda: Ocarina of Time* Switch 2 `0400486024DEC000`), accurately replacing UI textures in real time.
+  - Verified Compatibility: Validated with GameBanana Mod #737074 (*DualSense/Xbox/Steam Deck UI* for Title `0400486024DEC000`), accurately replacing UI textures in real time.
 
 ---
 
@@ -183,8 +183,8 @@ Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4
   - Enforced staging (`--work-dir`) and unified output folder resolution across external drives, preventing unwanted home directory workspace clutter.
   - Implemented live 15-second session heartbeat checkpointing, local `playtime.json` persistence, and historical play time reconstruction.
 
-- v2.3.0 - Controller X/Y/A/B Remapping Fix, Restored `DM_INPUT_MAPPING`, Full Modal Gamepad Navigation & OoT Motion Blur Hotpatch Fix:
-  - Enforced 1-to-1 X/Y/A/B remapping conflict clearing, restored `DM_INPUT_MAPPING` loading in `dm/host/front_mac.m`, added full D-Pad/A/B navigation across Game Settings and Port Modals, fixed ARM64 icache invalidation for OoT's motion blur hotpatch, and added `Nx2AndroidAutoUpdater`.
+- v2.3.0 - Controller X/Y/A/B Remapping Fix, Restored `DM_INPUT_MAPPING`, Full Modal Gamepad Navigation & Title 0400486024DEC000 Motion Blur Hotpatch Fix:
+  - Enforced 1-to-1 X/Y/A/B remapping conflict clearing, restored `DM_INPUT_MAPPING` loading in `dm/host/front_mac.m`, added full D-Pad/A/B navigation across Game Settings and Port Modals, fixed ARM64 icache invalidation for Title 0400486024DEC000 motion blur hotpatch, and added `Nx2AndroidAutoUpdater`.
 
 - v2.2.9 - Live `nx2android` Compatibility Sync, Platform Filter & Auto Cover Art Discovery:
   - Synchronized Android compatibility live with `shirai91/nx2android`, added a **macOS / iOS / iPadOS / Android** Compatibility filter with emoji-free badges, automatic missing cover art discovery, and optional Android APK porting setup.
@@ -195,8 +195,8 @@ Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4
 
 #### First-Time Setup (New Port):
 1. Download {dmg_name}, open it, and drag NxNative_Launcher.app into `/Applications` (or your NativePort folder).
-2. Open NxNative Launcher and complete the Onboarding Wizard to verify tools and Switch keys.
-3. Open the Port tab, select your legally dumped game directory (`.nsp`/`.xci` for Switch 1 or unpacked/NUP folder for Switch 2), choose `macOS`, `iOS/iPadOS`, or `Android`, and start porting.
+2. Open NxNative Launcher and complete the Onboarding Wizard to verify tools and NS keys.
+3. Open the Port tab, select your legally dumped game directory (`.nsp`/`.xci` for NS 1 or unpacked/NUP folder for NS 2), choose `macOS`, `iOS/iPadOS`, or `Android`, and start porting.
 4. Launch directly from your Library with mouse, keyboard, or game controller.
 
 #### Existing Setup (Previously Ported `.app` / `.ipa` - No Re-Port Needed):
@@ -208,7 +208,7 @@ Official native Apple Silicon release for macOS 26.6+ (Tahoe) with Apple Metal 4
 
 ### Game Preservation Notice ("for those who come after")
 
-NxNative Launcher is an anti-piracy project strictly intended for software preservation, interoperability (DMCA 1201(f)), and educational research. It does not distribute, host, or link to any copyrighted Nintendo games, ROMs, firmware, or encryption keys (`prod.keys`), and only works with files legally dumped from your own console."""
+NxNative Launcher is an anti-piracy project strictly intended for software preservation, interoperability (DMCA 1201(f)), and educational research. It does not distribute, host, or link to any copyrighted proprietary games, ROMs, firmware, or encryption keys (`keys`), and only works with files legally dumped from your own hardware."""
 
 rel_url = f"https://gitlab.com/api/v4/projects/{project_id}/releases"
 encoded_tag = urllib.parse.quote(tag_name, safe="")

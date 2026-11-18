@@ -10,17 +10,18 @@
 
 <div align="center">
   <p align="center">
-    <img src="docs/images/logo.png" width="140" alt="NxNative Launcher Official Logo" />
+    <img src="docs/images/logo.png" width="140" alt="NxNative Launcher Logo" />
   </p>
-  <h1 align="center">NxNative Launcher (NativePort)</h1>
+  <h1 align="center">NxNative Launcher</h1>
   <p align="center">
-    <strong>Apple Liquid Glass macOS, iOS/iPadOS &amp; Android Launcher for <code>nxnative</code> &amp; <code>nx2android</code></strong><br>
-    Native ARM64 Nintendo Switch 1 &amp; 2 recompiled games on <strong>Apple Silicon (<code>macOS 26.6+ Tahoe</code> &amp; <code>iOS 26.0+ / iPadOS 26.0+</code>)</strong> powered by <strong>Apple Metal 4</strong>, plus native <strong>Android APK</strong> porting powered by <strong>Vulkan</strong>
+    <strong>AOT binary translation &amp; runtime for ARM64</strong><br>
+    Apple Liquid Glass macOS, iOS/iPadOS &amp; Android Launcher for <code>nxnative</code> &amp; <code>nx2android</code><br>
+    Native ARM64 NS 1 &amp; 2 recompiled software on <strong>Apple Silicon (<code>macOS 26.6+ Tahoe</code> &amp; <code>iOS 26.0+ / iPadOS 26.0+</code>)</strong> powered by <strong>Apple Metal 4</strong>, plus native <strong>Android APK</strong> runtime powered by <strong>Vulkan</strong>
   </p>
 </div>
 
 > [!IMPORTANT]
-> **Disclaimer**: NxNative Launcher is an **anti-piracy** project. It does **not** distribute, host, or link to any Nintendo game, firmware, or encryption keys (`prod.keys`), and it never will. It only works with games and keys that you legally dumped yourself from your own console. Piracy is not supported. This project is not affiliated with or endorsed by Nintendo.
+> **Disclaimer**: NxNative Launcher is an **anti-piracy** research and software preservation project. It does **not** distribute, host, or link to any proprietary game software, firmware, or system keys (`keys`), and it never will. It only works with software and keys that you legally dumped yourself from your own hardware. Piracy is not supported. This project is independent and is not affiliated with or endorsed by console manufacturers.
 
 ---
 
@@ -32,7 +33,7 @@
 - [What's New in v2.3.0](#whats-new-in-v230)
 - [Supported Games & Hardware Tiers](#supported-games-and-hardware-tiers)
 - [Quick Start & Upgrade Guide](#quick-start-and-upgrade-guide)
-- [Zelda: Ocarina of Time (Switch 2) Optimizations](#zelda-ocarina-of-time-switch-2-optimizations)
+- [Action-Adventure Profile (0400486024DEC000) Optimizations](#action-adventure-profile-0400486024dec000-optimizations)
 - [Zero-Hang Launcher Architecture](#zero-hang-launcher-architecture)
 - [Project Structure](#project-structure)
 - [Acknowledgements & Legal Notice](#acknowledgements-and-legal-notice)
@@ -60,7 +61,7 @@ Alongside macOS, **NxNative includes a native companion app (`frontend-ios` / `D
 ### How the iOS & iPadOS App Works
 
 1. **Standalone Game IPA or Multi-Game Console Hub (`DmShell`)**:
-   - Port titles from the macOS Launcher in either mode: build a self-contained **standalone per-game `.ipa`** or deploy the unified **Console Hub (`DmShell`)**, where ported Switch titles appear as embedded frameworks in a single console-style library complete with promotional artwork, game states, and Quick Play.
+   - Port titles from the macOS Launcher in either mode: build a self-contained **standalone per-game `.ipa`** or deploy the unified **Console Hub (`DmShell`)**, where ported NS titles appear as embedded frameworks in a single console-style library complete with promotional artwork, game states, and Quick Play.
 2. **High-Speed USB AFC RomFS Transfer & Identity Verification**:
    - To avoid slow multi-gigabyte `.ipa` installations, large game **RomFS data is streamed directly over USB via Apple File Conduit (`afcclient` / `libimobiledevice`)** into the app's `Documents` sandbox, guarded by cryptographic identity verification (`RomfsIdentityVerifier`) and on-device caching so verified data is never re-copied needlessly.
 3. **Automated IPA Health Check & Deployment (`devicectl` / AltServer)**:
@@ -83,7 +84,7 @@ NxNative Launcher integrates [`shirai91/nx2android`](https://github.com/shirai91
 3. **Live `nx2android` Compatibility Sync**:
    - The **Compatibility** tab fetches live updates from both [`seedds/nxnative`](https://github.com/seedds/nxnative) (macOS / iOS / iPadOS) and [`shirai91/nx2android`](https://github.com/shirai91/nx2android) (Android), and lets you filter games across **macOS**, **iOS**, **iPadOS**, and **Android**.
 4. **Supported Android Hardware**:
-   - Requires a Snapdragon (**Adreno** 6xx/7xx/830, with Turnip Vulkan driver support where noted) or Exynos (**Xclipse** RDNA) GPU capable of BC-compressed textures. **Mali** and **PowerVR** GPUs are unsupported. Switch 2 (`0400...` / NUP) packages are currently macOS-only for Android.
+   - Requires a Snapdragon (**Adreno** 6xx/7xx/830, with Turnip Vulkan driver support where noted) or Exynos (**Xclipse** RDNA) GPU capable of BC-compressed textures. **Mali** and **PowerVR** GPUs are unsupported. NS 2 (`0400...` / NUP) packages are currently macOS-only for Android.
 
 ---
 
@@ -91,44 +92,44 @@ NxNative Launcher integrates [`shirai91/nx2android`](https://github.com/shirai91
 
 - **Controller X/Y/A/B Mapping Fix & `DM_INPUT_MAPPING` Host Support**: Enforces unique 1-to-1 `SwitchButton` bindings in the remapping overlay (`ControllerMappingCalloutOverlay`) to eliminate duplicate command triggers, and restores per-player `DM_INPUT_MAPPING` (`input_mapping.json`) remapping + analog deadzone support in the macOS host (`dm/host/front_mac.m`).
 - **Full Gamepad Navigation Across Modals**: Makes all toggles, sliders, segmented pickers, presets, controller profile slots, iCloud Cross-Save switches, and iOS device/team/storage options across Game Settings and Port Modals individually focusable and controllable via D-Pad, Left/Right, and A/B.
-- **Zelda: Ocarina of Time (`0400486024DEC000`) Motion Blur Hotpatch Fix**: Adds ARM64 instruction-cache invalidation (`sys_icache_invalidate`) to `oot_motion_blur_hotpatch` in `dm/host/loader.c` and updates the bundled OoT engine binary (`dmhost`).
+- **Title Profile (`0400486024DEC000`) Motion Blur Hotpatch Fix**: Adds ARM64 instruction-cache invalidation (`sys_icache_invalidate`) to `oot_motion_blur_hotpatch` in `dm/host/loader.c` and updates the bundled profile engine binary (`dmhost`).
 - **`nx2android` Auto-Updater & Toolchain Sync**: Automatically updates the `nx2android` backend when Android NDK/ADB prerequisites are installed and refreshes compatibility matrices immediately after toolchain provisioning.
 
 ## What's New in v2.2.9
 
 - **Live `nx2android` Compatibility Sync & Platform Filter**: Synchronizes Android compatibility directly with [`shirai91/nx2android`](https://github.com/shirai91/nx2android) alongside `seedds/nxnative`, adds a **macOS / iOS / iPadOS / Android** platform filter on the Compatibility screen, and cleans up compatibility badges without emojis.
-- **Automatic Missing Cover Art Discovery**: Automatically searches and caches missing game covers for newly added compatibility titles using official Nintendo eShop search (`searching.nintendo-europe.com`), `docs/images/covers`, and Steam store library fallback.
+- **Automatic Missing Cover Art Discovery**: Automatically searches and caches missing covers for newly added compatibility titles using public title database metadata search, `docs/images/covers`, and Steam store library fallback.
 - **Optional Android APK Porting (`nx2android`)**: Adds optional Android NDK/ADB provisioning in System Settings and unified macOS / iOS/iPadOS / Android platform selection in the Port modal (`scripts/port_android.py`).
-- **Upstream Engine & OoT Updates**: Includes `seedds/nxnative` MSL 3.2 barrier and texture alias fixes, Universal Shader Chain Compatibility v2, Switch 2 Native Mouse mode, and per-game Camera Motion Blur toggle for Zelda: Ocarina of Time (`0400486024DEC000`).
+- **Upstream Engine & Profile Updates**: Includes `seedds/nxnative` MSL 3.2 barrier and texture alias fixes, Universal Shader Chain Compatibility v2, NS 2 Native Mouse mode, and per-game Camera Motion Blur toggle for Title `0400486024DEC000`.
 - **Guided Onboarding Wizard & Direct DMG Auto-Updater**: Checks prerequisites on first launch and installs GitLab `.dmg` updates automatically with animated Liquid Glass progress and relaunch.
 
 ---
 
 ## Supported Games and Hardware Tiers
 
-NxNative currently tracks **155 tested game profiles** (`149 NVN`, `3 OpenGL`, `4 Vulkan`) across Nintendo Switch 1 and Nintendo Switch 2.
+NxNative currently tracks **155 tested game profiles** (`149 NVN`, `3 OpenGL`, `4 Vulkan`) across NS 1 and NS 2.
 
 | Memory Tier | Mac Hardware | iPhone / iPad Hardware | Playable Catalog |
 | :--- | :--- | :--- | :--- |
 | **4 GB Tier** | Any Apple Silicon (M1+) | iPhone 15 Pro+ / iPad M1+ (8 GB) | 37 titles |
 | **8 GB Tier** | M1 / M2 / M3 / M4 (8–16 GB) | A17 Pro+ / M2+ (8 GB) | 114 titles |
-| **16 GB+ Tier** | 16 GB+ Unified Memory | Mac only for Switch 2 (`NVN2`) | All 155 titles |
+| **16 GB+ Tier** | 16 GB+ Unified Memory | Mac only for NS 2 (`NVN2`) | All 155 titles |
 
-### Verified Nintendo Switch 2 Titles (`0400...`)
+### Verified NS 2 Titles (`0400...`)
 
-| Title | Title ID | Engine & Backend | Profile |
-| :--- | :--- | :--- | :--- |
-| Donkey Kong Bananza | `040074A01BF12000` | Nintendo EPD (`sead / agl / gsys`) · NVN2 | [Notes](dm/games/040074A01BF12000/README.md) |
-| Fire Emblem Fortune's Weave | `04007EF01F8AE000` | Intelligent Systems · NVN2 | [Notes](dm/games/04007EF01F8AE000/README.md) |
-| Hyrule Warriors: Age of Imprisonment | `04003F40232DE000` | Koei Tecmo KTGL · NVN2 | [Notes](dm/games/04003F40232DE000/README.md) |
-| Kirby Air Riders | `040077201BE50000` | `phx` / `Aurora` · NVN2 | [Notes](dm/games/040077201BE50000/README.md) |
-| Mario Kart World | `0400C3F00006E000` | Nintendo EPD (`sead / agl / gsys`, Pia) · NVN2 | [Notes](dm/games/0400C3F00006E000/README.md) |
-| Mario Tennis Fever | `0400D4201C6EA000` | Camelot / NintendoWare · NVN2 | [Notes](dm/games/0400D4201C6EA000/README.md) |
-| Pokémon Pokopia | `0400A3A01EE4C000` | Koei Tecmo KTGL · NVN2 | [Notes](dm/games/0400A3A01EE4C000/README.md) |
-| Splatoon Raiders | `0400380020056000` | Nintendo EPD (`sead / agl / gsys`) · NVN2 | [Notes](dm/games/0400380020056000/README.md) |
-| Star Fox | `0400E88025B1A000` | `vrender` / `vfs`, Wwise · NVN2 | [Notes](dm/games/0400E88025B1A000/README.md) |
-| The Legend of Zelda: Ocarina of Time | `0400486024DEC000` | Nintendo EPD (`sead / agl / gsys`, Havok, CRIWARE) · NVN2 | [Notes](dm/games/0400486024DEC000/README.md) |
-| Yoshi and the Mysterious Book | `0400245021D2C000` | Unreal Engine 5.4.4 · NVN2 | [Notes](dm/games/0400245021D2C000/README.md) |
+| Title ID | Type & Architecture | Profile |
+| :--- | :--- | :--- |
+| `040074A01BF12000` | 3D Platformer (`sead / agl / gsys`) · NVN2 | [Notes](dm/games/040074A01BF12000/README.md) |
+| `04007EF01F8AE000` | Strategy RPG (Intelligent Systems) · NVN2 | [Notes](dm/games/04007EF01F8AE000/README.md) |
+| `04003F40232DE000` | Action / Musou (KTGL) · NVN2 | [Notes](dm/games/04003F40232DE000/README.md) |
+| `040077201BE50000` | Racing / Action (`phx / Aurora`) · NVN2 | [Notes](dm/games/040077201BE50000/README.md) |
+| `0400C3F00006E000` | Kart Racing (`sead / agl / gsys`, Pia) · NVN2 | [Notes](dm/games/0400C3F00006E000/README.md) |
+| `0400D4201C6EA000` | Sports (`Camelot / Bezel`) · NVN2 | [Notes](dm/games/0400D4201C6EA000/README.md) |
+| `0400A3A01EE4C000` | Creature Simulation (KTGL) · NVN2 | [Notes](dm/games/0400A3A01EE4C000/README.md) |
+| `0400380020056000` | Shooter / Action (`sead / agl / gsys`) · NVN2 | [Notes](dm/games/0400380020056000/README.md) |
+| `0400E88025B1A000` | Rail Shooter (`vrender / vfs`, Wwise) · NVN2 | [Notes](dm/games/0400E88025B1A000/README.md) |
+| `0400486024DEC000` | Action-Adventure (`sead / agl / gsys`, Havok, CRIWARE) · NVN2 | [Notes](dm/games/0400486024DEC000/README.md) |
+| `0400245021D2C000` | 2.5D Platformer (Unreal Engine 5.4.4) · NVN2 | [Notes](dm/games/0400245021D2C000/README.md) |
 
 See the complete 155-title compatibility matrix and chronological feature history in [**SUPPORTED_GAMES.md**](SUPPORTED_GAMES.md).
 
@@ -140,14 +141,14 @@ See the complete 155-title compatibility matrix and chronological feature histor
 - **macOS 26.6+ (Tahoe)** on Apple Silicon (`M1`–`M5`) with **Xcode 27.2+** (Metal 4 SDK)
 - **iOS 26.0+ / iPadOS 26.0+** (for Apple mobile `.ipa` deployment)
 - **Android 10+ (Optional)** with Snapdragon **Adreno** or Exynos **Xclipse** GPU + optional **Android NDK / ADB** (installed from System → Tools when porting to Android)
-- Legally dumped game files (`.nsp` / `.xci` or extracted `ExeFS` + `RomFS`) and user-supplied Switch encryption keys (`prod.keys`)
+- Legally dumped game files (`.nsp` / `.xci` or extracted `ExeFS` + `RomFS`) and user-supplied NS encryption keys (`keys`)
 
 ### How to Play
 1. Download **`NxNative_Launcher.dmg`** from the [**Latest GitLab Release**](https://gitlab.com/rennan-group2/nxnative_Launcher/-/releases/permalink/latest).
 2. Open the DMG and drag **`NxNative_Launcher.app`** into `/Applications` (or your preferred workspace folder).
 3. Launch **`NxNative_Launcher.app`** and complete the **Guided Onboarding Wizard** to verify Homebrew, `.NET`, Python, Xcode CLI tools, and keys.
 4. Open the **Port** tab, select your legally dumped game directory or ROM, pick **macOS**, **iOS/iPadOS**, or **Android**, and click **Port Game**.
-5. Launch macOS ports directly from the **Library** deck with keyboard, mouse, or any Switch / PlayStation / Xbox controller, or deploy `.ipa` / `.apk` builds to your mobile device.
+5. Launch macOS ports directly from the **Library** deck with keyboard, mouse, or any NS / PlayStation / Xbox controller, or deploy `.ipa` / `.apk` builds to your mobile device.
 
 ### Upgrading an Existing Setup
 - **From inside the Launcher (v2.0.1+)**: Open **System → Updates** (or accept the update banner) and click **Download & Install DMG Update** to swap the app bundle and relaunch automatically.
@@ -163,9 +164,9 @@ This compiles the release SwiftUI launcher (`cd gui && swift build -c release`) 
 
 ---
 
-## Zelda Ocarina of Time Switch 2 Optimizations
+## Action-Adventure Profile (0400486024DEC000) Optimizations
 
-Dedicated per-title runtime support for **`0400486024DEC000`** keeps upstream runtime files isolated while delivering:
+Dedicated per-title runtime support for **`0400486024DEC000`** (NS 2) keeps upstream runtime files isolated while delivering:
 - **Render-Scale Profiles**: `720p`, `1080p`, `1440p`, `4K`, and `Ultrawide` presets via `scripts/apply_oot_patches.py`.
 - **60 FPS Cutscene & Frame Pacing Fixes**: Bypasses NDVE neural scaling bottlenecks and aligns `frame_step` vsync cleanly.
 - **AMD FidelityFX CAS**: Interactive Liquid Glass sharpening slider in per-game settings.
@@ -200,4 +201,4 @@ Dedicated per-title runtime support for **`0400486024DEC000`** keeps upstream ru
 - See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on submitting clean-room profiles and patches.
 
 > [!NOTE]
-> **Legal Notice**: NxNative Launcher includes no copyrighted Nintendo code, firmware, decryption keys, or game assets. Users must supply their own legally dumped game files and keys.
+> **Legal Notice**: NxNative Launcher includes no copyrighted proprietary code, firmware, decryption keys, or game assets. Users must supply their own legally dumped files and keys.
