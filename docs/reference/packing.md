@@ -152,8 +152,36 @@
 
 - **Symptom:** the NSP script stops with `[RED] less than N GB free on the volume of <build folder>` before extraction (or `less than 5 GB free` before the IPA), while Finder and the Storage settings show far more available. The Mac app step can stop with `the app needs … GB on the volume of …`, and `pso_offline.py` with `GB free on the volume of …, metal-tt needs about …` or `GB free before merging`.
 - **Cause:** every check read `shutil.disk_usage` (`statvfs`), which counts only unallocated blocks. On APFS, space held by purgeable data (local Time Machine snapshots, caches the system deletes on demand) is not in it, though macOS frees that space while a write needs it.
-- **Fix:** `dm/tools/vol_space.py` `free_bytes` returns macOS's `kCFURLVolumeAvailableCapacityForImportantUsageKey` for the path's volume (the capacity for writes a user asked for, queried through CoreFoundation), never less than `statvfs`'s figure, and `statvfs` alone where macOS gives none. It asks the nearest existing folder of a path not made yet. The NSP script's `free_gb`, `pack_app.py`'s copy check and `pso_offline.py`'s checks before `metal-tt` and before the merge use it. Two reads keep `statvfs`: `tree_tar.pack_quiet`, housekeeping nobody asked for, which should make macOS purge nothing, and `pso_offline.py`'s diagnosis of a failed `metal-tt`, which reports what was really left. Tests: `dm/tools/tests/test_vol_space.py`.
+- **Fix:** `dm/tools/vol_space.py` `free_bytes` returns the greater of macOS's capacity for important usage and its unallocated space (see [SMB free space wraps at 4 TiB](#smb-free-space-wraps-at-4-tib)). It asks the nearest existing folder of a path not made yet. The NSP script's `free_gb`, `pack_app.py`'s copy check and `pso_offline.py`'s checks before `metal-tt` and before the merge use it. `tree_tar.pack_quiet` and the failure diagnosis in `pso_offline.py` only count unallocated space. Tests: `dm/tools/tests/test_vol_space.py`.
 - **Found on:** a user's APFS volume with a local Time Machine snapshot holding over 50 GB of deleted files ([PR #2257](https://github.com/seedds/nxnative/pull/2257)): `statvfs` showed 18.84 GiB free and the capacity for important usage 68.02 GiB. With the capacity, an [Ocarina of Time](../../dm/games/0400486024DEC000/README.md) v131072 `--platform mac-app` build wrote 57 GB of work and a 35.2 GB app there, with 24 GiB still unallocated at the end. Applies to every game built on a Mac.
+
+### SMB free space wraps at 4 TiB
+
+- **Symptom:** the launcher reports **Insufficient Disk Space** on a large SMB share even though `df` shows enough space. Older Python builds can hit the same error at the engine's extraction and packaging checks.
+- **Cause:** Darwin's `statvfs` ABI truncates the number of available blocks to 32 bits. With 1,024-byte blocks, the count wraps every 4 TiB. Older CPython builds pass through that result. [CPython #87804](https://github.com/python/cpython/issues/87804)
+- **Fix:** the launcher reads Darwin's 64-bit `statfs` counters. The engine reads CoreFoundation's normal volume capacity on macOS and uses `shutil.disk_usage` where CoreFoundation gives no value. The separate capacity for important usage still includes purgeable space on APFS.
+- **Found on:** two 16 TiB Synology SMB mounts on an Apple Silicon Mac. `statvfs` returned 8.93 GB (8,716,712 available blocks) while `statfs` and `df -kP` agreed on 12.01 TiB (12,893,618,600 blocks).
+
+### NSP links in SMB staging stop resolving
+
+- **Symptom:** the launcher reports `OSError: [Errno 22] Invalid argument` on an NSP inside its staging folder. The original NSP still opens.
+- **Cause:** on the tested macOS SMB client, a freshly created symlink to the original package opened successfully. After the client's cache expired, `readlink`, `stat` and `open` failed with `EINVAL` on that same link.
+- **Fix:** for macOS ports, give the engine the selected source links in a local temporary directory. Pass the persistent staging cache as `--work-dir` and keep `TMPDIR` on staging.
+- **Found on:** [Super Smash Bros. Ultimate](../../dm/games/01006A800016E000/README.md#found-on-this-game), base and update on one Synology share with staging on another.
+
+### The launcher shows stage 9 of 8 during Mac app signing
+
+- **Symptom:** the game card shows `Stage 09/08` and `0%` while a Mac port appears idle. On SMB, `codesign` can spend an hour or more reading the packed RomFS in the final stage.
+- **Cause:** the progress stream numbers stages from 1, and its signing step has no measurable fraction. The game cards added 1 to the stage index and the launcher turned an absent fraction into zero.
+- **Fix:** show the stage index from the engine and preserve an absent fraction as indeterminate progress. The hero shows the name of the active step during indeterminate work.
+- **Found on:** [Super Smash Bros. Ultimate](../../dm/games/01006A800016E000/README.md#found-on-this-game), with `codesign` reading a 17.6 GB RomFS on an SMB output volume. The process's descriptor offset advanced while the card displayed zero.
+
+### A signed Mac app on SMB reports missing game data
+
+- **Symptom:** a completed Mac app alerts that its game data is missing or incomplete. The RomFS and shader libraries are still present in its signed data bundles.
+- **Cause:** macOS SMB can expose the compatibility links under `Contents/Resources` as 1,067-byte regular files beginning with `XSym`. The launcher tried to validate the RomFS link as a game image.
+- **Fix:** when the compatibility paths do not provide a valid image or directory, the Mac launcher reads the corresponding signed bundles in `Contents/PlugIns` directly. Offline HTML stays in the app's Resources folder.
+- **Found on:** [Super Smash Bros. Ultimate](../../dm/games/01006A800016E000/README.md#found-on-this-game) 13.0.5 packed to a Synology SMB share.
 
 ## IPA archives
 
@@ -305,6 +333,7 @@
 - **Fix:** `dm/gfx/tools/dmsh_build.py`. A finished shader's files go into the compile cache (`cas-<chain>.db`, under `stage/<output folder>/`) and leave the disk (`commit`); reads of another shader's outputs (a vertex shader's paired pixel MSL for `vs_pad`, the mesh step) take them from there (`output`). At the end the image is written from the staged outputs (`publish_library`, through `shader_lib.write`), with a partial build's image under it less the keys it built, and the folder and the staged entries go; when the image cannot be written, the staged outputs go back into the folder. Cache hits are restored when their shader is finished, not at the look. The shaders are translated and finished in batches of 4 × `J` (the next batch is translated while this one is finished), each in a folder of its own, and a shader's working files go as soon as it is finished. Each build's working folder holds its process ID; a later build removes a `dmsh_*` folder whose process is gone (one without the ID after a day). The NSP script's progress comes from a small file the build rewrites (`DMSH_PROGRESS`), no longer from counting its files. The outputs are the same: chain `cfcc3a82c78b` against the new one, Minecraft Dungeons II's 61,655 library files and Octopath Traveler 0's 41,880 are byte for byte the same (reflection without its `chain` field), apart from `_b_cas.txt`, which lists the new chain's cache digests.
 - **Measured** on an M4 Pro, every shader translated again (the chain changed), the Metal libraries from the cache: Octopath Traveler 0, 10,324 shaders, at most 405 files under `shader/` and `tmp/` (12 outside a build), 2:48 for the step (2:55 with batches of 4 × 128); Minecraft Dungeons II, 15,826 shaders, at most 3,279 with batches of 256 removed whole. Stopped with SIGKILL near the end of a compile: 40 files in `b-<chain>/` and 7 in `tmp/dmsh_*`; the next run cleared them and wrote the same library from the cache in 59 s. A partial build of 42 shaders for the Mac and the iPhone leaves one image each, also when run again over them.
 - **Found on:** [Minecraft Dungeons II](../../dm/games/0100A7C01B792000/README.md#found-on-this-game) and [Octopath Traveler 0](../../dm/games/01005270232F2000/README.md#found-on-this-game) builds, reported by the user.
+- **Open on SMB.** A `database disk image is malformed` error reset the SQLite cache during a [Super Smash Bros. Ultimate](../../dm/games/01006A800016E000/README.md#found-on-this-game) build. This removed already staged outputs. The compiler reported success for all 35,012 shaders, but only 19,405 base libraries reached the image and the game rendered black. Rebuilding the missing keys with `DMSH_CAS` on APFS recovered them without re-extracting the game. The recovered shader image can still be read from SMB.
 
 ### A full drive during a shader build drops finished outputs from the library
 
