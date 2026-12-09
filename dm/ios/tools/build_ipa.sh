@@ -183,7 +183,9 @@ ICON=${DM_ICON:-$(dirname "$ROMFS")/icon.jpg}
 mkdir -p Gen/Assets.xcassets && printf '{"info":{"author":"xcode","version":1}}\n' > Gen/Assets.xcassets/Contents.json || die "asset catalog"
 if [ -f "$ICON" ]; then
   AI=Gen/Assets.xcassets/AppIcon.appiconset; mkdir -p "$AI" || die "mkdir $AI"
-  sips -s format png -z 1024 1024 "$ICON" --out "$AI/icon.png" > /dev/null || die "sips: cannot convert the icon $ICON"
+  # cut to its centre square first (a front end's cover for a dump may be box art, taller than wide): -z alone would stretch it
+  SIDE=$(sips -g pixelWidth -g pixelHeight "$ICON" | awk '/pixel(Width|Height):/ {print $2}' | sort -n | head -1)
+  { [ -n "$SIDE" ] && sips -s format png -c "$SIDE" "$SIDE" "$ICON" --out "$AI/icon.png" > /dev/null && sips -z 1024 1024 "$AI/icon.png" > /dev/null; } || die "sips: cannot convert the icon $ICON"
   printf '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}\n' > "$AI/Contents.json"
   echo "DM_APPICON = AppIcon" >> Gen/dm.xcconfig
   t "app icon: $ICON"

@@ -152,7 +152,9 @@ class PackReuse(unittest.TestCase):
                 if '--version' in cmd: return (self.clang_version if name == 'clang' else self.swiftc_version) + '\n'
                 out = Path(cmd[cmd.index('-o') + 1]); out.write_bytes(b'fake ' + name.encode()); out.chmod(0o755); return ''
             if name in ('codesign', 'other-codesign'): return ''
-            if name == 'sips': Path(cmd[cmd.index('--out') + 1]).write_bytes(b'png'); return ''
+            if name == 'sips':
+                if '-g' in cmd: return f'{cmd[-1]}\n  pixelWidth: 302\n  pixelHeight: 372\n'   # a front end's box-art cover
+                Path(cmd[cmd.index('--out') + 1]).write_bytes(b'png'); return ''
             if name == 'iconutil': Path(cmd[cmd.index('-o') + 1]).write_bytes(b'icns'); return ''
             return real_run(cmd)
         def which(name): return str(self.codesign) if name == 'codesign' else real_which(name)
@@ -184,6 +186,12 @@ class PackReuse(unittest.TestCase):
         info = pack_app.info_plist(self.args, '26.6', False)
         self.assertIs(type(info['DMSaveSyncChoice']), int)
         self.assertEqual(info['DMSaveSyncChoice'], 1)   # the host follows DM_SAVE_SYNC_CHOICE (docs/frontends.md, The cloud saves folder)
+
+    def test_icon_is_cut_to_its_centre_square_not_stretched(self):   # a front end's cover for a dump may be box art (302x372)
+        self.pack()
+        sips = [c for c in self.commands if Path(c[0]).name == 'sips' and '-g' not in c]
+        self.assertEqual(sips[0][sips[0].index('-c') + 1:][:3], ['302', '302', self.args.icon])
+        self.assertTrue(all(c[-3].endswith('square.png') for c in sips[1:]))   # every size comes from the square
 
     def test_retargeted_input_symlink_repacks(self):
         msl = self.tmp / 'msl'

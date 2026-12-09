@@ -102,12 +102,15 @@ def build_launcher(out, minos, clang, swiftc, sdk):   # launcher.c's main and th
              '-o', out, *swift_sources(), *objs, '-framework', 'CoreFoundation', '-framework', 'AppKit', '-framework', 'SwiftUI'])
 
 
-def make_icns(jpg, out):   # the game's icon (256x256 JPEG) at every size an .icns holds
+def make_icns(jpg, out):   # the icon at every size an .icns holds: the game's own (a 256x256 JPEG) or any image --icon gives, such as a front end's cover for a dump (box art is
+    # taller than wide), cut to its centre square first: sips -z alone would stretch it
     with tempfile.TemporaryDirectory(dir=out.parent) as t:
+        side = min(int(v) for v in re.findall(r'pixel(?:Width|Height): (\d+)', run(['sips', '-g', 'pixelWidth', '-g', 'pixelHeight', jpg])))
+        square = Path(t) / 'square.png'; run(['sips', '-s', 'format', 'png', '-c', side, side, jpg, '--out', square])
         s = Path(t) / 'AppIcon.iconset'; s.mkdir()
         for n in ICON_SIZES:
             for k, suffix in ((1, ''), (2, '@2x')):
-                run(['sips', '-s', 'format', 'png', '-z', n * k, n * k, jpg, '--out', s / f'icon_{n}x{n}{suffix}.png'])
+                run(['sips', '-z', n * k, n * k, square, '--out', s / f'icon_{n}x{n}{suffix}.png'])
         run(['iconutil', '-c', 'icns', s, '-o', out])
 
 
